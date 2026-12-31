@@ -80,6 +80,19 @@
             ]
           },
           {
+            "group": "Guides",
+            "icon": "map",
+            "pages": [
+              "guides/native-scan-phases",
+              "guides/agentic-scan",
+              "guides/stateless-scan",
+              "guides/scanning-an-api",
+              "guides/scanning-a-spa",
+              "guides/ci-cd-integration",
+              "benchmark/benchmark-testing"
+            ]
+          },
+          {
             "group": "Architecture",
             "icon": "sitemap",
             "pages": [
