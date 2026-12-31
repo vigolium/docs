@@ -120,7 +120,7 @@ The other half of what `-S` buys you is an **empty database**. A scan against th
 
 `-S` removes that variable entirely, which makes it the right default for a measurement run, a coverage comparison, or any scan whose result set you intend to read as "what this target looks like".
 
-`-o` is **optional, not required**: without it the run warns that results will be discarded with the temp database and continues. The warning is suppressed under `--silent`, `--split-by-host`, `-j` and `--ci-output` - the last two stream every record to stdout as it is written, so nothing is actually lost.
+`-o` is **optional, not required**: without it the run warns that results will be discarded with the temp database and continues. The warning is suppressed under `--silent`, `--split-by-host` and `-j` - the last one prints the findings to stdout, so they are not lost.
 
 <Warning>
   **A requested artifact that was never written fails the run (v0.5.0).** An export failure used to exit `0`, report `scan.finished status=completed` and leave no file. It now exits `1` with `error.code: "export_failed"`, which outranks the `--fail-on` gate - a `4` whose artifact is missing would send a CI job to read a file that is not there. Each `--format` is attempted independently, so with `--format jsonl,sqlite` one of them may still be on disk; the **Exports** summary on stderr lists what landed.
@@ -213,16 +213,16 @@ vigolium finding -S --db ./scan.sqlite --id 42 --markdown --compact
 
 ## CI/CD Integration
 
-Use `--ci-output-format` for clean, parseable output with no banners or color codes:
+Write the findings to a file for clean, parseable output with no banners or color codes:
 
 ```bash
 vigolium scan --stateless \
   -t https://example.com \
-  --ci-output-format \
+  --format jsonl --export-only findings \
   -o findings
 ```
 
-This forces JSONL output and suppresses all decorative output.
+`findings.jsonl` holds one finding per line. Use `-j` instead for one JSON document on stdout.
 
 ## Scanning from Various Input Sources
 
@@ -282,10 +282,10 @@ vigolium scan --stateless -t https://example.com --strategy lite -o results --fo
 vigolium scan --stateless -t https://example.com --strategy deep -o results --format jsonl
 ```
 
-Include the full HTTP response in findings for debugging:
+Print complete request and response bodies for debugging:
 
 ```bash
-vigolium scan-url --include-response -j https://example.com/api/users?id=1
+vigolium scan-url --full-body -j https://example.com/api/users?id=1
 ```
 
 ## Examples

@@ -99,7 +99,7 @@ vigolium finding --min-severity high      # reads from here
 vigolium fuzz -u <record-uuid>            # resolves the record from here
 ```
 
-Each run prints a one-line notice naming the resolved database (suppressed under `--silent`, `-j`, and `--ci-output-format`).
+Each run prints a one-line notice naming the resolved database (suppressed under `--silent` and `-j`).
 
 The variable carries one deliberate asymmetry. **Reads** additionally treat the file as a *standalone source* — project scoping is turned off, so every row in the file is listed regardless of the `project_uuid` it carries, exactly as `-S --db <file>` behaves. **Writes** do not: a scan into the pinned database still records its own project. This means you can point the variable at a colleague's export and query all of it, while your own scans stay properly attributed.
 
@@ -224,22 +224,22 @@ Centralized speed control. Common values serve as baselines; per-phase subsectio
 scanning_pace:
   concurrency: 25          # global worker count
   rate_limit: 100          # max requests/sec across all hosts
-  max_per_host: 10         # max concurrent requests per host
-  max_duration: 2h         # global time cap for a scan phase
+  max_per_host: 40         # max concurrent requests per host
+  max_duration: 45m        # base for the phase budgets: each phase gets this x its duration_factor
 
   # Per-phase overrides (zero = inherit from common):
   discovery:
     concurrency: 0
     rate_limit: 0
     concurrency_factor: 0  # multiplier on common concurrency
-    duration_factor: 0     # multiplier on common max_duration
+    duration_factor: 0.5   # multiplier on common max_duration
   spidering:
-    duration_factor: 0.15  # e.g. 2h * 0.15 = 18m
+    duration_factor: 0.1   # e.g. 45m * 0.1 = 4m30s
   known_issue_scan:
-    duration_factor: 3.0
+    duration_factor: 0.5
   external_harvester:
-    duration_factor: 0.2
-  audit:
+    duration_factor: 0.1
+  dynamic-assessment:
     duration_factor: 1.0
     parallel_passive: true         # run passive modules in parallel
     feedback_drain_timeout: 500ms  # wait for feedback loop items
@@ -332,7 +332,7 @@ discovery:
     protocol_handshake: false
     worker_count: 0                # 0 = clamp(CPUs/2, 2, memory_budget_mb/384), max 8
                                    # supersedes the deprecated engine.jstangle_concurrency
-    memory_budget_mb: 768
+    memory_budget_mb: 0            # 0 = min(2048, max(768, RAM/8)) MiB
     cache_mb: 128
     job_timeout: 60s
     max_requests_per_file: 500
@@ -342,7 +342,7 @@ discovery:
     max_assets_total: 2048
     normal_input_mb: 1             # inputs above this skip the expensive passes
     max_ast_input_mb: 4
-    hard_input_mb: 10              # inputs above this are skipped entirely
+    hard_input_mb: 16              # inputs above this are skipped entirely
     max_ast_nodes: 500000
     worker_max_jobs: 100
     worker_max_rss_mb: 1024
@@ -371,15 +371,6 @@ spidering:
   no_forms: false            # disable automatic form filling
   self_register: false       # complete a public signup form and crawl as that account
   graph_output_dir: ""       # write the crawl graph here (one file per host); empty disables
-
-  # AI pilot mode (agent-controlled browser):
-  pilot_mode: false
-  pilot_auto_register: true
-  pilot_username: ""
-  pilot_password: ""
-  pilot_screenshot: true
-  pilot_max_retries: 2
-  pilot_stall_timeout: 7m
 ```
 
 <Note>
@@ -397,7 +388,6 @@ Controls which scanner modules run and JavaScript extension settings. (Formerly 
 ```yaml
 dynamic-assessment:
   max_feedback_rounds: 1            # rescan rounds for newly-discovered URLs
-  max_findings_per_module: 15       # 0 = unlimited
 
   enabled_modules:
     active_modules: ["all"]         # ["all"] or list of module IDs
@@ -567,30 +557,12 @@ agent:
     google_cloud_project: ""       # GCP project id
     google_cloud_location: ""      # GCP region; default us-central1
 
-  # LLM config for JavaScript extension agent API (vigolium.agent.* in extensions)
-  llm:
-    provider: anthropic            # anthropic | openai
-    model: claude-sonnet-4-20250514
-    api_key: ""                    # inline key (prefer api_key_env)
-    api_key_env: ""                # env var name (default: ANTHROPIC_API_KEY or OPENAI_API_KEY)
-    base_url: ""                   # custom endpoint for OpenAI-compatible providers
-    max_tokens: 4096
-    temperature: 0.0
-    cache_size: 256                # LRU entries (0 = disabled)
-    cache_ttl: 300                 # seconds
-
   # DB context enrichment limits for swarm/autopilot
   context_limits:
     max_findings: 50
     max_endpoints: 100
     max_high_risk: 20
     min_risk_score: 50
-
-  # Autopilot guardrails (SDK-era; mostly informational under olium)
-  guardrails:
-    log_commands: false
-    max_turns: 0                   # 0 = auto (MaxCommands * 3)
-    disallowed_tools: []
 
   # Optional agent-browser integration (Bash tool can drive a real Chromium for auth-walled flows)
   browser:
@@ -615,14 +587,14 @@ Provider quick reference:
 | Provider | Default model | Credential source |
 |----------|--------------|--------------------|
 | `openai-codex-oauth` | `gpt-5.5` | `oauth_cred_path` (`~/.codex/auth.json`) |
-| `anthropic-api-key` | `claude-opus-4-7` | `llm_api_key` or `$ANTHROPIC_API_KEY` |
-| `anthropic-oauth` | `claude-opus-4-7` | `oauth_token` (from `claude setup-token`); falls back to `$ANTHROPIC_API_KEY` |
+| `anthropic-api-key` | `claude-opus-5` | `llm_api_key` or `$ANTHROPIC_API_KEY` |
+| `anthropic-oauth` | `claude-opus-5` | `oauth_token` (from `claude setup-token`); falls back to `$ANTHROPIC_API_KEY` |
 | `openai-api-key` | `gpt-5.5` | `llm_api_key` or `$OPENAI_API_KEY` |
 | `openai-responses` | `gpt-5.5` | `llm_api_key` or `$OPENAI_API_KEY` (public OpenAI Responses API, `/v1/responses`) |
-| `anthropic-cli` *(alias `anthropic-claude-cli`)* | `claude-opus-4-7` | local `claude` binary on `$PATH` |
+| `anthropic-cli` *(alias `anthropic-claude-cli`)* | `claude-opus-5` | local `claude` binary on `$PATH` |
 | `anthropic-claude-sdk-bridge` | Claude Code default | logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar (no key); `bridge_binary` / `--bridge-bin` override |
 | `anthropic-compatible` | via `custom_provider.model_id` | `agent.olium.custom_provider` (Anthropic Messages `/v1/messages` gateway or proxy) |
-| `anthropic-vertex` | `claude-opus-4-6` | GCP service-account JSON (or ADC) via `google_cloud_project` / `google_cloud_location` |
+| `anthropic-vertex` | `claude-opus-5` | GCP service-account JSON (or ADC) via `google_cloud_project` / `google_cloud_location` |
 | `google-vertex` | `gemini-2.5-pro` | GCP service-account JSON (or ADC) via `google_cloud_project` / `google_cloud_location` |
 | `openai-compatible` *(default)* | `gemma4:latest` (via `custom_provider.model_id`) | `agent.olium.custom_provider` (Ollama, OpenRouter, LM Studio, vLLM, …) |
 
@@ -665,7 +637,7 @@ Known-issue scanning powered by the Nuclei template engine.
 known_issue_scan:
   tags: []                         # nuclei template tags (empty = all)
   exclude_tags: [dos]
-  severities: []                   # filter: critical, high, medium, low, info
+  severities: [critical, high]     # filter: critical, high, medium, low, info
   templates_dir: ""                # custom templates path
   enrich_targets: true             # feed discovered paths into known-issue scan
 
@@ -742,11 +714,11 @@ oast:
   oast_url: ""                     # fixed callback URL (empty = auto-generate)
   blind_xss_src: ""                # JS script src for blind XSS payloads
   enabled_blind_xss: false
-  fallback_to_default: true        # v0.5.5: re-register against oast.pro when server_url is dead
+  fallback_to_default: false       # true = re-register against oast.pro when server_url is dead
 ```
 
 <Note>
-  **`oast.fallback_to_default` (v0.5.5, on by default)** re-registers against `oast.pro` when the configured `server_url` does not answer — **without carrying the configured token**, since that token belongs to your server and not to the public one. A dead private OAST server used to silently disable every blind check in the run, so a scan came back clean because nothing out-of-band could be observed at all. Set it to `false` if a run must never reach the public collaborator.
+  **`oast.fallback_to_default` (added in v0.5.5, off by default since v0.5.7)** re-registers against `oast.pro` when the configured `server_url` does not answer — **without carrying the configured token**, since that token belongs to your server and not to the public one. Left off, a dead private OAST server means no blind check can be confirmed in that run. Set it to `true` only if the run may reach the public collaborator.
 </Note>
 
 ### `source_aware`
@@ -813,11 +785,11 @@ Built-in profiles are bundled in `public/presets/profiles/`. See [native-scan/sc
 
 Each project can have its own config overlay at `~/.vigolium/projects/<uuid>/config.yaml`. This uses the same format as scanning profiles and is automatically applied when the project is active.
 
-Manage project configs with:
+Print the path to edit with:
 
 ```bash
-vigolium project config set scanning_pace.concurrency 200
-vigolium project config show
+vigolium project config            # the active project
+vigolium project config <uuid>
 ```
 
 See [projects](/others/projects) for full project management documentation.

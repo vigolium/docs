@@ -262,18 +262,17 @@ See [Authenticated Scanning](/native-scan/authentication) for login flows, token
 
 ## CI/CD integration
 
-`--ci-output-format` forces clean JSONL with no banners or color codes, ideal for parsing in a pipeline:
+`--format jsonl -o` writes the results to a file with no banners or color codes, ideal for parsing in a pipeline:
 
 ```bash
 vigolium scan --stateless -t https://example.com \
-  --ci-output-format -o findings
+  --format jsonl --export-only findings -o findings
 ```
 
-A minimal gate that fails the build when any finding is reported:
+A minimal gate that fails the build when a finding is medium or above (exit code 3):
 
 ```bash
-vigolium scan --stateless -t "$TARGET" --ci-output-format -o findings
-test ! -s findings.jsonl || { echo "Vulnerabilities found"; exit 1; }
+vigolium scan --stateless -t "$TARGET" --format jsonl -o findings --fail-on medium
 ```
 
 See [CI/CD Integration](/guides/ci-cd-integration) for full pipeline examples.

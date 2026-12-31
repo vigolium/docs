@@ -85,13 +85,13 @@ The supported providers:
 | `openai-compatible` *(default)* | optional `api_key` | `gemma4:latest` (via `custom_provider.model_id`) | Custom OpenAI-format backend: Ollama, OpenRouter, LM Studio, vLLM, … |
 | `anthropic-compatible` | optional `api_key` | via `custom_provider.model_id` | Custom Anthropic Messages-format backend (self-hosted gateway / LiteLLM proxy). |
 | `openai-codex-oauth` | `~/.codex/auth.json` (from `codex login`) | `gpt-5.5` | Cheapest with a ChatGPT sub. |
-| `anthropic-api-key` | `$ANTHROPIC_API_KEY` | `claude-opus-4-7` | Direct Anthropic API billing. |
-| `anthropic-oauth` | `claude setup-token` bearer | `claude-opus-4-7` | Uses your Claude Pro/Max plan. |
+| `anthropic-api-key` | `$ANTHROPIC_API_KEY` | `claude-opus-5` | Direct Anthropic API billing. |
+| `anthropic-oauth` | `claude setup-token` bearer | `claude-opus-5` | Uses your Claude Pro/Max plan. |
 | `openai-api-key` | `$OPENAI_API_KEY` | `gpt-5.5` | Direct OpenAI API billing (Chat Completions). |
 | `openai-responses` | `$OPENAI_API_KEY` | `gpt-5.5` | Direct OpenAI API billing via the public Responses API (`/v1/responses`). |
 | `anthropic-claude-sdk-bridge` | Claude Code subscription (no key) | Claude Code default | Claude via the [Agent SDK](https://github.com/vigolium/vigolium-audit); the recommended default Claude path. |
-| `anthropic-cli` | `claude` binary on `$PATH` | `claude-opus-4-7` | Shells out to the Claude Code CLI (alias: `anthropic-claude-cli`). |
-| `anthropic-vertex` | GCP service-account JSON | `claude-opus-4-6` | Claude on Vertex AI. |
+| `anthropic-cli` | `claude` binary on `$PATH` | `claude-opus-5` | Shells out to the Claude Code CLI (alias: `anthropic-claude-cli`). |
+| `anthropic-vertex` | GCP service-account JSON | `claude-opus-5` | Claude on Vertex AI. |
 | `google-vertex` | GCP service-account JSON | `gemini-2.5-pro` | Gemini on Vertex AI. |
 
 Verify any setup with:
@@ -164,7 +164,7 @@ If you'd rather have vigolium delegate to the `claude` binary on `$PATH` (so it 
 which claude   # must resolve
 
 vigolium config set agent.olium.provider anthropic-cli    # alias: anthropic-claude-cli
-vigolium config set agent.olium.model claude-opus-4-7
+vigolium config set agent.olium.model claude-opus-5
 ```
 
 This mode spawns a fresh `claude -p` subprocess per turn (slower than the SDK bridge above), but it's the way to apply your full personal Claude Code environment to the current directory.
@@ -184,7 +184,7 @@ export ANTHROPIC_API_KEY=sk-ant-oat01-<your-token> # shell rc; survives reboots
 
 # 2. Point vigolium at the OAuth provider.
 vigolium config set agent.olium.provider anthropic-oauth
-vigolium config set agent.olium.model claude-opus-4-7
+vigolium config set agent.olium.model claude-opus-5
 
 # 3. Verify.
 vigolium ol -p 'what model are you running'
@@ -204,7 +204,7 @@ For users billing through the standard Anthropic API.
 export ANTHROPIC_API_KEY=sk-ant-api03-<your-key>
 
 vigolium config set agent.olium.provider anthropic-api-key
-vigolium config set agent.olium.model claude-opus-4-7
+vigolium config set agent.olium.model claude-opus-5
 
 vigolium ol -p 'what model are you running'
 ```
@@ -382,7 +382,7 @@ vigolium agent audit --driver=piolium --source ~/src/your-app --intensity deep  
 
 # 5. Override pi's provider/model just for this run if you want.
 vigolium agent audit --driver=piolium --source ~/src/your-app \
-  --pi-provider vertex-anthropic --pi-model claude-opus-4-6
+  --pi-provider vertex-anthropic --pi-model claude-opus-5
 ```
 
 Vigolium runs a one-turn preflight against pi before the audit to catch auth/quota errors early. If preflight fails you'll see the upstream error (e.g. `No API key found for google-vertex. Use /login to log into a provider`) and the audit won't start.

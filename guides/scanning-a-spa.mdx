@@ -62,18 +62,17 @@ Spidering behavior is configurable via `vigolium-configs.yaml` or CLI flags:
 ```yaml
 spidering:
   max_depth: 5          # Maximum navigation depth from the entry point
-  max_pages: 100        # Maximum number of pages to visit
-  max_duration: 300     # Timeout in seconds for the spidering phase
+  max_states: 1500      # Maximum number of distinct page states to visit
+  max_duration: 30m     # Time limit for the spidering phase
   tabs: 4               # Crawl several tabs concurrently in one browser (v0.5.3)
   route_seeds: true     # Seed the crawl with client routes found in JavaScript
   require_auth: false   # A failed login is fatal for that target
   interaction:
-    click_buttons: true  # Click discovered buttons
-    fill_forms: true     # Auto-fill and submit forms
-    scroll: true         # Scroll pages to trigger lazy loading
+    edit_fields: true    # Type into, toggle and select form controls
+    submit_forms: true   # Submit the forms it fills
 ```
 
-For large SPAs, increase `max_pages` and `max_depth` to ensure full coverage. For quick assessments, reduce them to keep scan times short. `tabs` is usually the cheaper win: it raises throughput without widening the crawl.
+For large SPAs, increase `max_states` and `max_depth` to ensure full coverage. For quick assessments, reduce them to keep scan times short. `tabs` is usually the cheaper win: it raises throughput without widening the crawl.
 
 Two v0.5.3 additions matter specifically for SPAs:
 
@@ -92,10 +91,10 @@ Discovery also reconstructs **webpack/Vite lazy chunks** — the ones named only
   ```yaml
   spidering:
     interaction:
-      self_register: true      # complete a public signup form and continue as that account
+      register_account: true   # complete a public signup form and continue as that account
       upload_files: true
       download_files: true
-      accept_confirm: true
+      dialogs: accept-all      # accept confirm() instead of cancelling it
   ```
 
   Generated identities use `example.com` (`spidering.identity_email_domain`), so an escaped signup cannot mail a real address.

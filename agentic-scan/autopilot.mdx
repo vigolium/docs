@@ -140,7 +140,7 @@ vigolium agent autopilot -t https://example.com --source ./app --last-commits 5
 
 # Use a different olium provider
 vigolium agent autopilot -t https://example.com \
-  --provider anthropic-api-key --model claude-opus-4-7
+  --provider anthropic-api-key --model claude-opus-5
 
 # Natural-language prompt (parsed by AI to extract target/source/focus)
 vigolium agent autopilot "scan VAmPI source at ~/src/VAmPI on localhost:3005"
@@ -204,7 +204,7 @@ vigolium agent autopilot -t https://staging.example.com \
 | `--skill-tag` |, | Force-load every skill carrying one of these tags (e.g. `xss,idor`) |
 | `--no-skill-filter` | false | Load the full skill set; skip the pre-flight skill selection |
 | `--db-isolate` | false | Scan into a private temporary database, then merge results into `--db` at the end (lets parallel runs share one DB; SQLite only). Ignored with a warning under `-S`, which keeps no database to merge |
-| `-S, --stateless` | false | Run the whole autopilot into a throwaway temporary database, then materialize `--format` outputs from it. Mirrors `vigolium scan -S`. See [Throwaway runs and reports](#throwaway-runs-and-reports--s---stateless). |
+| `-S, --stateless` | false | Run the whole autopilot into a throwaway temporary database, then materialize `--format` outputs from it. Mirrors `vigolium scan -S`. See [Throwaway runs and reports](#throwaway-runs-and-reports). |
 | `--format` | `console` | Comma-list of outputs to write from a `-S` run: `console`, `jsonl`, `html`, `report`, `pdf`, `sarif`, `sqlite`, `fs`. A file-producing format is an error without `-S`. |
 | `-o, --output` | `vigolium-result/vigolium-autopilot` | Shared base path for the `-S` export; each `--format` appends its own extension. Only applies with `-S`. |
 | `--piolium` |, | Run piolium audit instead of vigolium-audit when `--source` is set (`lite`/`balanced`/`deep`/`longshot`/…); empty auto-picks piolium when `pi` is installed |
@@ -223,11 +223,11 @@ vigolium agent autopilot -t https://staging.example.com \
 | `--dry-run` | false | Render prompt without launching agent |
 | `--show-prompt` | false | Print rendered prompt to stderr before executing |
 | `--disable-guardrail` | false | Skip the prompt-safety classifier on the natural-language prompt (use only when a known-good prompt is refused) |
-| `--post-halt-gap-threshold` | 5 | New `(method, URL)` routes the post-halt probe must find before the agent is re-entered (`0` = built-in default) |
+| `--post-halt-gap-threshold` | 0 | New `(method, URL)` routes the post-halt probe must find before the agent is re-entered (`0` = built-in default) |
 
 The CLI no longer exposes `--focus`, `--instruction`, `--instruction-file`, `--browser`, `--credentials`, or the other auth-intent flags. Put that information in `--prompt` (or the positional prompt). Browser tooling is always available, and the intent parser extracts login details and browser requirements. The REST API keeps its structured `focus`, `instruction`, `browser`, and credential fields for programmatic callers.
 
-### Throwaway runs and reports (`-S/--stateless`)
+### Throwaway runs and reports
 
 `-S/--stateless` runs the whole autopilot into a throwaway temporary database — your project DB is left untouched — then materializes `--format` outputs from it, mirroring `vigolium scan -S`. Use it for a one-off assessment you want as files rather than as project state:
 
@@ -247,10 +247,10 @@ vigolium finding -S --db vigolium-result/vigolium-autopilot.sqlite --min-severit
 The operator's own `vigolium` subprocesses inherit the throwaway database (via `VIGOLIUM_DB_PATH`), and so do the native scans it launches — so nothing the run does leaks into your project database.
 
 <Warning>
-  A file-producing `--format` (anything but `console`) is a **hard error without `-S`**. A persisted agentic run has no live output writer, so there is nothing to materialize — export the project DB afterwards instead:
+  A file-producing `--format` (anything but `console`) is a **hard error without `-S`**. A persisted agentic run has no live output writer, so there is nothing to materialize — export the project database afterwards instead (the export covers the whole active project):
 
   ```bash
-  vigolium export --format html,markdown -o report --agentic-scan <uuid>
+  vigolium export --format html,markdown -o report
   ```
 </Warning>
 
@@ -336,14 +336,14 @@ Supported provider IDs:
 | Provider               | Typical model        | Credential                                                |
 | ---------------------- | -------------------- | --------------------------------------------------------- |
 | `openai-codex-oauth`   | `gpt-5.5`            | OAuth cred file (`--oauth-cred` / `agent.olium.oauth_cred_path`) |
-| `anthropic-api-key`    | `claude-opus-4-7`    | `--llm-api-key` / `$ANTHROPIC_API_KEY`                    |
-| `anthropic-oauth`      | `claude-opus-4-7`    | Bearer token from `claude setup-token` (`--oauth-token` / `$ANTHROPIC_API_KEY`) |
+| `anthropic-api-key`    | `claude-opus-5`    | `--llm-api-key` / `$ANTHROPIC_API_KEY`                    |
+| `anthropic-oauth`      | `claude-opus-5`    | Bearer token from `claude setup-token` (`--oauth-token` / `$ANTHROPIC_API_KEY`) |
 | `openai-api-key`       | `gpt-5.5`            | `--llm-api-key` / `$OPENAI_API_KEY`                       |
 | `openai-responses`     | `gpt-5.5`            | `--llm-api-key` / `$OPENAI_API_KEY` (public OpenAI Responses API, `/v1/responses`) |
-| `anthropic-cli`        | `claude-opus-4-7`    | The local `claude` binary on `$PATH` (alias: `anthropic-claude-cli`) |
+| `anthropic-cli`        | `claude-opus-5`    | The local `claude` binary on `$PATH` (alias: `anthropic-claude-cli`) |
 | `anthropic-claude-sdk-bridge` | Claude Code default | Logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar (`--bridge-bin` override); no key |
 | `anthropic-compatible` | via `custom_provider.model_id` | `custom_provider.base_url` (Anthropic Messages `/v1/messages` gateway / proxy) |
-| `anthropic-vertex`     | `claude-opus-4-6`    | GCP service-account JSON + project/location               |
+| `anthropic-vertex`     | `claude-opus-5`    | GCP service-account JSON + project/location               |
 | `google-vertex`        | `gemini-2.5-pro`     | Same GCP creds; routes `gemini-*` models                  |
 | `openai-compatible`    | `gemma4:latest`      | `custom_provider.base_url` (Ollama, OpenRouter, LM Studio, vLLM, …); `api_key` optional |
 

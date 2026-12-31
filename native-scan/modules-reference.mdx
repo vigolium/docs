@@ -1,10 +1,10 @@
 ---
 title: "Scanner Modules Reference"
-description: "Reference for Vigolium's 334 scanner modules, 215 active and 119 passive, covering the OWASP Top 10 and beyond."
+description: "Reference for Vigolium's 337 scanner modules, 218 active and 119 passive, covering the OWASP Top 10 and beyond."
 icon: "cubes"
 ---
 
-Vigolium ships with **334 scanner modules**, 215 active and 119 passive, covering the OWASP Top 10 and beyond. Run `vigolium module ls` for the up-to-date enabled list (the registry can grow between releases without a docs refresh).
+Vigolium ships with **337 scanner modules**, 218 active and 119 passive, covering the OWASP Top 10 and beyond. Run `vigolium module ls` for the up-to-date enabled list (the registry can grow between releases without a docs refresh).
 
 Active modules send modified requests to detect vulnerabilities; passive modules analyze existing request/response pairs without generating traffic. Recent additions include `sourcemap-ingest` (v0.4.9), the v0.3.8 batch (`ssi-injection`, `server-side-js-injection`, `smtp-header-injection`, `react-rsc-rce`, `dependent-response`, `path-relative-stylesheet`), the GraphQL security suite, the Adobe Experience Manager (AEM) family, the SaaS data-exposure family (Salesforce / ServiceNow / Power Pages), the Model Context Protocol (MCP) suite, the expanded IIS family, the `dependency-confusion` and `js-beautify` passives, and the v0.2.1 batch (out-of-band SQLi, XPath injection, unauthenticated infra-service exposure, TLS protocol/cipher audit, session fixation, and the LLM-endpoint / payment-integration / DOM-clobbering / CSS-injection / cross-origin-isolation / reverse-tabnabbing passives) — filter the list by tag with `vigolium module ls graphql`, `vigolium module ls aem`, `salesforce`, `servicenow`, `powerpages`, `mcp`, or `iis` (the positional filter matches on id, name, description, and tag; `vigolium module ls --tags` dumps every known tag).
 
@@ -54,7 +54,7 @@ vigolium config set dynamic-assessment.hygiene_modules true    # every scan
 
 ---
 
-## Active Modules (215)
+## Active Modules (218)
 
 Active modules send modified requests to detect vulnerabilities via fuzzing, injection, and behavioral analysis. Every registered active module is listed below; `vigolium module ls --type active` prints the same set from your installed build.
 
@@ -63,11 +63,13 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
 | `xss-light-url-params` | XSS Light - URL Parameters | Reflected XSS in URL parameters with POST→GET conversion | High | Firm | `xss`, `injection` |
+| `xss-light-body-params` | XSS Light - Body Parameters | Reflected XSS in form, JSON, XML and multipart body parameters whose value already reflects; a GET is browser-confirmed, any other method is reported as a lead | High | Firm | `injection`, `xss`, `light` |
 | `xss-light-path` | XSS Light - Path Injection | Reflected XSS via path manipulation (recursive, cut, append) | High | Firm | `xss`, `injection` |
 | `xss-light-param-discovery` | XSS Light - Parameter Discovery | Reflected XSS via echo parameter discovery | High | Firm | `xss`, `injection` |
 | `xss-light-encoded` | XSS Light - Pre-encoded Injection | Detects XSS where the app decodes a parameter (base64 / double-URL) before reflecting | High | Firm | `injection`, `xss`, `light`, `encoded` |
 | `xss-dom-confirm` | XSS DOM Confirm (Browser) | Confirms reflected and DOM-based XSS by observing alert() in a real browser | High | Certain | `xss`, `dom-xss`, `browser`, `slow` |
 | `xss-stored` | Stored XSS (browser-confirmed) | Injects a canary, then confirms it executes on a later retrieval of the page | High | Firm | `injection`, `xss`, `stored` |
+| `blind-xss-oast` | Blind XSS (out-of-band) | Plants a script URL in stored input and reports when a web browser fetches it, possibly days later (`vigolium oast poll`) | High | Firm | `xss`, `stored`, `blind`, `oast`, `injection`, `moderate` |
 
 ### SQL Injection
 
@@ -115,12 +117,15 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `padding-oracle` | CBC Padding Oracle | Confirms a CBC padding oracle by flipping ciphertext bytes and observing a reproducible padding-error differential | High | Firm | `cryptography`, `injection`, `heavy` |
 | `ldap-injection` | LDAP Injection | Detects LDAP injection via error-based and boolean-based techniques, including a negation oracle (match-all vs match-none divergence) | Medium | Firm | `injection`, `heavy` |
 | `log4shell-probe` | Log4Shell Probe | Detects Log4Shell (CVE-2021-44228) via JNDI payload injection with OAST callbacks | Critical | Certain | `java`, `rce`, `heavy` |
+| `text4shell-probe` | Text4Shell Probe | Apache Commons Text interpolation (CVE-2022-42889), confirmed by an OAST callback from a dns or url lookup | Critical | Certain | `java`, `rce`, `injection`, `oast`, `moderate` |
 | `struts-ognl-injection` | Struts OGNL Injection | Detects Apache Struts OGNL injection via Content-Type and parameter payloads | Critical | Firm | `java`, `rce`, `moderate` |
 | `response-header-injection` | HTTP Response Header Injection | Detects HTTP response header injection via CRLF in parameters | Medium | Certain | `crlf`, `injection`, `header`, `response-splitting`, `moderate` |
 | `ssi-injection` | Server-Side Includes (SSI) Injection | Injects a set/echo SSI directive whose value is emitted only when the server parses SSI, with the directive markup consumed — proving evaluation rather than reflection; also confirms `exec` out of band | High | Firm | `injection`, `ssi`, `rce`, `heavy` |
+| `esi-injection` | Edge Side Includes (ESI) Injection | Edge Side Includes injection, confirmed by an in-band ESI comment the edge removes or by an out-of-band include | Medium | Firm | `injection`, `esi`, `ssrf`, `moderate` |
 | `server-side-js-injection` | Server-Side JavaScript Injection | Server-side JavaScript (Node.js) code injection through `eval` / `Function` / `vm` / `$where`, confirmed via an OAST callback or a consistent busy-wait time differential | Critical | Firm | `injection`, `ssji`, `nodejs`, `rce`, `heavy` |
 | `smtp-header-injection` | SMTP Header Injection | CRLF injection into a mail header via an email-bearing parameter, confirmed by grafting a `Bcc` at a unique collaborator address the mailer resolves on delivery | Medium | Firm | `injection`, `smtp`, `crlf`, `email`, `heavy` |
 | `php2shell` | php2shell Multipart Parser Crash | Flags PHP hosts whose `multipart/form-data` parser crashes on deeply nested array keys (php2shell, CVE-2026-109618 / CVE-2026-109619). Confirmed when a nested-key probe makes the handler fail where a 42-byte multipart control succeeded; hosts advertising a patched release are skipped | Suspect | Tentative | `php`, `cve`, `rce`, `dos`, `intrusive` |
+| `redos-probe` | ReDoS Probe | Regular expressions that backtrack catastrophically: the added delay grows faster than the input in two rounds while same-length matching inputs stay fast | Suspect | Tentative | `dos`, `redos`, `intrusive`, `risk:high` |
 
 ### SSRF & Out-of-Band (OAST)
 
@@ -212,6 +217,7 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `jwt-vulnerability` | JWT Vulnerability | JWT algorithm confusion (`none` algorithm, empty signature, RS256→HS256) | Critical | Certain | `injection` |
 | `http-request-smuggling` | HTTP Request Smuggling | CL.TE and TE.CL desync via conflicting Content-Length and Transfer-Encoding | Suspect | Tentative | `injection` |
 | `brotli-request-decoding-exposure` | Brotli Request Decoding Exposure | Flags servers that decode **Brotli request bodies** (`Content-Encoding: br`) — the attack surface of CVE-2026-111497 in Node.js, Bun, Envoy/Istio and libbrotli. Confirmed when the answer follows the *decoded* content and not the header, with decoy-encoding controls. **Never sends the crash trigger** | Info | Tentative | `brotli`, `cve`, `light` |
+| `node2shell` | node2shell Brotli Decoder Version Probe | Request paths whose Brotli decoder lacks the CVE-2026-111497 fix, told apart by a stream only an unpatched decoder accepts | Suspect | Tentative | `brotli`, `cve`, `rce`, `intrusive` |
 
 ### API & Endpoint Security
 
@@ -282,6 +288,7 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `spring-gateway-exposure` | Spring Gateway Exposure | Exposed Cloud Gateway actuator revealing routes | High | Firm | `spring`, `java` |
 | `spring-h2-console-exposure` | Spring H2 Console Exposure | Exposed H2 database web consoles | Medium | Firm | `spring`, `java`, `rce` |
 | `spring-jolokia-exposure` | Spring Jolokia Exposure | Exposed Jolokia JMX endpoints | High | Firm | `spring`, `java` |
+| `spring4shell-probe` | Spring4Shell Probe | Data binding onto the ClassLoader (CVE-2022-22965), confirmed by a status differential on the harmless `DefaultAssertionStatus` property | High | Firm | `spring`, `java`, `rce`, `moderate` |
 | `java-appserver-console` | Java App Server Console | Exposed admin consoles (WildFly, WebLogic, GlassFish) | High | Firm | `java`, `tomcat` |
 | `java-sensitive-files` | Java Sensitive Files | Java config files, WEB-INF, META-INF, build artifacts | Medium | Tentative | `java`, `sensitive-file` |
 | `tomcat-manager-exposure` | Tomcat Manager Exposure | Exposed Tomcat Manager and Host Manager interfaces | High | Firm | `tomcat`, `java` |
@@ -464,6 +471,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `serialized-object-detect` | Serialized Object Detection | Serialized Java/PHP/.NET/Python objects in request parameters | Low | Firm | `injection` |
 | `input-reflection-detect` | Input Reflection Detect | Request parameter values reflected verbatim in response bodies | Info | Tentative | `injection` |
 | `base64-data-detect` | Base64 Data Detect | Interesting base64 data (JSON, PHP objects, URLs, Java objects) in requests/responses | Info | Tentative | `injection` |
+| `csv-formula-injection` | CSV / Formula Injection | CSV and XLSX exports with cells a spreadsheet evaluates as formulas | Suspect | Tentative | `injection`, `csv-injection`, `light` |
 
 ### Information Disclosure
 

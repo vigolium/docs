@@ -89,10 +89,10 @@ Example usage with `jq`:
 vigolium scan --target https://example.com --format jsonl | jq 'select(.severity == "high")'
 ```
 
-For CI/CD pipelines, `--ci-output-format` is a shorthand that forces clean JSONL with no banners or color codes, drop-in safe for parsing in build scripts:
+For CI/CD pipelines, write the findings to a file with no banners or color codes:
 
 ```bash
-vigolium scan --stateless -t https://example.com --ci-output-format -o findings
+vigolium scan --stateless -t https://example.com --format jsonl --export-only findings -o findings
 ```
 
 See [CI/CD Integration](/guides/ci-cd-integration) for full pipeline examples.
@@ -354,7 +354,7 @@ All scan data is stored in the database (SQLite by default). You can query store
 vigolium finding list
 
 # List findings for a specific project
-vigolium finding list --project my-project
+vigolium finding list --project-name my-project
 
 # Filter by minimum severity and by confidence (adds a colorized CONFIDENCE column)
 vigolium finding list --min-severity high
@@ -371,7 +371,7 @@ vigolium finding list --confidence certain,firm
 vigolium traffic list
 
 # List traffic for a specific project
-vigolium traffic list --project my-project
+vigolium traffic list --project-name my-project
 ```
 
 Results are scoped to the active project. Use `--project-name`/`--project-uuid` to target a specific project, or set a default for your shell with `eval "$(vigolium project use <uuid>)"` (an unknown UUID is an error since v0.5.3 — add `--create` to create it). See the [Projects & Multi-Tenancy](/others/projects) reference for details on multi-tenancy and project scoping.

@@ -98,7 +98,7 @@ Nuclei's SDK exposes no response hook and no runtime-adjustable limiter, so v0.4
 - **Nuclei's own concurrency/rate knobs are sized to the limiter's per-host verdict**, taking the minimum across hosts (one invocation drives one engine) and applying the back-off as a *ratio* so your `--rate-limit` stays meaningful.
 - **A sentinel re-probes while the scan runs** and curtails the phase when a majority of hosts start filtering. That mid-run case is the one a pre-flight can't catch, and the one that silently hollows out results.
 
-Cap this phase alone without capping the ~200 native modules, which pace themselves:
+Cap this phase alone without capping the native modules, which pace themselves:
 
 ```bash
 vigolium scan -t https://example.com --rate-limit known-issue-scan=20

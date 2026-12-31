@@ -11,11 +11,11 @@ This guide explains how to install and use the `vigolium-scanner` skill with AI 
 ### Quick Install
 
 ```bash
-# Install the embedded skill into the current project (recommended — always matches your binary)
-vigolium skills install --agent claude --scope project
+# Set up Claude Code and Codex, whichever are on this machine (recommended)
+vigolium skills setup
 ```
 
-`vigolium skills install` (added in v0.2.1) writes the `vigolium-scanner` bundle straight from the binary, so it can never drift from the CLI you're driving. Pick the agent with `--agent claude|codex|agents` and the location with `--scope project` (current folder) or `--scope global` (home dir). Run `vigolium skills` to list what's bundled and `vigolium skills get vigolium-scanner` to print a bundle without installing it.
+`vigolium skills setup` installs two things into each agent: a short skill that has the agent run `vigolium skills show`, so it always reads the guide of the installed version, and a hook that tells the agent at the start of each session which database, project, scope and running scans it is working with. `vigolium skills status` says whether both are current, and `vigolium skills remove` takes them out. On v0.6.2 and older, use `vigolium skills install`, which copies the whole bundle.
 
 Prefer to pull the latest from the repo instead? Use the external `skills` installer:
 
@@ -61,7 +61,7 @@ Every line carries `scan_uuid` (a sweep is several invocations), `v` (the event-
 This replaces scraping `vigolium log` for `[waf-block-detected]` markers. Full event table: [CLI References](/others/cli-references#machine-event-stream); the generated schema for any line is `vigolium schema event <type>`.
 
 <Warning>
-  **`--events` owns stdout exclusively (v0.5.2).** Combining it with `-j`, `--format jsonl` without `-o`, `--ci-output-format`, `--print-finding`, `--print-traffic` or `--print-traffic-tree` is rejected **before any work starts**, exit `2` naming the conflict. It used to produce a corrupt interleaved stream and exit `0`.
+  **`--events` owns stdout exclusively (v0.5.2).** Combining it with `-j`, `--format jsonl` without `-o`, `--print-finding`, `--print-traffic` or `--print-traffic-tree` is rejected **before any work starts**, exit `2` naming the conflict. It used to produce a corrupt interleaved stream and exit `0`.
 
   Piping to a consumer that closes early is fine, though: `… --events ndjson | head -5` runs the scan to completion and exits on its own merit.
 </Warning>
@@ -218,28 +218,42 @@ public/skills/vigolium-scanner/
 ```
 
 <Note>
-  These filenames changed in v0.3.7–v0.3.9: the references were renamed to shorter stems, `flags-reference.md` became the generated `flags.generated.md`, `server-and-ingestion.md` split into `server.md` + `ingest.md`, and fuzzing and the Burp bridge moved out of `agent-loop.md` into their own files. A separate `agent-browser` skill was dropped. Re-run `vigolium skills install` to pick up the current layout.
+  These filenames changed in v0.3.7–v0.3.9: the references were renamed to shorter stems, `flags-reference.md` became the generated `flags.generated.md`, `server-and-ingestion.md` split into `server.md` + `ingest.md`, and fuzzing and the Burp bridge moved out of `agent-loop.md` into their own files. A separate `agent-browser` skill was dropped. Re-run `vigolium skills setup` to pick up the current layout.
 </Note>
 
 ---
 
 ## Installation
 
-**Option A: `vigolium skills install` (recommended — embedded, version-matched)**
+**Option A: `vigolium skills setup` (recommended)**
 
 ```bash
-# Default: install the vigolium-scanner bundle for Claude into the current project
-vigolium skills install
+# Every supported agent found on this machine: Claude Code and Codex
+vigolium skills setup
 
-# Choose the agent and scope explicitly
-vigolium skills install --agent codex --scope global
+# One agent, or the current project instead of your whole account
+vigolium skills setup claude
+vigolium skills setup claude --scope project
 
-# Install every bundled skill, or override the destination directory
-vigolium skills install --all
+# The skill without the session-start hook, or just a preview
+vigolium skills setup --no-hook
+vigolium skills setup --dry-run
+
+# Is it installed and current? Undo it?
+vigolium skills status
+vigolium skills remove
+```
+
+The skill is a short `SKILL.md` that has the agent run `vigolium skills show`, so updating Vigolium updates the guide. The hook runs `vigolium skills context` when a session starts, and is added beside whatever is already in the agent's settings file: `~/.claude/settings.json` for Claude Code and `~/.codex/hooks.json` for Codex, or the same files under the current folder with `--scope project`. A skill you edited yourself is left alone unless you pass `--force`.
+
+For any other [agentskills.io](https://agentskills.io) agent, the older `install` verb still copies the full bundle to a directory:
+
+```bash
+vigolium skills install --agent agents --scope project
 vigolium skills install --dir ./.claude/skills
 ```
 
-The bundle ships **inside** the `vigolium` binary, so `vigolium skills install` can never install a stale copy — it always matches the CLI version you're driving. `--agent` accepts `claude`, `codex`, or `agents` (an [agentskills.io](https://agentskills.io)-compatible layout); `--scope` is `project` (current folder) or `global` (home dir). Inspect what's bundled first with `vigolium skills` (list) and `vigolium skills get vigolium-scanner` (print).
+Read the guide yourself with `vigolium skills show`; `--list-refs` lists its reference files and `--ref recipes` prints one.
 
 **Option B: Install via npx / bunx (pulls the latest from the repo)**
 
@@ -266,10 +280,10 @@ Then copy the skill folder to your agent's configuration directory:
 
 ```bash
 # For Claude Code
-cp -R vigolium-scanner ~/.claude
+cp -R vigolium-scanner ~/.claude/skills/
 
 # For other agents
-cp -R vigolium-scanner ~/.agents
+cp -R vigolium-scanner ~/.agents/skills/
 ```
 
 Once installed, the skill **auto-triggers** when you mention keywords like `scan`, `vigolium`, `agent autopilot`, `vulnerability scanner`, `openapi scan`, etc. In Claude Code, you can also invoke it explicitly with `/vigolium-scanner`.
@@ -684,7 +698,7 @@ vigolium server --service-port 8443 --no-auth
 > Start the server and auto-scan every request that comes in
 ```
 ```bash
-vigolium server -t https://example.com --scan-on-receive
+vigolium server --scan-on-receive
 ```
 
 **Start server with transparent proxy for recording:**
@@ -704,12 +718,12 @@ vigolium server --mirror-fs ./mirror
 ```
 Every saved HTTP record and finding is written to `./mirror/traffic/<host>/…` and `./mirror/findings/<host>/…` as it lands in the DB — the same layout as `--format fs`, except the indexes are append-only `index.jsonl` (one object per line — `tail`/`grep` it live) and per-host ids resume across restarts. Point your agent at `./mirror` to read ingested Burp/proxy traffic as files while it streams in.
 
-**High-concurrency server:**
+**Larger ingest buffer:**
 ```
-> Start a high-throughput server with 200 workers
+> Start the server with a 50,000-item in-memory buffer
 ```
 ```bash
-vigolium server -c 200 --mem-buffer 50000
+vigolium server --mem-buffer 50000
 ```
 
 **Ingest an OpenAPI spec locally:**
@@ -725,7 +739,7 @@ vigolium ingest -t https://api.example.com -I openapi -i spec.yaml
 > Import the spec and scan immediately
 ```
 ```bash
-vigolium ingest -t https://api.example.com -I openapi -i spec.yaml -S
+vigolium ingest -t https://api.example.com -I openapi -i spec.yaml --scan-on-receive
 ```
 
 **Ingest Burp export:**
@@ -746,10 +760,10 @@ vigolium ingest -s http://localhost:9002 -I openapi -i spec.yaml
 
 **Ingest without fetching responses:**
 ```
-> Store request-only records, don't make network requests
+> Store the export's records without making network requests
 ```
 ```bash
-vigolium ingest -t https://example.com -I burp -i export.xml --disable-fetch-response
+vigolium ingest -t https://example.com -I burp -i export.xml   # the default; --fetch-responses opts in
 ```
 
 ---
@@ -886,7 +900,7 @@ vigolium agent query --provider anthropic-api-key --prompt-file custom-prompt.md
 > Run the review on a frontier model
 ```
 ```bash
-vigolium agent query --provider anthropic-api-key --model claude-opus-4-7 \
+vigolium agent query --provider anthropic-api-key --model claude-opus-5 \
   'comprehensive security review of all handlers'
 ```
 
@@ -1173,7 +1187,7 @@ vigolium traffic --columns HOST,METHOD,PATH,STATUS,AUTH
 > Monitor traffic in real-time, refresh every 5 seconds
 ```
 ```bash
-vigolium traffic --watch 5s
+watch -n 5 vigolium traffic
 ```
 
 **View raw HTTP request/response:**
@@ -1213,7 +1227,7 @@ vigolium finding --search "sql injection"
 > Monitor findings as they come in
 ```
 ```bash
-vigolium finding --watch 5s
+watch -n 5 vigolium finding
 ```
 
 **Render a finding as Markdown (evidence + request/response):**
@@ -1762,8 +1776,8 @@ These are examples of natural language prompts you can give to Claude Code or Co
 | "Export results as HTML report" | `vigolium export --format html -o report.html` |
 | "What traffic is in the database?" | `vigolium traffic` |
 | "Write me an extension that checks for exposed .env files" | Generates a JS extension file |
-| "Start the server with auto-scan" | `vigolium server -t <url> --scan-on-receive` |
-| "Whitebox scan with my source code" | `vigolium scan -t <url> --source ./src --strategy whitebox` |
+| "Start the server with auto-scan" | `vigolium server --scan-on-receive` |
+| "Whitebox scan with my source code" | `vigolium agent swarm -t <url> --source ./src` |
 | "Clean up old scan data" | `vigolium db clean --before <date> --force` |
 
 ---

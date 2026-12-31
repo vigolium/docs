@@ -187,8 +187,8 @@ The same format is available on stored data — `vigolium export --format sarif 
 Source-aware analysis lives in agent mode now. When the source code is available in the CI workspace, run an AI-driven swarm with `--source` for route extraction and AI-generated extensions:
 
 ```bash
-vigolium agent swarm -t $TARGET_URL --source . --intensity quick \
-  --format jsonl -o results.jsonl
+vigolium agent swarm -t $TARGET_URL --source . --intensity quick
+vigolium export --format jsonl --only findings -o results.jsonl
 ```
 
 This is particularly effective in CI because the source code is always present in the checkout directory.
