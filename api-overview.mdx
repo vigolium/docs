@@ -8,12 +8,13 @@ icon: "code"
 
 ### [Overview](/api-references/overview)
 
-Server startup, authentication, and general endpoints. The following routes are public (no auth):
+Server startup, authentication, and general endpoints. `/`, `/health`, `/ready`, `/swagger/*`, `/metrics` and `/api/auth/login` are public (no auth); the rest need a token.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | GET | `/` | Static UI |
 | GET | `/health` | Health check |
+| GET | `/ready` | Readiness check (database ping) |
 | GET | `/server-info` | Server info (uptime, queue depth, totals) |
 | GET | `/swagger/*` | Swagger UI |
 | GET | `/metrics` | Prometheus metrics (response gated by `server.enable_metrics`) |
@@ -35,7 +36,7 @@ Server startup, authentication, and general endpoints. The following routes are 
 |--------|----------|-------------|
 | GET | `/api/findings` | List findings (paginated, filterable) |
 | GET | `/api/findings/:id` | Get finding detail |
-| PATCH | `/api/findings/:id/status` | Update finding status (open/triaged/closed) |
+| PATCH | `/api/findings/:id/status` | Update finding status (see [Findings](/api-references/findings)) |
 | DELETE | `/api/findings/:id` | Delete finding |
 
 ### [Ingestion](/api-references/ingestion)
@@ -131,6 +132,7 @@ Server startup, authentication, and general endpoints. The following routes are 
 | GET | `/api/projects/:uuid` | Get project |
 | PUT | `/api/projects/:uuid` | Update project |
 | DELETE | `/api/projects/:uuid` | Delete project (reassigns data to default) |
+| GET | `/api/projects/:uuid/stats` | Project statistics |
 
 ### [Database](/api-references/database)
 

@@ -57,7 +57,7 @@ curl -s -X POST http://localhost:9002/api/scan-url \
     "headers": {
       "Content-Type": "application/json"
     },
-    "modules": "xss-scanner,sqli-error-based"
+    "modules": "xss-light-url-params,sqli-error-based"
   }' | jq .
 ```
 
@@ -169,24 +169,27 @@ The `scanning_max_duration` field sets the global max duration. Each phase deriv
 
 | Phase              | Default Factor | Example (2h global) |
 |--------------------|---------------|---------------------|
-| Spidering          | 0.15          | 18m                 |
-| External Harvester | 0.20          | 24m                 |
-| Dynamic-Assessment | 1.00          | 2h                  |
-| KnownIssueScan     | 3.00          | 6h                  |
+| Discovery          | 0.5           | 1h                  |
+| KnownIssueScan     | 0.5           | 1h                  |
+| Spidering          | 0.1           | 12m                 |
+| External Harvester | 0.1           | 12m                 |
+| Dynamic-Assessment | 1.0           | 2h                  |
 
 Per-phase `max_duration` overrides in the YAML config take precedence over the factor calculation.
 
 **Phase names and aliases:**
 
-| Canonical name       | Aliases                          |
-|----------------------|----------------------------------|
-| `discovery`          | `deparos`, `discover`            |
-| `spidering`          | `spitolas`                       |
-| `dynamic-assessment` | `audit`, `dast`, `assessment`    |
-| `extension`          | `ext`                            |
-| `ingestion`          |,                                |
-| `external-harvest`   |,                                |
-| `known-issue-scan`   |,                                |
+| Canonical name | Aliases |
+|---|---|
+| `ingestion` | `ingest`, `ingesting` |
+| `probe` | `probing`, `httpx`, `alive`, `sweep` |
+| `fingerprint` | `fp`, `tech`, `recon` |
+| `discovery` | `discover`, `discovering`, `deparos` |
+| `external-harvest` | `harvest`, `harvesting`, `external-harvester`, `external_harvester` |
+| `spidering` | `spider`, `spitolas`, `crawl`, `crawling`, `crawler` |
+| `known-issue-scan` | `cve`, `kis`, `known-issue`, `known-issues` |
+| `dynamic-assessment` | `dast`, `audit`, `assessment`, `assess` |
+| `extension` | `ext`, `extensions` |
 
 > **Note:** `only` and `skip` are mutually exclusive, providing both returns `400`.
 
@@ -265,10 +268,10 @@ When a scan starts (via API or CLI), the runner logs a configuration summary to 
 ✦ Scan Configuration
   ℹ Project: my-project-uuid
   ℹ Strategy: balanced
-  ℹ Phases: ✓ ExternalHarvest (24m0s, x0.2) | ✓ Spidering (18m0s, x0.2) | ✓ Discovery
-            ✓ KnownIssueScan (6h0m0s, x3.0) | ✓ Dynamic-Assessment (2h0m0s, x1.0)
-  ℹ Speed: concurrency=25 | rate-limit=100 | max-per-host=30
-  ℹ Modules: 215 active, 119 passive
+  ℹ Phases: ✓ ExternalHarvest (12m0s, x0.1) | ✓ Spidering (12m0s, x0.1) | ✓ Discovery (1h0m0s, x0.5)
+            ✓ KnownIssueScan (1h0m0s, x0.5) | ✓ Dynamic-Assessment (2h0m0s, x1.0)
+  ℹ Speed: concurrency=25 | rate-limit=100 | max-per-host=40
+  ℹ Modules: 218 active, 119 passive
 ```
 
 **Error responses:**
@@ -324,7 +327,7 @@ curl -s http://localhost:9002/api/scan/status \
 
 ---
 
-> To cancel a running scan, call `POST /api/scans/:uuid/stop` (covered under [Scan Management](#post-apiscansuuidstop--stop-a-running-scan)) — there is no global `DELETE /api/scan` route.
+> To cancel a running scan, call `POST /api/scans/:uuid/stop` ([Stop a Running Scan](#post-apiscansuuidstop-stop-a-running-scan)). It stops that scan only.
 
 ---
 
@@ -847,7 +850,7 @@ curl -s -X POST http://localhost:9002/api/scan-records \
   -H "X-Project-UUID: my-project-uuid" \
   -d '{
     "record_uuids": ["abc-123"],
-    "enable_modules": ["xss-scanner", "sqli-error-based"]
+    "enable_modules": ["xss-light-url-params", "sqli-error-based"]
   }' | jq .
 ```
 
@@ -901,7 +904,7 @@ Returns `202 Accepted` on success, `200 OK` for dry runs, or `409 Conflict` if a
 | `timeout`              | string            | No       | Request timeout as Go duration (e.g. `"30s"`)                               |
 | `max_per_host`         | int               | No       | Maximum concurrent requests per host                                        |
 | `rate_limit`           | int               | No       | Maximum request submissions per second                                      |
-| `scanning_max_duration`| string            | No       | Global max scan duration as Go duration. Per-phase durations are derived using `duration_factor` (see [phase duration factors](#post-apiscanrun--run-target-scan) above). |
+| `scanning_max_duration`| string            | No       | Global max scan duration as Go duration. Per-phase durations are derived using `duration_factor` (see [phase duration factors](#post-apiscansrun-run-target-scan) above). |
 | `heuristics_check`     | string            | No       | Heuristics check level: `none`, `basic`, `advanced`                         |
 | `headers`              | map[string]string | No       | Custom HTTP headers included in all requests                                |
 | `scanning_profile`     | string            | No       | Scanning profile name or path                                               |
@@ -919,7 +922,7 @@ curl -s -X POST http://localhost:9002/api/scan-all-records \
   -H "X-Project-UUID: my-project-uuid" \
   -d '{
     "hostname": "*.example.com",
-    "modules": ["xss-scanner", "sqli-error-based"]
+    "modules": ["xss-light-url-params", "sqli-error-based"]
   }' | jq .
 
 # Scan POST requests with high risk score

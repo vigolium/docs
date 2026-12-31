@@ -28,13 +28,13 @@ vigolium server -A --host 127.0.0.1 --service-port 8080
 curl -H "Authorization: Bearer my-secret-key" http://localhost:9002/api/stats
 ```
 
-Public endpoints (no auth required): `GET /`, `GET /health`, `GET /server-info`, `GET /swagger/*`, `GET /metrics`, and `POST /api/auth/login`.
+Public endpoints (no auth required): `GET /`, `GET /health`, `GET /ready`, `GET /swagger/*`, `GET /metrics`, and `POST /api/auth/login`. `/server-info` needs the token.
 
 Demo-only and view-only modes (`cfg.DemoOnly` / `cfg.ViewOnly`) further gate mutating routes; admin/operator/viewer roles enforced by `RoleGuard` middleware override the per-route checks.
 
 ## Project Scoping
 
-All API operations are scoped to a project via the `X-Project-UUID` request header. If the header is omitted, the default project (`00000000-0000-0000-0000-000000000001`) is used.
+All API operations are scoped to a project via the `X-Project-UUID` request header. If the header is omitted, the default project (`00000000-0000-0000-defa-c01001000001`) is used.
 
 ```bash
 # Scope requests to a specific project
@@ -122,12 +122,22 @@ curl -s http://localhost:9002/health | jq .
 
 ---
 
+## GET /ready, Readiness Check
+
+Returns `200` when the server can accept work and `503` when its database is unavailable. Unlike `/health`, it pings the database.
+
+```bash
+curl -s http://localhost:9002/ready | jq .
+```
+
+---
+
 ## GET /server-info, Server Info
 
 Returns detailed server information including uptime, database driver, queue depth, and record/finding totals.
 
 ```bash
-curl -s http://localhost:9002/server-info | jq .
+curl -s -H "Authorization: Bearer my-secret-key" http://localhost:9002/server-info | jq .
 ```
 
 ```json

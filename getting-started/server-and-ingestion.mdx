@@ -78,6 +78,7 @@ API key resolution order: `VIGOLIUM_API_KEY` env var > `server.auth_api_key` in 
 |--------|------|-------------|
 | GET | `/` | App info (no auth required) |
 | GET | `/health` | Health check (no auth required) |
+| GET | `/ready` | Readiness check, pings the database (no auth required) |
 | GET | `/metrics` | Prometheus metrics (no auth required) |
 | GET | `/swagger/*` | Swagger UI and OpenAPI spec (no auth required) |
 | GET | `/server-info` | Server status, queue depth, record/finding counts |
@@ -90,14 +91,9 @@ API key resolution order: `VIGOLIUM_API_KEY` env var > `server.auth_api_key` in 
 | POST | `/api/scope` | Update scope configuration |
 | GET | `/api/config` | View server configuration |
 | POST | `/api/config` | Update server configuration |
-| POST | `/api/scan` | Trigger a background scan |
+| POST | `/api/scans/run` | Trigger a background scan |
 | GET | `/api/scan/status` | Check scan status |
-| DELETE | `/api/scan` | Cancel a running scan |
-| GET | `/api/source-repos` | List source repos |
-| POST | `/api/source-repos` | Create a source repo |
-| GET | `/api/source-repos/:id` | Get a source repo |
-| PUT | `/api/source-repos/:id` | Update a source repo |
-| DELETE | `/api/source-repos/:id` | Delete a source repo |
+| POST | `/api/scans/:uuid/stop` | Stop a running scan |
 | POST | `/api/agent/run/query` | Single-shot agent prompt execution |
 | POST | `/api/agent/run/autopilot` | Autonomous AI-driven scanning session |
 | POST | `/api/agent/run/swarm` | AI-guided multi-phase vulnerability scan |
@@ -426,12 +422,12 @@ Response:
 
 ## Scan Management via API
 
-After ingesting HTTP records, trigger a vulnerability scan via the API.
+After ingesting HTTP records, scan them via the API. To scan target URLs instead, use `POST /api/scans/run`.
 
 ### Trigger a Scan
 
 ```bash
-curl -s -X POST http://localhost:9002/api/scan \
+curl -s -X POST http://localhost:9002/api/scan-all-records \
   -H "Authorization: Bearer my-secret-key" \
   -H "Content-Type: application/json" \
   -d '{}' | jq .
@@ -440,12 +436,12 @@ curl -s -X POST http://localhost:9002/api/scan \
 Force re-scan with specific modules:
 
 ```bash
-curl -s -X POST http://localhost:9002/api/scan \
+curl -s -X POST http://localhost:9002/api/scan-all-records \
   -H "Authorization: Bearer my-secret-key" \
   -H "Content-Type: application/json" \
   -d '{
     "force": true,
-    "enable_modules": ["xss-scanner", "sqli-error-based"]
+    "modules": ["xss-light-url-params", "sqli-error-based"]
   }' | jq .
 ```
 
@@ -461,7 +457,7 @@ curl -s http://localhost:9002/api/scan/status \
 ### Cancel a Running Scan
 
 ```bash
-curl -s -X DELETE http://localhost:9002/api/scan \
+curl -s -X POST http://localhost:9002/api/scans/<scan-uuid>/stop \
   -H "Authorization: Bearer my-secret-key" | jq .
 ```
 
