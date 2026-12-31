@@ -14,6 +14,449 @@ package.
   the build you have installed, and `vigolium update` to upgrade.
 </Note>
 
+<Update label="v0.6.2" description="2026-12-31">
+
+### Changed
+
+- Default rate limit is 100 req/s per server, up to 500 in total; a configured rate, including `rate_limit: 100` in an existing config, still caps the whole scan (#64).
+- Known-issue scan of a single private host speeds up from its slow start while answers stay clean (#67).
+- Known-issue scan runs the WordPress wordlists only where WordPress may be, and skips directories only the fingerprint phase guessed (#62, #63).
+- Remote `ingest -s` is no longer rate limited by default when it contacts no target (#59).
+
+### Performance
+
+- Unresponsive hosts in a target list no longer stall the scan (#44).
+- Backup and sensitive file probes run concurrently per host (#45).
+- Browser crawling stops waiting on pages known to be idle (#65).
+- Passive modules and discovery skip regexes that cannot match, and discovery indexes stored pages by URL (#43, #50, #68).
+- Faster record filters, `--header`/`--body` search, duplicate lookups, paging and repeated findings (#41, #51, #54, #55, #69).
+- Faster `db compact --dry-run` and idle `--scan-on-receive` polling (#53, #57).
+- Folder exports are faster, and bundle and HTML exports stream with far less memory (#40, #52, #58).
+- HTML report's Full Report tab stays responsive (#42).
+- Workbench assets are cached and compressed, large JSON responses are gzipped, and search waits for a typing pause (#56, #60, #61).
+- Ingest proxy reuses upstream connections (#70).
+- Release binary is about 6.4 MB smaller (#32).
+
+### Fixed
+
+- Known-issue scan no longer skips templates on hosts that are alive (#66).
+- SQLite record batches keep every column, so answered records are no longer skipped; existing records are not repaired (#71).
+- Queued items are no longer dropped when the input ends (#34).
+- A target that refused a connection is dialed again after a second (#39).
+- Ingest proxy streams server-sent events over plain HTTP instead of holding them back (#70).
+- Autopilot knowledge base applies the `-t` target to API specs only; raw requests keep their captured host (#31, #49).
+- Browser version probe no longer writes to `HOME` (#37).
+
+</Update>
+
+<Update label="v0.6.1" description="2026-12-05">
+
+### Added
+
+- `POST /api/ingest-http` and `POST /api/agent/run/swarm` accept `fetch_responses` (REST form of `ingest --fetch-responses`).
+
+### Changed
+
+- REST agent endpoints refuse a `scan_uuid` from another project, another mode or a finished run (409), as the CLI does.
+- `GET /api/db/tables` counts only the request project's rows; `all_projects=true` is admin-only.
+
+### Security
+
+- `POST /api/ingest-http` and swarm seeds send nothing unless `fetch_responses` is set, and never outside the project's scope.
+- REST agent runs no longer store or log a git `source` token.
+- The generic DB API refuses filtering or sorting on redacted `oast_sessions` key columns and is scoped to the request's project.
+- The `--debug` request log strips credentials from URL values.
+
+### Fixed
+
+- agent-browser daemons and their headless Chrome are closed when an agent run ends instead of piling up (#29).
+- Remote `vigolium ingest -s` no longer fails with 400 on every submission.
+- Live Burp/Caido rows honor `--min-surface` / `min_surface`.
+- Generic DB API returns 400/404 instead of 500 for unknown tables, columns and operators.
+- `doctor` recognizes the `anthropic-claude-sdk-bridge` provider and provider aliases.
+- `doctor` reads the nuclei templates version from the right place, and the audit check no longer claims an embedded binary.
+- Extension `sandbox_dir` expands `~` and environment variables.
+- `--browser-session-file`, `--color` and `update` help text corrected.
+
+</Update>
+
+<Update label="v0.6.0" description="2026-12-02">
+
+### Added
+
+- `--tls-impersonate off|chrome|random` sends a Chrome (or randomized) TLS ClientHello via utls; a host that refuses it falls back to the stock handshake.
+- Open redirect detects Refresh-header, meta-refresh and JavaScript redirects.
+- `kit tmp-clean --dry-run` lists what would be removed; `--max-age 0` now means no minimum age.
+- `kit h2-probe --direct` runs with a proxy configured (it refuses otherwise); `-j` items carry `route` and `proxy_bypassed`.
+- `db compact -j` emits `aborted: true` when the confirmation is declined.
+- Target lists, URL lists and stdin accept a byte-order mark; UTF-16 files are transcoded.
+- `vigolium.http.authTest` accepts record UUIDs and `ctx.record`.
+- jstangle diagnostics `ast_node_limit_reached`, `chunk_total_limit_reached`, `bundle_module_scan_incomplete` and `worker_unavailable_fallback`.
+- `make verify-jstangle` gates releases on tsc, vitest, the corpus golden and the pinned Bun (`platform/jstangle/.bun-version`).
+- `server.allowed_hosts` lists extra Host names a loopback-bound server answers to.
+- Insertion points carry a unique id (`URL_PARAM:id#2`, `JSON_PARAM:user.id`) on result events, stored findings and proof recipes.
+
+### Changed
+
+- Unproven leads (Suspect + Tentative without a record kind) are stored as candidates, not findings.
+- `xxe_generic` entity expansion, `lfi_generic` `data://` echo and `nextjs_version_audit` version matches are Suspect/Tentative candidates.
+- `build_misconfig_detect` dev-start and wildcard-hostname patterns are Medium, not High.
+- `--safe` also vetoes risky module payloads at `--intensity deep`.
+- `forbidden_bypass` and `bfla_detection` send write verbs only when risky payloads are allowed.
+- Host-scoped modules probe once per origin (scheme://host:port); `default_credentials` processes only login requests.
+- Discovery honours `Retry-After` and keeps directories on hosts that strip or append the trailing slash.
+- A shared name prefix is blocked in discovery only after probes show it answers anything.
+- The browser-harvested session cookie and a `Host` override reach only the start host during discovery.
+- An absolute-form request line is scope-checked and rate-limited by the host it dials.
+- `replay`/`fuzz` scope-check every redirect hop and drop typed headers on a cross-host hop.
+- Bulk `replay -t host:port` checks scope on the overridden port too.
+- `scan -i <file> -T <list>` scopes and seeds the scan from the list.
+- `scan -P` treats a child that exits 5 as a completed result.
+- A `--fail-on`, baseline or partial-coverage gate that cannot be evaluated exits 1 instead of passing.
+- `ingest -s` exits 1 when the server accepted nothing and 5 when it accepted only some.
+- `-M -j` prints the module list as JSON; `--list-input-mode` and `--full-example` are usage errors under `-j`.
+- Under `-v` only Debug/Info console lines are sampled; `--log-file` receives every line, also with `--silent`.
+- Findings-only exports (`csv`, `sarif`, `junit`, `github`) no longer load the traffic corpus.
+- HTML reports are redacted by default (`--no-redact` opts out).
+- `vigolium strategy` lists every phase from the runner's phase table.
+- `vigolium update` honours the nuclei-templates pin.
+- jstangle accepts inputs up to 16 MiB; an over-budget result returns partial instead of failing.
+- The crawler registers accounts with a random per-crawl password, shown once on the terminal.
+- Crawl states keep only the page's HTML size unless `KeepRawHTML` is set.
+- A failed return to the start URL backs off and counts toward the crawl's failure limit.
+- Session crawls report edge blocks and watch the live session like single crawls.
+- `db clean --all` empties every project-owned table in one transaction.
+- JSONL import gives each finding a fresh id.
+- `server --db <file>` opens that SQLite file even when the config names Postgres.
+- `agent audit` and `agent swarm` refuse a `--scan-uuid` of another project's run, another mode's run or a finished run (`swarm --start-from` may re-enter its own).
+- `vigolium dns` exits 1 when no resolver answered and 5 when some queries failed; NXDOMAIN is not a failure.
+- `vigolium update -j` reports an already-installed pinned templates release as `current`, not changed.
+- The jstangle helper is cached per build (`<user-cache>/jstangle/<sha12>/`); copies unused for 30 days are pruned.
+- Wayback Machine queries use https.
+- A plain insertion-point name that matches several points is an error for `--point`, `--insertion` and replay mutations; use the id.
+- Findings on a repeated parameter or a nested JSON key are keyed by the point id, so they re-key as new rows when re-detected.
+- Chunked or gzip/deflate/br/zstd request bodies get insertion points in the decoded document and are sent decoded.
+- `db export` streams every format page by page; memory no longer grows with the store.
+- Ctrl-C on `agent swarm`, `audit`, `fuzz`, `replay` and `dns` stops cleanly (row `cancelled`, `--db-isolate` merged, exit 5).
+- Framed captures fold as structural duplicates only when their largest single document has 30 elements.
+
+### Security
+
+- The provider API key and OAuth token reach `vigolium-audit` and the Claude SDK bridge through the environment, not argv.
+- Private git clones pass the token through `GIT_CONFIG_*` environment entries, not the URL or argv.
+- Session directories and files, `runtime.log` and `output.md` are owner-only (0700/0600).
+- A `--no-auth` server refuses cross-site browser requests to `/api/` (403).
+- REST `/api/ingest-http` curl mode no longer reads local files named with `@file`.
+- Discord, Telegram and VirusTotal request errors no longer print tokens.
+- Chrome for Testing downloads accept only the official bucket and a well-formed version, size-bounded.
+- The cached jstangle helper is hashed against its pin before it runs.
+- Scratch space is not allocated under a temp root other users can write.
+- GitHub Action inputs reach scripts through `env:`; `args` is no longer shell-expanded.
+- Folder bundles skip symlinks instead of storing files from outside the folder.
+- `vigolium.http.authTest` session replays carry only the session's own credentials.
+- Anonymous probes and `authTest` session replays no longer send a carried browser session (cookies or bearer token).
+- `vigolium.http.authTest` strips every credential header (API keys, tokens, CSRF) from a record before a session replay.
+- Result uploads skip symlinks instead of bundling files from outside the folder.
+- A loopback-bound server refuses any request whose Host is not a loopback name or listed (DNS rebinding), with or without an API key.
+
+### Fixed
+
+- `run probe` no longer reports live hosts as dead on a list of mostly filtered names: the scheme check resolves each name once (16 lookups in flight, retried) and connects to the address over at most 24 workers; its summary separates `no open port`, `filtered` and `did not resolve`.
+- PostgreSQL `--search`/`--header`/`--body` filters and both dedup passes work.
+- A scan ended with `scan stop` can be resumed; throttled or budget-refused calls re-run on resume.
+- `finding verify` reports a throttled or refused re-run as `inconclusive`.
+- A truncated JSON body no longer panics the insertion-point parser; look-alike numbers are quoted.
+- `Content-Length` is updated for LF-only requests and never written into a nested document.
+- XML CDATA text and attribute case are kept; batch builds apply header insertion points.
+- Parameter-map setters encode values in a stable order; `ToggleRequestMethod` encodes once.
+- Raw requests find `Host` by name; IPv6 hosts build bracketed URLs.
+- Multi-value headers from the browser (`Set-Cookie`) are stored one line per value.
+- `vigolium.http.authTest` no longer races on the JS VM; `csrf` finds `<meta name="csrf-token">`.
+- The extension HTTP cache keys on method, URL, headers and body.
+- Concurrent scans no longer share passive-module buffers or the browser-probe budget (100 per scan).
+- `agent query` and `agent triage` refuse a `--scan-uuid` that names another run.
+- `/dev/null` is no longer taken for a terminal; `oast ingest` and `agent query --stdin` reads are bounded.
+- `js --format text` prints decoded strings; `storage results` writes atomically.
+- Windows: console detection, system resolvers, stop, self-update, the PATH pin, scratch liveness and the queue lock.
+- Empty-valued query parameters keep their `=` on the wire (`?a=&b=1` was sent as `?a&b=1`).
+- Whole-body insertion points report the right payload span for LF-only requests.
+- `vigolium server --host ::1` binds the IPv6 loopback.
+- `vigolium scan <url> -i spec.json` uses the positional URL as the spec's base URL.
+- `finding verify` reports a re-run cut short by the request budget as `inconclusive`.
+- The agent `write_file` tool refuses a missing `content` instead of emptying the file.
+- PostgreSQL credentials containing `@`, `/`, `:` or `%` work for the discovery store.
+- A cookie both host-bound and in the jar is sent once during discovery.
+- An archive write or close failure fails the result upload instead of sending a truncated bundle.
+- Tests no longer depend on an exported `VIGOLIUM_STATE_DIR`; six browser integration tests pass again.
+- `agent swarm --db-isolate --scan-uuid` checks the destination database, not only the temporary one.
+- `db export --offset` without `--limit` works on SQLite.
+
+### Removed
+
+- About 4,960 lines of unreachable spidering fragment code.
+
+</Update>
+
+<Update label="v0.5.9" description="2026-11-30">
+
+### Changed
+
+- vigolium-audit is no longer embedded; release binaries are 35-50 MB smaller.
+- Only `vigolium agent audit` (and the audit API) downloads the pinned helper from npm, sha256-verified and cached.
+- Native scans, DAST, `init`, bare `doctor --fix` and the claude-sdk bridge never download the helper.
+- `doctor --fix --only vigolium-audit` prefetches it; `VIGOLIUM_AUDIT_NPM_REGISTRY` sets an npm mirror; `VIGOLIUM_AUDIT_BINARY` still overrides.
+- `make build-full` (`-tags audit_embed`) builds the offline binary; `build-embedded` embeds Chromium and the helper; Docker embeds it.
+
+### Removed
+
+- `-tags audit_external`, `VIGOLIUM_AUDIT_BASE_URL`, `make audit-external-pins` and `make build-audit-external` (replaced by `make audit-npm-stage|publish|verify`).
+
+</Update>
+
+<Update label="v0.5.8" description="2026-11-25">
+
+### Added
+
+- `import <vigolium.sqlite> --host <pattern>` merges only that host's records, findings and their dependent rows.
+- `import --skip-findings` merges a SQLite source without findings, their history or OAST interactions.
+- `--host` and `--skip-findings` on a non-SQLite source are refused (`usage_error`, exit 2).
+- `waf.block` carries `block_kind` (`vendor`, `challenge`, `refused`) and `transport` (`requester`, `discovery`, `spider`). A block only the generic phrase rule matched is `refused` with no vendor, never vendor `unknown`.
+- A vendor challenge page on 200 or 202 (Cloudflare, AWS WAF, Akamai, Imperva, Sucuri, DataDome, PerimeterX, Vercel) is classified as a block, by exact header or template markers.
+- Discovery's transport and the browser crawl report blocks through the scan's one notifier: one `waf.block` per host whichever sender met it first, and the phase reads `edge_blocked`.
+- `kit param-mine --location header` mines request header names (built-in list: `kit wordlist headers`), scored like parameters; framing, routing and session headers are never mined.
+- `--browser-session-file <path>` writes the spider's harvested cookies and the browser's User-Agent after spidering (mode 0600) and carries them into every phase of the next invocation. The file is clearance only: it never carries an `Authorization` token, and a run that spoke as a session (auth files, inline or DB sessions, a typed `Cookie` or `Authorization` header) leaves it unwritten (feature `browser-session-clearance-only`).
+- `grpc-surface-audit` asks a present server-reflection service (v1, then v1alpha) for ListServices and each service's file descriptor; the finding's `metadata.services` lists services and methods with input/output types and streaming.
+- The browser crawl records in-scope WebSocket frames (URL, direction, opcode, payload length, a 4 KiB head) in the new `websocket_frames` table.
+- `kit h2-probe` sends one hand-framed HTTP/2 request (a declared `content-length` the DATA disagrees with, `--open-stream`, `--chunk-size`) and reports the answer or `timed_out` with `elapsed_ms`.
+- `VIGOLIUM_STATE_DIR` relocates everything vigolium writes (config, default DB, presets, `active-project`, `native-sessions/`, replay jars, caches, Chrome for Testing, nuclei templates, the embedded nuclei/uncover config dirs) so nothing lands under `HOME`; it replaces `VIGOLIUM_HOME` (feature `state-dir`).
+- With no Chrome for Testing build (linux/arm64) the browser is the system `chromium`, `chromium-browser` or `google-chrome`, in that order, logged and named by `doctor`; `init` exits 1 `not_ready` when a dependency install fails (features `arm64-system-chromium`, `init-strict-exit`).
+- `--set <dotted.key>=<value>` (repeatable, every command) overlays one config key for the invocation on top of the config file, project overlay and scanning profile, without writing the file; an unknown key or bad value is exit 2 `usage_error` naming the key, `config get`/`ls` report the value's source as `set`, a command that writes shared state refuses it, and `config env --set` is now `config env --only-set` (feature `config-overlay`).
+- `VIGOLIUM_PINNED=1` makes the env pins binding: `--config`/`--db` other than `VIGOLIUM_CONFIG`/`VIGOLIUM_DB_PATH`, `--ignore-scope`, `--redirect-mode any`, `--no-redact`, `--all-records`, `--browser-insecure`, `--upload-results`, `--allow-risky-payloads`, `--intensity deep`, a `--max-module-tier` above the config's, `--set` of `scope.*`, `oast.*`, a higher `dynamic-assessment.max_module_tier` or `dynamic-assessment.allow_risky_payloads=true`, and `scan stop` exit 2 `refused_by_policy` with `error.hint` carrying the command line without them (feature `pinned-env`).
+- A phase-qualified pace flag or `--set scanning_pace.<phase>.<dial>` the phase does not enforce exits 2 `pace_unsupported` naming the pairs that bind; `schema pace -j` lists every (phase, dial) pair with `enforced`; a config value of such a pair warns and rides on `scan.started` as `pace_ignored: [{phase, dial, source}]` (feature `enforced-pace`).
+- `schema storage --ddl` prints the SQLite DDL that builds an empty store at the current schema version, one `;`-terminated statement per line (`-j`: `{schema_version, statements}`), without opening a store (feature `schema-ddl`).
+- `scan.finished` and `scan status -j` carry `module_stats` (per module: invocations, requests, findings, errors, skips by reason); `scan coverage <scan> -j` lists the coverage ledger as `{record_uuid, module_id, done}` cells, paged with `-n`/`--offset` (features `module-stats-event`, `scan-coverage`).
+- The dynamic assessment re-sends a stored POST/PUT/PATCH/DELETE only when the record was first stored with a real response (`http_records.request_only_at_store` marks a template and survives a backfilled baseline); write templates are skipped, counted in the `templates_skipped_unsafe_method` caveat, never fetched as a baseline, and sent only with `--allow-writes` on the scan commands; `ingest` sends nothing unless `--fetch-responses` (`--disable-fetch-response` is hidden and accepted) (features `da-method-gate`, `ingest-no-fetch-default`).
+- No open migrates a store an older vigolium wrote: reads and writes refuse it with `schema_outdated` naming `vigolium db migrate --db <path>`, `database.auto_migrate_on_read` defaults to false, and `VIGOLIUM_AUTO_MIGRATE=1` lets opens migrate (feature `no-migrate-on-read`).
+- `--caller-tag k=v` (repeatable, every command) and `VIGOLIUM_CALLER_TAG=k=v,k2=v2` land in `scans.tags` and on `scan.started` as `caller_tags`; replay, `fuzz --save`, `kit unlock-walk`, `ingest` and bridge imports store their records under a completed scans row of their own carrying the tags; write-time dedup keys a body-less request on a hash of its `Authorization`/`Cookie` values (`http_records.request_identity_hash`) and replay, fuzz and param-mining records on their exact bytes (features `caller-tag`, `dedup-identity-aware`).
+- A bridge import stores the capture time the listener reports in `sent_at`; `created_at` stays the insert time (feature `bridge-capture-time`).
+- A finding may carry `proof`, a recipe the caller replays itself: the attack `request` (method, url, headers without credentials, body, `insertion_point`, `payload_template`), a `control` of the same shape with a benign value (or `baseline_record_uuid`), one `oracle` from a closed set (`body_contains`, `body_absent`, `status_differs`, `header_contains`, `timing_delta`, `oast_interaction`, `body_similarity`) and `preconditions`; `{{marker}}` is where the caller puts the marker it mints. Persisted as `findings.proof`, shown by `finding -j`, published by `vigolium schema proof`. Reflected XSS emits `body_contains` (HTML and attribute contexts; JS-string contexts emit none) and time-based SQLi emits `timing_delta` (feature `proof-recipes`).
+- Under `VIGOLIUM_PINNED=1`, `--help`, `--usage`, `--usage -j` and `skills get` show only what the pin admits: the refused switches, `--config` and `scan stop` are hidden, and each ends with `pinned session: refused flags are hidden; see error.hint on a refusal` (`--usage -j`: `policy`); `skills get vigolium-scanner --profile embedded` prints a compact skill generated from the command tree (the safe verb set, the `vigolium schema` contract pointer, stamped with version and commit) (features `policy-help`, `skill-profile-embedded`).
+- `scan`, `scan-url` and `scan-request` refuse an out-of-scope target at entry with exit 2 `out_of_scope` (and honour `VIGOLIUM_REQUIRE_SCOPE=1`) instead of `no_targets_in_scope`/a partial batch; `scope.cidr.include|exclude` and `scope.port.include|exclude` join the scope; the requester judges every request and redirect hop at send time (host, port, explicit path exclusions, CIDR, resolved addresses) and refuses private addresses and the instance-metadata endpoints (169.254.169.254, fd00:ec2::254, metadata.google.internal) unless a scope entry names them; `fuzz --resolve` addresses are judged the same way (features `send-scope-all`, `scope-cidr-port`).
+- A scan invocation with `--events` that ends before its stream begins (usage error, unknown flag, config refusal, preflight failure) writes exactly one `scan.finished` with `status: failed`, `exit_code`, `error_code` and `records_written: 0` (feature `terminal-always`).
+- A dynamic assessment that admits zero inputs ends `state: skipped` with reason `no_inputs` (a coverage gap only when the phase was named with `--only`), `phase.finished` reports `skipped` as its own status, and `scan.finished.caveats` name `oast_disabled`, `module_tier_capped` and `risky_payloads_disabled` with the modules each removed (feature `honest-phase-state`).
+- `finding -j` and `traffic -j` state `truncated`, carry an opaque keyset `next_cursor` when a page stops short, and resume from it with `--cursor` (stable while a scan writes; feature `list-cursors`).
+- `import --tag k=v` (repeatable) labels every HTTP record the import writes in the new `record_tags` table (`record_uuid, key, value`, one value per key; a SQLite source's own labels travel with its records); `traffic --tag k=v` selects labelled records and `traffic -j` rows carry them as `tags` (feature `import-tag`).
+- `import --redact credentials` masks `Authorization`, `Proxy-Authorization` and other credential headers, `Cookie`/`Set-Cookie` values and sensitive query parameters in the raw request and response of every record the import writes (with `request_authorization`, the url query and the parsed parameters) and in each written finding's request, response and evidence; the `-j` document reports `redaction`, `records_redacted` and `findings_redacted` (feature `import-redact`).
+- `import --redact credentials --redact-header <name>` (repeatable, case-insensitive) masks further header names a caller declares as credentials; `-j` lists them as `redact_headers` (feature `import-redact-header`).
+- A SQLite import skips the records the destination already holds by uuid before reading their bodies, so re-importing a store copies only the delta; `-j` reports `records_skipped_present` (feature `import-delta`).
+- `db clean --tag k=v` (repeatable, AND-combined) deletes the labelled records, their labels and the findings only they evidence; `--dry-run -j` reports the per-table counts (feature `db-clean-tag`).
+- `scan --only-new-since <scan>` (uuid, 8+ char prefix, `latest`, `previous`) assesses only the stored records created at or after the second that scan finished: the run's row starts at that cursor (`scan_mode: incremental`, `start_cursor_at`) and the dynamic assessment rewinds to it rather than to the beginning; it runs the dynamic assessment alone unless `--only`/`--skip` pick phases (feature `scan-incremental`).
+- One WAF/CDN signature table drives every block classifier (the scan transports, discovery, the spider, fingerprinting, infra's block detector and the passive modules' edge gate), and `vigolium schema block-signatures -j` publishes it: per row a stable `id`, `vendor`, `kind` (`challenge`, `block`, `refused`, `presence`), `match` (status set, header test, body needle or pattern, size cap, Content-Type) and `requires`; where the old classifiers disagreed the stricter reading holds: `_Incapsula_Resource` is never a challenge and blocks only beside an Imperva header, `Cf-Mitigated` counts only as `challenge`, `/cdn-cgi/challenge-platform/` and a Turnstile script are not challenges, an edge's 502/503/504 origin-failure page is not a block, Sucuri's and Azure Front Door's headers alone classify only a 429, and F5 ASM's stock blocking page counts on the 200 it is served with (feature `block-signatures`).
+- `schema commands -j` rows carry `aliases` (every spelling, `run <phase>` included), `targets` (the flag or positional naming a target and its kind: `url`, `host`, `file`, `input`, `record_uuid`, `scan_uuid`, `finding_id`), `reach` (`none`, `line`, `store`, `unbounded`) and `reach_flags`, plus `global_reach_flags`, each reach flag with its shorthand (`short`, `with_short`: `replay -a`, `--help`'s `-h`); a target flag marked `pins` (`fuzz`, `replay` and `scan-request` `--target`, `kit unlock-walk --origin`) fixes the destination of every request the command sends; `vigolium explain-argv -j -- <argv…>` resolves one line without running it: the canonical command (a tool shim's translation, `run`'s phase), whether it parses, its targets, its reach and the flag that set it, and the `VIGOLIUM_PINNED` refusals with the corrected line (features `schema-reach`, `explain-argv`).
+- `schema commands -j` rows carry `pipeline` on the commands that run the scan pipeline (`full`: `scan`, `run`, `fingerprint`; `single-request`: `scan-url`, `scan-request`) and `translates_to` on a tool shim or phase front door, every native line it runs as whatever else its argv says (`nuclei`: `run known-issue-scan`; `ffuf`: `fuzz`, `run discovery`; `fingerprint`: `run fingerprint`) (feature `schema-reach`).
+- `kit param-mine --location cookie` mines cookie names: each joins the request's `Cookie` header beside the cookies it already sends (a session cookie is never replaced), and the whole header stays under 6 KiB (feature `param-mine-cookie`).
+- An unlock profile's `rewrites` change a real same-origin answer in the browser: the request reaches the target through the walk's method gate, then the page gets the upstream response with `status` and/or RFC 6901 `set` members changed (up to 100 rewrites, 20 sets and 64 KiB of values each; an upstream body over 4 MiB or one a set cannot apply to passes unchanged). A rewritten answer is never evidence: the exchange is never stored and never listed as a request; each route reports `rewrites_hit` (`upstream_status`, `status`, `applied`, `error`) and the walk `rewrites_never_hit` (feature `unlock-rewrite`).
+- `kit unlock-walk` clicks up to `maxClicksPerRoute` controls on each rendered route (default 6, at most 30, 0 off): the first search, filter, view, edit and export control, then tabs and links, behind the spider's destructive-label guard (`clicks_skipped_destructive`, `skipped_controls`); a click's requests pass the same gate and carry `via: "click"`; under `--allow-writes` nothing is clicked (`clicks_refused: "writes_allowed"`). Links and forms naming another browsing context load in the walk's tab (feature `unlock-click`).
+- `--max-module-tier <light|moderate|heavy|intrusive>` and `dynamic-assessment.max_module_tier` set a hard ceiling on module tiers that also binds explicit `-m`/`--module-tag` selections and a config allowlist; the lower of the two applies (feature `max-module-tier`).
+- Findings carry `principals`, the auth sessions a cross-session finding (`authz-compare`) compares, primary first, persisted as `findings.principals` and shown by `finding -j` (feature `finding-principals`).
+- `--request-transform <file>` (every command) applies declared transforms (`hmac-header`, `set-header`, `set-query`, `nonce`, `timestamp`, `hash`, `truncate`, `encrypt-body`) to the final bytes of every matching request, never its scheme, host or port; keys are credential references resolved from `VIGOLIUM_TRANSFORM_KEY_<NAME>`, then `--request-transform-keys` (a 0600 JSON file), never from the transform file; a refused file or transform exits 2 (feature `request-transform`).
+- `traffic request <uuid>` reads one stored request whole; `-j` is `{uuid, method, url, target, headers: [{name, value}], body, body_encoding, complete}` with headers in order, duplicates kept, the body gunzipped and `body_encoding: base64` for non-UTF-8 bodies (feature `traffic-request`).
+- `version` features `import-sqlite-host`, `import-skip-findings`, `waf-block-generic-unnamed`, `respider-without-assessment`, `waf-block-transports`, `waf-challenge-2xx`, `param-mine-header`, `browser-session-file`, `grpc-reflection-catalog`, `websocket-frames` and `h2-raw-probe`.
+
+### Changed
+
+- CI: nightly cron dropped; heavy jobs run on dispatch only.
+- `php2shell` is tagged `risk:high`: a broad selection runs it only at `--intensity deep` or with `--allow-risky-payloads` (each tested path uploads up to ~29 MiB and can kill a PHP-FPM worker).
+- Go 1.27.4; dependencies refreshed (sobek, fiber v3.7, quic-go v0.66, modernc sqlite v1.63, projectdiscovery libraries, golang.org/x/*).
+
+### Fixed
+
+- `kit param-mine -H` headers reached no request on a bodiless GET.
+- `extensions lint` reports the line and column of a syntax error with the current sobek, whose error text changed format.
+
+</Update>
+
+<Update label="v0.5.7" description="2026-11-15">
+
+### Security
+
+- `--redirect-mode` defaults to `in-scope`; a cross-host hop never carries session or credential headers, and raw requests never follow redirects.
+- One shared credential classifier strips credentials on cross-host redirects, the anonymous requester view and unauthenticated module probes.
+- The browser crawl injects session headers only on in-scope requests.
+- `-i` scans, `ingest --scan-on-receive` and REST ingest derive scope from the input's primary host; third-party hosts are stored, not attacked.
+- Scope path rules ignore query and fragment, `*` crosses `/`, and an unknown scope mode fails closed.
+- Every sender (`replay`, `fuzz`, `dns`, `kit param-mine`, `finding verify`) checks scope before its first request (`out_of_scope`; `--ignore-scope` overrides).
+- `--require-scope` (`VIGOLIUM_REQUIRE_SCOPE=1`) refuses a scope that names no hosts.
+- `scan-url` and `scan-request` honour `--offline` for OAST.
+- Nothing goes to a third party by default: registry lookups are opt-in, DNS has no public fallback, `oast.fallback_to_default` is `false`.
+- Reports and notifications redact credentials (`output.redact_evidence`, `--no-redact`); notifications fire only for new findings.
+- Under `-j` in a coding agent, raw request/response views mask credentials (`VIGOLIUM_REDACT`, `--redact`/`--no-redact`; envelope `redacted`).
+- Config writers edit YAML in place, keeping `${VAR}` placeholders and comments and never writing expanded secrets.
+- `GET /api/config` masks every string credential; `?show_sensitive=true` is admin-only.
+- The REST generic DB API is project-scoped and redacts OAST session keys.
+- Extensions: the sandbox root defaults to the working directory and `vigolium.http.*` is scope-checked.
+- `agent audit --source` extracts archives inside `os.Root`, skipping escaping symlinks.
+- `server --no-auth` on a non-loopback host needs `--allow-unauthenticated-bind`.
+- `auth load` redacts sensitive values and refuses a session file with lint errors (`--force` overrides).
+
+### New Vulnerability Checks
+
+- `xss-light-body-params` tests reflected XSS in form, JSON, XML and multipart bodies; stored XSS re-reads up to three candidate pages.
+- `blind-xss-oast` plants OAST script tags in stored inputs and logged headers (`oast.enabled_blind_xss`).
+- `sqli-time-blind` uses valid MySQL comment grammar and adds comment-free MySQL, PostgreSQL and Oracle forms.
+- Parameter names and whole bodies are insertion points; base64-wrapped JSON is re-encoded; pre-encoded payloads are sent as written.
+- `lfi-generic` proves code execution through `data://`, `expect://` and `php://input` with a computed product (Critical/Certain, `code_injection`).
+- `aspnet-viewstate-detect` cracks a legacy ViewState MAC offline against published machineKeys (Critical/Certain, `deserialization`).
+
+### Added
+
+- Verbs: `status`, `scan ls|stop`, `agent cancel`, `finding show`, `config get|unset|env`, `scope add|rm|check`, `project current|rename`, `auth show|rm`, `module show`, `server status|stop`, `oast poll`, `skills uninstall`.
+- `--safe` on scans: GET/HEAD only, no forms, uploads or logins, no risky payloads, low pace, a 15m budget; `scope.methods` sets a method allow-list.
+- `--max-time`; every scan is bounded by `scanning_pace.scan_max_duration` (default 1h).
+- `--baseline` and `--ignore-file` (`.vigolium-ignore.yaml`): `--fail-on` and `scan diff` count only new, un-ignored findings.
+- `--resume-scan <uuid>` continues a curtailed scan from its coverage ledger.
+- `--header-fuzz gated|all` fuzzes only headers that can sink a class by default.
+- OAST sessions stay open after a scan; `oast poll` and the server file late callbacks.
+- `--dry-run` on every mutating or sending command; `agent autopilot|swarm --dry-run` call no provider.
+- New flags on `replay` (`--once`, `--save`, `--baseline`, `--all-matches`), `fuzz` (`--save`, `-n`, `--all-results`) and scans (`--include-stored`, `--input-only`, `--no-auth`).
+- `server -j` / `--events ndjson` print `server.ready` once listeners are bound; `/health` reports `pid`.
+- Envelope fields `error`, `next[]`, `sends_traffic`, `redacted`; plan and scan documents add `proxy`, `estimate`, `artifacts`, `caveats`, `scope_dropped`.
+- Error codes `out_of_scope`, `interrupted`, `provider_unreachable`, `storage_disabled`, `config_invalid` and `*_not_found`.
+- `--fields`, `--compact`, `--max-output-bytes` and `-n/--offset` on every read with rows.
+- `vuln_class` on every finding and module row (OAST callbacks file under the class their payload was minted for).
+- `scan.finished` carries `scope_dropped`, `skipped_controls`, `oast_sessions_kept`, `exit_code` and `error_code`.
+- Shared flag spellings as aliases across commands (`--header-search`, `-u/--record-uuid`, `--data`, `--method`, `--max-time`, `-o`).
+- `kit oast new` falls back to `$VIGOLIUM_OAST_TOKEN`.
+- `vigolium kit cookies <domain>` exports this machine's browser cookies and storage without printing values into agent transcripts.
+- `vigolium schema commands` lists each command's traits; `version` lists `features[]` (`Features:` line) to gate on.
+- `build/Dockerfile.scan` and a composite GitHub `action.yml`.
+- The skill splits into per-step `loop-*.md` files plus `invariants.md`, and covers `kit cookies` and `kit unlock-walk`.
+- `VIGOLIUM_RATE_CEILING` caps every send rate and concurrency dial.
+- `vigolium params --paths` lists JSON request-body key paths and types per operation.
+- `vigolium kit unlock-walk --profile` walks SPA routes on forged client state and stores the real requests they send.
+- `vigolium kit viewstate-crack` checks a ViewState's legacy MAC offline against published and supplied keys.
+- `kit js-beautify --extract` routes carry `meta`, `loader` and named guards.
+- REST finding objects carry `vuln_class` and `claimed_severity`; a re-detection updates both.
+- `test/e2e-expect` lab and live end-to-end expectation kit (`make test-e2e-expect`).
+
+### Changed
+
+- Ingested and bridged traffic is stored with its body decoded (`gzip`, `x-gzip`, `deflate`, `br`, `zstd`; any case).
+- `ok` is true exactly when the exit code is 0, 3 or 4; a failed command prints one document with `error`.
+- A scan that did not cover its input is `partial` with caveats; `--fail-on-partial` exits 5.
+- Ctrl-C escalates: acknowledge, then hurry and flush, then exit; an interrupted scan exits 5 and is stored `cancelled`.
+- The completion summary adds a findings table and `Report:`/`Stored:`/`Next:` lines.
+- Finding identity v2 keys on location and insertion point (schema v6; older binaries cannot open it).
+- Gates, summaries and reports count only findings observed in this scan; Tentative findings are capped at Suspect.
+- `--intensity` is the public dial; `--strategy`/`--scanning-profile` move to Advanced presets.
+- Pacing honours `Retry-After`, schedules per host and adapts module timeouts to observed latency.
+- Time and request budgets reserve shares for later phases; discovery spends at most 40% of `--max-requests`.
+- Fewer wasted requests: shared baselines, reflection-canary gating, stack skips only on positive identification.
+- Known-issue scan installs pinned templates from the release archive and selects product templates by fingerprint.
+- Discovery learns soft-404 per directory, keeps 401/403 records and templates backup variants over found files.
+- Browser crawl re-applies sessions, detects `auth_lost`, never clicks destructive or commit controls, and reports `skipped_controls`.
+- Discovery submits forms only through the replay-safety gate; a request retries only if never written.
+- Scan logins are verified with the session's `check` block (`auth_unverified`).
+- Ingest turns OpenAPI operations into testable records; Burp XML import fails on corrupt input.
+- `scan-url`, `scan-request` and `run -t` attack only their input (`--include-stored` adds stored records).
+- `-S` scans write nothing to `$HOME`.
+- Environment proxies are chosen by scheme and honour `NO_PROXY`; the resolved proxy is reported.
+- `query` hints are always read-only; follow-ups that send move to `next[]`.
+- `fuzz` needs an explicit position and defaults to `--rate-limit 100` and `--max-requests 10000`.
+- `replay -i` sends once; URL positionals and multi-record matches without `--all-matches` are refused.
+- Unknown commands, flags and values are exit 2 with `did_you_mean`.
+- `--compact` also trims the envelope; the output budget drops context before findings.
+- `doctor` leads with a verdict and capabilities; `-j` lists flat `items`; `--for scan|agent|server`.
+- `init` is idempotent, backs up on `--force` and states download sizes.
+- An unreadable config file is fatal (`config_invalid`).
+- `module disable` writes a deny-list; broad terms need `--force`.
+- Agent commands fail fast with `provider_unreachable`; a TUI without a terminal is a usage error.
+- `skills install -j` items carry `status_after`.
+- `export` exports the active project by default (`--all-projects`).
+- `import` of JSONL stores scans and OAST interactions, continues past failing sources and reports per-type counts.
+- `db export --format jsonl` writes the same lines as `export`; the old output is `--format nuclei`.
+- `finding load` reads export and `finding -j` documents and rejects unknown severities.
+- `ingest` reports the detected format, keeps HAR timings and streams stdin to disk.
+- `traffic -j` rows carry `sent_at`; `hosts`, `log ls`, `db stats` and `export` accept `--from/--to`.
+- `--host` accepts a bare host, `host:port`, an origin or a bracketed IPv6 address.
+- `--glob-db` and multi-source `import` leave no `-wal`/`-shm` files.
+- `db ls`, `log ls`, `scan diff` and `db stats` honour `--format tsv`.
+- `config ls` shows the active project's typed settings with their source.
+- `scope view` reads the project overlay; `scope set` honours project flags.
+- `project use` accepts a name or UUID prefix; `--print-env` pins one shell.
+- Server reaps abandoned scans every 5 minutes and reports `pausing` until workers stop.
+
+### Removed
+
+- `--ci-output-format` is hidden and exits 2.
+
+### Fixed
+
+- `aspnet-viewstate-detect` no longer reports unencrypted `/wEP`/`/wEQ` ViewStates as encrypted.
+- The browser crawl's method allow-list installs on current Chrome.
+- `doctor --only` runs only the named checks.
+- `schema commands` marks argv shims, `ingest`, `server` and `olium` as `sends_traffic`.
+- The executor counts an item before acknowledging it.
+- `scan-url` and `scan-request` apply `--rate-limit`.
+- Module-owned headers survive session headers and `-H`; a gunzipped body drops `Content-Encoding`.
+- `idor-detection` and `authz-compare` charge their budget only for probed points.
+- Run-once host checks re-run after a transient failure.
+- Discovered requests are no longer dropped when the feedback queue is full.
+- Scan-on-receive no longer skips same-second records or assesses finding evidence.
+- Large host scope filters no longer exceed SQLite's expression depth.
+- `info-disclosure-detect` reports a Server banner once per host.
+- A CDN 403/503 is an edge block only when its body carries the block page.
+- Memory pressure no longer panics the response-buffer pool.
+- `xss-light` no longer reads a pooled body another request may overwrite.
+- `status` counts confirmed findings like project stats.
+- `log ls --from/--to` no longer misses older runs.
+- `replay` with a malformed `--proxy` is a usage error.
+- `agent cancel --wait --timeout 0` and `server stop --timeout 0` wait indefinitely.
+- `init` on an existing config still installs missing core deps.
+- REST background scans and agent runs no longer drift to another project.
+- A failed Nuclei or secret-scan leg marks `known-issue-scan` as `failed`.
+- `ingest --server` stops on malformed JSON and treats `--rate-limit 0` as unlimited.
+- A cancelled agent tool batch no longer breaks the session.
+- `server` binds both listeners before announcing them.
+- `ingest` from stdin honours `-I` and format detection.
+- `db clean --severity` deletes findings only.
+- `--all-records` scans no longer panic on a nil admission.
+- Rotted tips and examples in help, skill and docs.
+- `make test-race` has a 30m timeout.
+- `fuzz --max-redirs` is applied.
+
+</Update>
+
+<Update label="v0.5.6" description="2026-10-25">
+
+### New Vulnerability Checks
+
+- `node2shell` active module probes the Brotli decoder's version (CVE-2026-111497) with a 22 MiB stream only an unpatched decoder accepts, behind the same cheap decode gate; filed as a Suspect/Tentative lead, never the crash trigger. Probe stream from [assetnote/node2shell-scanner](https://github.com/assetnote/node2shell-scanner).
+
+### Added
+
+- `vigolium match-not-found` classifies stdin JSON-lines responses against stored not-found baselines.
+- `run probe --favicon` stores each origin's favicon hashes as a host fact; `hosts --has favicon`.
+- `fingerprint` reports unanswered reads in `errors[]` with a `kind`.
+- `--only discovery,spidering,targeted-respider` runs the SPA re-spider without dynamic assessment.
+- `pkg/modules/infra/node2shell` shares the Brotli decode gate, differential and streams between both Brotli modules.
+- `modkit.ElideRequestBody` keeps multi-MiB probe bodies out of stored evidence; the shared-helper contract test now forbids private `elideBody` copies.
+- `pkg/modules/modtest` helpers for content-encoding fixtures and module test servers.
+
+### Fixed
+
+- `fingerprint` retries a transport-failed read once instead of reporting it as not found.
+- `fingerprint` and `hosts` schemas drop the never-filled `method_matrix`.
+- Scanner transport sets `ExpectContinueTimeout`, so `Expect: 100-continue` senders let an edge refuse a huge body before it is uploaded.
+
+### Changed
+
+- Schema v5: `host_observations` gains a `favicon` column.
+- `brotli-request-decoding-exposure` reuses the shared gate instead of its own copy (−388 lines).
+- `php2shell` uses `modkit.ElideRequestBody` in place of its private elider.
+
+</Update>
+
 <Update label="v0.5.5" description="2026-10-24">
 
 An **agent-ergonomics** release. A run can now ask the target what it *is* before deciding what to send it — [`vigolium fingerprint`](/others/cli-references#host-facts-fingerprint-hosts-dns) stores per-origin host facts, [`hosts`](/others/cli-references#host-facts-fingerprint-hosts-dns) reads them back, and [`dns`](/others/cli-references#host-facts-fingerprint-hosts-dns) resolves names into the same store. Alongside it: `fuzz` and discovery multiplex over HTTP/3, every read command gains `--format tsv` and a shared `--fields` vocabulary, and the self-describing surface grows `--usage`, `schema flags` and `schema storage`. Registry moves to **215 active + 119 passive**.
