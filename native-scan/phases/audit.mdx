@@ -128,7 +128,8 @@ The cap is a scan option; it has no config key.
 
 ## Rate Limiting and Deduplication
 
-- **Per-host rate limiting** - configurable request rate per target
+- **Rate limiting** - 100 requests per second per server and 500 in all by default; a rate you set is one limit for the whole scan. See [Rate limit](/getting-started/configuration#rate-limit)
+- **Per-host concurrency** - at most `--max-per-host` requests in flight per host (default 40)
 - **Request deduplication** - prevents sending identical modified requests
 - **Baseline caching** - caches baseline responses to avoid redundant fetches
 - **Response buffer pooling** - recycles 32KiB buffers to reduce GC pressure

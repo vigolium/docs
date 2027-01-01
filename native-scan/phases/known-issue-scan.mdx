@@ -6,7 +6,7 @@ icon: "window-maximize"
 
 # KnownIssueScan, Known Vulnerability and Secret Detection
 
-KnownIssueScan checks targets for known CVEs, common misconfigurations, and exposed secrets using Nuclei templates and the Kingfisher secret detection engine. It runs after the Discovery phase, leveraging all paths and endpoints discovered in earlier phases to maximize coverage.
+KnownIssueScan checks targets for known CVEs, common misconfigurations, and exposed secrets using Nuclei templates and the Kingfisher secret detection engine. It is the **last phase** of a scan: it runs after dynamic assessment and uses every path the earlier phases found.
 
 ## Why KnownIssueScan Matters
 
@@ -15,15 +15,15 @@ Many real-world breaches exploit publicly disclosed vulnerabilities (CVEs) that 
 ## How It Works
 
 ```
-Stored HTTP Records (from phases 0-4)
+Stored HTTP Records (from every earlier phase)
   │
   ▼
 ┌──────────────────────────────────────────────────┐
 │  Target Enrichment                               │
 │  • GetDistinctPaths() from database              │
 │  • Enrich targets with discovered paths          │
-│    (enrich_targets: true by default)             │
-│  • Or host-level only when disabled              │
+│    (when enrich_targets is on)                   │
+│  • Or host-level only when off                   │
 └────────────────────┬─────────────────────────────┘
                      ▼
 ┌──────────────────────────────────────────────────┐
@@ -37,11 +37,9 @@ Stored HTTP Records (from phases 0-4)
 └────────────────────┬─────────────────────────────┘
                      ▼
 ┌──────────────────────────────────────────────────┐
-│  Kingfisher Secret Detection                     │
+│  Secret Detection (in-process)                   │
 │  • Scans stored response bodies                  │
 │  • Detects API keys, tokens, credentials         │
-│  • Filters out secret_detect passive module      │
-│    to avoid duplicates in audit phase            │
 └────────────────────┬─────────────────────────────┘
                      ▼
 ┌──────────────────────────────────────────────────┐
@@ -59,9 +57,13 @@ KnownIssueScan is configured in `vigolium-configs.yaml` under the `known_issue_s
 known_issue_scan:
   tags: []              # nuclei template tags to include (empty = all)
   exclude_tags: [dos]   # tags to exclude (default: dos)
-  severities: []        # filter by severity: critical, high, medium, low, info (empty = all)
+  severities: [critical, high]   # also medium, low, info
   templates_dir: ""     # custom templates directory (empty = built-in)
-  enrich_targets: true  # enrich targets with paths from previous phases
+  templates: []         # run only these template files or directories
+  tech_selection: auto  # auto = leave out templates that cannot match the detected stack | off
+  enrich_targets: false # true = also scan paths from previous phases, not only host roots
+  severity_overrides:   # remap a template's recorded severity
+    config-json-exposure-fuzz: medium
 ```
 
 ### Key Options
@@ -70,9 +72,12 @@ known_issue_scan:
 |--------|---------|-------------|
 | `tags` | `[]` (all) | Include only templates matching these tags |
 | `exclude_tags` | `[dos]` | Exclude templates matching these tags |
-| `severities` | `[]` (all) | Filter results by severity level |
+| `severities` | `[critical, high]` | Filter templates by severity. When this is the only phase you run, every severity is used |
 | `templates_dir` | built-in | Path to custom Nuclei templates |
-| `enrich_targets` | `true` | Append discovered paths to target URLs for broader coverage |
+| `templates` | `[]` | The only template files or directories to run (`--known-issue-scan-templates`) |
+| `tech_selection` | `auto` | `auto` leaves out templates that cannot match the detected stack; `off` runs every template |
+| `enrich_targets` | `false` in the shipped config | Scan discovered paths too, not only host roots. The `full` profile turns it on |
+| `severity_overrides` | one entry | Map of template ID to the severity to record |
 
 ## Runtime Defaults
 
@@ -80,7 +85,7 @@ known_issue_scan:
 |-----------|---------|
 | Host concurrency | 10 |
 | Rate limit | 20 req/s |
-| Timeout | 30 minutes |
+| Duration | 30 minutes each for templates and secrets |
 
 <Warning>
   **These defaults changed in v0.4.5 (was 50 / 100 req/s).** They apply when the operator says nothing, and they are this phase's only protection in that case — the old values opened wide *precisely because nobody passed a flag*.
@@ -98,6 +103,12 @@ Nuclei's SDK exposes no response hook and no runtime-adjustable limiter, so v0.4
 - **Nuclei's own concurrency/rate knobs are sized to the limiter's per-host verdict**, taking the minimum across hosts (one invocation drives one engine) and applying the back-off as a *ratio* so your `--rate-limit` stays meaningful.
 - **A sentinel re-probes while the scan runs** and curtails the phase when a majority of hosts start filtering. That mid-run case is the one a pre-flight can't catch, and the one that silently hollows out results.
 
+Three more rules keep the phase both gentle and complete:
+
+- **A host is skipped only after 30 requests in a row get no answer, over at least 10 seconds.** A warning names it. Failures of other hosts that a template contacts do not count.
+- **A single private or loopback host starts at a quarter of the rate** and doubles every 10 seconds while answers stay clean. `--no-waf-pacing` starts at the full rate.
+- **The WordPress plugin and theme wordlists (about 125,000 paths) run only where WordPress may be.** Up to nine requests per target decide. `tech_selection: off`, or naming the templates or tags yourself, runs them without the check.
+
 Cap this phase alone without capping the native modules, which pace themselves:
 
 ```bash
@@ -110,10 +121,10 @@ See [Pace: per-phase rate limits](/others/cli-references#pace-per-phase-rate-lim
 ## Phase Execution Detail
 
 1. Queries distinct paths from the database via `GetDistinctPaths()`.
-2. Builds target URLs, either path-enriched (default, `enrich_targets: true`) or host-level only.
+2. Builds target URLs, either host-level or path-enriched (`enrich_targets: true`). A directory known only from guesses that answered `404` or `410` is left out.
 3. **Pre-flight probes each target host** through the shared requester; hosts whose edge is already filtering are dropped and reported as `waf.block`.
 4. Runs Nuclei templates against the surviving targets, with concurrency and rate sized to the per-host limiter verdict.
-5. Runs Kingfisher secret scanning on stored response bodies.
+5. Scans stored response bodies for secrets, in-process.
 6. Each finding is saved to the database with `ModuleType: "known-issue-scan"` and `FindingSource: "known-issue-scan"`.
 7. **Post-phase dedup**: calls `DeduplicateFindings()` to group findings with identical `(module_id, severity, matched_at URL)`.
 
@@ -137,13 +148,12 @@ vigolium scan -t https://example.com --skip known-issue-scan
 
 ## Integration
 
-KnownIssueScan runs as Phase 5 in the native scan pipeline, after Discovery and before Audit. It consumes the HTTP records and discovered paths stored by earlier phases. Its findings are deduplicated before the Audit phase begins, preventing overlap with the active/passive module scanning that follows.
+KnownIssueScan runs last, after dynamic assessment. It consumes the HTTP records and paths stored by every earlier phase, and groups duplicate findings at the end.
 
 ```
-Discovery (Phase 4)
+Discovery, spidering, dynamic assessment
   → Paths and records stored in DB
-  → KnownIssueScan (Phase 5)
-    → Nuclei templates + Kingfisher secrets
+  → KnownIssueScan
+    → Nuclei templates + secret detection
     → DeduplicateFindings()
-  → Audit (Phase 6)
 ```

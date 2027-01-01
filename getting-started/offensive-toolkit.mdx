@@ -1,0 +1,170 @@
+---
+title: "Vigolium as an Offensive Toolkit"
+description: "Recon, probing, fuzzing, replay and the kit primitives — the standalone red-team and DAST utilities inside one Vigolium binary, built to be driven by an agent."
+icon: "crosshairs"
+---
+
+A Vigolium scan is one way to use the binary. The same binary is also a box of **standalone offensive tools** — passive recon, host probing, payload fuzzing, request replay, and a set of one-shot primitives — that you run on their own, in a shell pipeline or from a coding agent. They share one codebase, so they are fast, and every one of them takes `-j` for machine output, so an agent can drive the whole workflow.
+
+<Note>
+  These tools replace reaching for `subfinder`, `httpx`, `ffuf`, `arjun`, `nuclei`, `gau`, `katana`, `interactsh` and a JWT cracker one at a time. Vigolium even accepts several of those tools' own argv through [tool shims](/others/cli-references#tool-shims), so muscle memory keeps working while you learn the native form.
+</Note>
+
+## The pieces
+
+| Stage | Command | What it does | Sends to the target? |
+|---|---|---|---|
+| Recon | [`vigolium recon`](/others/cli-references#recon-public-sources) | Ask public and keyed sources what they already know: subdomains, URLs, ports, ASNs, CDN, tenants, DNS | **No** |
+| Sweep | [`vigolium run probe`](/native-scan/phases/probe) | One request per host, passive fingerprinting and attack-surface scoring, for host lists in the thousands | Yes |
+| Fingerprint | [`vigolium fingerprint`](/others/cli-references#host-facts-fingerprint-hosts-dns) / `dns` / `hosts` | Ask what one origin *is* and store it as host facts; read the facts back | Yes / No |
+| Fuzz | [`vigolium fuzz`](/others/cli-references#fuzz) | Inject your payloads at a position you pick in one request, and report raw signals | Yes |
+| Replay | [`vigolium replay`](/others/cli-references#replay) | Re-send a stored or supplied request, verbatim or exact-byte, and diff it | Yes |
+| Out-of-band | [`vigolium kit oast`](/others/kit#oast-new-poll) | Mint OOB callback URLs and drain their hits, for blind SSRF/XXE/RCE | Callback only |
+| Primitives | [`vigolium kit`](/others/kit) | Hidden-parameter mining, JWT cracking, secret scanning, JS unpacking, cookie reading, and more | Depends on the tool |
+
+All of them are **stateless by default** where it matters: `recon` and every `kit` tool touch no database and no project scope, so you pipe their output where you want it.
+
+## A recon-to-confirm workflow
+
+The tools are built to chain. A typical pass for one domain:
+
+```bash
+# 1. Passive recon — nothing reaches the target yet
+vigolium recon subs example.com | tee subs.txt
+vigolium recon subs example.com | vigolium recon urls - > urls.txt
+
+# 2. Sweep the hosts you found, rank by attackable surface
+vigolium run probe -T subs.txt --ports web --format jsonl --no-response 2>/dev/null \
+  | jq -r 'select(.type == "http_record") | .data | select(.surface_score >= 25) | .url' \
+  > worth-a-look.txt
+
+# 3. Look closer at one origin — stack, favicon, not-found baseline
+vigolium fingerprint -T worth-a-look.txt -j --compact
+
+# 4. Mine a promising endpoint for parameters nothing sent you
+vigolium kit param-mine -t 'https://app.example.com/search?q=x' -j
+
+# 5. Fuzz a parameter, let the run tell you what is interesting
+vigolium fuzz 'https://app.example.com/search?q=FUZZ' --class sqli,xss --anomaly -j
+
+# 6. Confirm a lead with the hardened module scanner
+vigolium scan-request -i req.txt -m sqli,xss -j
+```
+
+Each step narrows the one after it, and `fuzz -j` even hands you the `scan-request` command for step 6 in its `query` field.
+
+## Recon: look a target up without touching it
+
+`vigolium recon` asks third parties — passive DNS, certificate logs, archives, search engines, Shodan, and more — what they already know. It sends nothing to the target and stores nothing.
+
+```bash
+vigolium recon subs example.com                 # subdomains
+vigolium recon urls example.com                 # known URLs from archives
+vigolium recon ports 93.184.216.34              # open ports Shodan has seen
+vigolium recon asn AS13335 -j                   # an AS's address ranges
+vigolium recon cdn example.com                  # CDN / WAF / cloud, or none
+```
+
+Input is arguments, a `-T` file, or one value per line on stdin, and output is one value per line, so lookups pipe into each other:
+
+```bash
+vigolium recon subs example.com | vigolium recon urls -
+vigolium recon asn AS64500 | vigolium recon ports -
+vigolium recon subs example.com | vigolium recon cdn - --exclude-cdn   # possible origin servers
+```
+
+`vigolium recon` on its own, and `vigolium man recon`, list every source and whether it needs a key. Keys come from the config files `subfinder` and `uncover` already use, so there is usually nothing to set up; `vigolium recon keys` shows which were found without printing them.
+
+**Exit codes tell a script what happened:** `0` when a source answered (even with nothing), `5` when there are no results and some lookups failed, `1` when no source answered. A failed source is named on stderr and under `source_errors` in `-j`, so silence is never mistaken for a clean result. Full command list and per-lookup notes: [Recon](/others/cli-references#recon-public-sources).
+
+## Sweep and fingerprint
+
+Once you have a host list, `run probe` answers *which hosts are alive and roughly what they run* across thousands of them, and `fingerprint` answers *what this one origin is* in depth.
+
+```bash
+# Host sweep: one request per host, ranked by surface_score
+vigolium run probe -T hosts.txt --ports web --format jsonl --no-response
+
+# Depth-first on the survivors; stored per host:port
+vigolium fingerprint -T worth-a-look.txt --depth standard -j
+```
+
+The sweep writes a `surface_score` (0-100, what to open first) and `surface_reasons` on every record, plus DNS, TLS, CDN and favicon host facts. Read the facts back with `vigolium hosts` — `--has tls --sans` even prints certificate names as a ready `-T` file for the next sweep. See the [Probe phase](/native-scan/phases/probe) and [host facts](/others/cli-references#host-facts-fingerprint-hosts-dns).
+
+## Fuzz: your payloads, your position
+
+`vigolium fuzz` is a **primitive**, not a scanner: it sends exactly the payloads you give it at exactly the position you pick, and reports raw response signals — status, size, words, lines, time, reflection, baseline delta. It makes no vulnerability decision. The intelligence is yours, or your agent's.
+
+```bash
+# A wordlist into a FUZZ marker, keep only 200s
+vigolium fuzz 'https://acme.test/api/FUZZ' -w dir-short --match-status-code 200
+
+# A payload class into one parameter, let anomaly scoring flag the interesting ones
+vigolium fuzz 'https://acme.test/item?id=1' --point URL_PARAM:id --class sqli,xss --anomaly
+
+# Credential pairs in lockstep across two markers
+vigolium fuzz 'https://acme.test/login' -X POST -d 'u=FUZZ&p=FUZZ2' \
+  --mode pitchfork -w users.txt:FUZZ -w passwords.txt:FUZZ2
+
+# One JSON document on stdout, most interesting first, with a ready confirm query
+vigolium fuzz 'https://acme.test/api?id=FUZZ' --class sqli -j
+```
+
+When you do not know what "interesting" looks like yet, `--anomaly` replaces hand-written matchers: each response is scored against the baseline and against the run's own population, so a change every payload triggers reads as normal rather than a signal. `fuzz` reports where to look, never a verdict — confirm a lead with `vigolium scan-request -m ...`, which the `-j` envelope hands you ready to run. Full flag surface: [Fuzz](/others/cli-references#fuzz).
+
+## The kit primitives
+
+`vigolium kit` carves the useful parts of the scanner out as one-shot, stateless tools. Each one reads files or stdin, takes `-j`, and gates with an exit code.
+
+```bash
+# Mine an endpoint for parameters nothing you have sends (Arjun-style)
+vigolium kit param-mine -t 'https://acme.test/search?q=x' -j
+
+# Mint OOB callback URLs, inject them somewhere, drain the hits later
+vigolium kit oast new -n 2 --session run.yaml
+vigolium kit oast poll --session run.yaml --wait 30s -j
+
+# Grep files or a bundle for leaked credentials
+vigolium kit secret-scan -j --min-confidence high src/
+
+# Recover a JWT's HMAC signing secret
+vigolium kit jwt-crack -w rockyou.txt eyJhbGciOiJIUzI1NiJ9...
+
+# Unminify and unpack a JS bundle, pull endpoints out of it
+vigolium kit js-beautify -j --extract https://target.example/main.abc.js
+
+# Read this machine's own browser cookies for an authenticated scan
+vigolium kit cookies app.acme.test --as playwright -o state.json
+```
+
+`param-mine` sends a bounded, budgeted request set (at most 60 requests at 20 per second by default) and prints only the parameters whose effect reproduces:
+
+```
+◆ mining GET https://acme.test/search?q=x with 1798 names (budget 60 requests)...
+◆ 1 hidden parameter(s); 1797 names tested in 13 requests
+```
+
+The kit also holds `h2-probe` (hand-framed HTTP/2 for desync timing), `viewstate-crack`, `unlock-walk` (walk an SPA's routes on forged client state), `harvest`, `wordlist`, `payload` and `tmp-clean`. Each is documented with its flags and gotchas in the [Utility Toolbox](/others/kit).
+
+## Driving it from an agent
+
+Every tool here is built for a coding agent to run:
+
+- **`-j` everywhere** gives one envelope with `items`, `ok`, and often a `query` field that is the next command to run.
+- **Exit codes are a table** (`0` success, `3` a gate matched, `4` a `--fail-on` tripped, `5` incomplete), so an agent branches on the outcome rather than parsing prose. See [Exit codes](/others/cli-references#exit-codes).
+- **`vigolium kit cookies` and `-j` views mask credentials** when they detect a coding agent, so a value never lands in a transcript.
+- **Guardrails** such as `VIGOLIUM_REQUIRE_SCOPE`, `VIGOLIUM_RATE_CEILING` and `VIGOLIUM_PINNED` keep a single command from leaving the limits you set. See [Guardrails for an agent](/getting-started/configuration#guardrails-for-an-agent-or-a-shared-shell).
+
+Install the skill and session hook with `vigolium skills setup`, and the agent reads the current guide itself. See [Using Vigolium in your agent](/agentic-scan/using-vigolium-in-your-agent).
+
+<Warning>
+  These are offensive tools. Only point them at targets you are authorized to test, and mind that `recon` spends third-party API credits and `kit oast`'s default public server is visible to whoever runs it. Run agent modes in a disposable environment — see the [Security Warning](/others/security-warning).
+</Warning>
+
+## Where to go next
+
+- [Recon](/others/cli-references#recon-public-sources) — every source, chaining, and keys
+- [Probe](/native-scan/phases/probe) and [host facts](/others/cli-references#host-facts-fingerprint-hosts-dns) — sweeping and fingerprinting at scale
+- [Fuzz](/others/cli-references#fuzz) — positions, payloads, matchers, anomaly scoring
+- [Utility Toolbox](/others/kit) — every `vigolium kit` primitive
+- [Using Vigolium in your agent](/agentic-scan/using-vigolium-in-your-agent) — the machine contracts in full

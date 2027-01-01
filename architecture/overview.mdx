@@ -79,7 +79,7 @@ Agentic scanning uses AI agents to drive or augment the scanning process. Invoke
 | **Query** | `vigolium agent query` | Single-shot prompt execution. Good for code review, endpoint discovery, secret detection. No network scanning. |
 | **Autopilot** | `vigolium agent autopilot` | Autonomous operator with Bash/file/web/browser and first-class Vigolium tools. Legacy mode reports directly; durable modes rotate context, persist resumable state, and can verify candidates before promotion. |
 | **Swarm** | `vigolium agent swarm` | Multi-phase pipeline where native Go handles heavy lifting and AI intervenes at checkpoints, planning attacks, triaging results, and generating custom JS scanner extensions. |
-| **Audit** | `vigolium agent audit` | Unified driver dispatcher. `--driver auto\|both\|audit\|piolium` drives the embedded vigolium-audit harness, the standalone piolium harness, or both side-by-side under one parent scan. |
+| **Audit** | `vigolium agent audit` | Unified driver dispatcher. `--driver auto\|both\|audit\|piolium` drives the vigolium-audit harness, the standalone piolium harness, or both side-by-side under one parent scan. |
 | **Piolium** | `vigolium agent audit --driver=piolium` | Direct access to the standalone piolium audit harness (requires a separate `~/.piolium` install). |
 | **Olium** | `vigolium agent olium` (or `vigolium ol`) | Direct interactive TUI access to the olium engine. Use `-p` for a non-interactive one-shot prompt. |
 

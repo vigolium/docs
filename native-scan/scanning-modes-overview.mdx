@@ -48,16 +48,23 @@ Do you have application source code?
 Phases execute in this order. Each strategy enables a subset of these phases:
 
 ```
-1. Heuristics Check     Pre-flight probe (detect WAF, redirects, tech stack)
-2. Probe                Host sweep: one request per target, passive fingerprinting only
-3. Fingerprint          Per-origin host facts: stack, favicon, well-known paths, not-found baseline
-4. External Harvesting  Query Wayback, CommonCrawl, AlienVault OTX, URLScan, VirusTotal
-5. Discovery            Content discovery (brute-force dirs/files, JS analysis)
-6. Spidering            Browser-based crawling (Chromium), SPA support, form filling
-7. KnownIssueScan       Nuclei templates + Kingfisher secret scanning
-8. Dynamic-Assessment   Active + passive scanner modules against all discovered endpoints
+Preflight               Scope check, then one GET per target; stops when none answers
+1. Heuristics Check     Classify each target's root page (content, blank, JSON, SPA)
+2. Port Sweep           Extra web ports on the target hosts (deep intensity, --follow-subdomains)
+3. External Harvesting  Query Wayback, Common Crawl, AlienVault OTX, Arquivo and keyed sources,
+                        then check which harvested URLs still answer
+4. Spidering            Browser-based crawling (Chromium), SPA support, form filling
+5. Probe                Host sweep: one request per target, passive fingerprinting only (opt-in)
+6. Fingerprint          Per-origin host facts: stack, favicon, not-found baseline (opt-in)
+7. Discovery            Content discovery (brute-force dirs/files, JS analysis)
+8. Targeted Re-spider   Crawl SPA routes that discovery turned up
+9. Param Mining         Find hidden parameters (deep intensity, --param-mining)
+10. Dynamic-Assessment  Active + passive scanner modules against all discovered endpoints
                         (user-supplied JS/YAML extensions also dispatch here)
+11. KnownIssueScan      Nuclei templates + secret scanning
 ```
+
+Run `vigolium scan -t <url> --dry-run` to see the phases, budgets and pace of your own scan without sending anything.
 
 The **probe** phase is off unless you ask for it (`--probe`, `--only probe`, or `vigolium run probe`). It is a breadth-first triage sweep for large host lists, not a step in a single-target scan - see [Probe](/native-scan/phases/probe).
 
@@ -90,6 +97,9 @@ Every phase accepts a set of alternative spellings - the gerund, the internal en
 | `known-issue-scan` | `cve`, `kis`, `known-issue`, `known-issues` |
 | `dynamic-assessment` | `dast`, `audit`, `assessment`, `assess` |
 | `extension` | `ext`, `extensions` |
+| `heuristics-check` | `heuristics`, `heuristic` |
+| `port-sweep` | `ports`, `portsweep`, `port-scan` |
+| `targeted-respider` | `respider`, `re-spider` |
 
 <Note>
   `vigolium strategy --json` prints this table as `phases[].canonical` / `phases[].aliases`, generated from the same registry the flags are validated against. That is the authoritative list if you are driving the CLI from a script - it cannot drift from what `--only` and `--skip` accept.

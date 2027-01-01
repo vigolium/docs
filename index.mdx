@@ -102,7 +102,7 @@ Agentic scanning uses AI agents to drive or augment the scanning process. Invoke
 | **Query** | `vigolium agent query` | Single-shot prompt execution. Good for code review, endpoint discovery, secret detection. No network scanning. |
 | **Autopilot** | `vigolium agent autopilot` | Autonomous AI-driven pentest. The olium engine discovers endpoints, runs scans, and triages findings on its own, driving Bash, file ops, and first-class Vigolium tools until it calls `halt_scan`. Supports diff-focused runs (`--diff`), prior/knowledge-base context, intensity presets, and durable-mode resume. |
 | **Swarm** | `vigolium agent swarm` | AI-guided pipeline for targeted single-request or full-scope (`--discover`) scanning. The master agent selects modules, generates custom JS scanner extensions, runs code audit and SAST, executes scans, and triages results, with native Go handling the heavy lifting while AI intervenes at checkpoints. |
-| **Audit** | `vigolium agent audit` | Unified whitebox security audit driver (lite / balanced / deep). Runs the embedded vigolium-audit harness, the standalone piolium harness, or both side-by-side under one parent scan. |
+| **Audit** | `vigolium agent audit` | Unified whitebox security audit driver (lite / balanced / deep). Runs the vigolium-audit harness, the standalone piolium harness, or both side-by-side under one parent scan. |
 | **Piolium** | `vigolium agent audit --driver=piolium` | Pi-native whitebox audit driver (separate install). Up to 17 phases at `deep`, the most thorough audit available. |
 | **Olium** | `vigolium olium` / `vigolium ol` | Interactive TUI chat or one-shot non-interactive prompt, the underlying agent runtime. |
 
@@ -132,12 +132,12 @@ Everything your agents need for red teaming and DAST: standalone commands in one
 |---------|--------------|
 | `vigolium recon` | Look a target up in public sources without touching it: subdomains, exposed hosts, address ranges, known URLs, and public code |
 | `vigolium fuzz` | Inject payloads into a request and report response anomalies |
-| `vigolium replay` | Mutate a stored or supplied request and diff it against the baseline |
+| `vigolium replay` | Re-send a stored or supplied request and diff it against the baseline |
 | `vigolium fingerprint` / `vigolium dns` | Fingerprint origins, resolve names, and store the results as host facts |
 | `vigolium oast` | Attribute out-of-band callbacks to the probes that planted them |
 | `vigolium kit` | One-shot utilities: hidden parameter mining, JWT cracking, secret scanning, JavaScript unpacking, OAST callback URLs, and more |
 
-See the [CLI References](/others/cli-references) for usage and the [Utility Toolbox](/others/kit) for `vigolium kit`.
+See the [Offensive Toolkit](/getting-started/offensive-toolkit) guide for how the pieces fit together, the [CLI References](/others/cli-references) for full usage, and the [Utility Toolbox](/others/kit) for `vigolium kit`.
 
 ---
 

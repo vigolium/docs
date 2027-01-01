@@ -26,7 +26,7 @@ Vigolium's agent mode runs AI-driven security scans on top of the native scanner
 | `autopilot`  | Agentic scan: autonomous operator with full tool access.         | `pkg/cli/agent_autopilot.go`|
 | `swarm`      | Agentic scan: 10-phase guided pipeline (plan → extension → scan → triage). | `pkg/cli/agent_swarm.go`    |
 | `triage`     | Confirm or downgrade one existing finding with the AI triager.   | `pkg/cli/agent_triage.go`   |
-| `audit`      | Unified driver dispatcher for source-code audit. `--driver auto\|both\|audit\|piolium` drives the embedded vigolium-audit harness, the standalone piolium harness, or both. | `pkg/cli/agent_audit.go`    |
+| `audit`      | Unified driver dispatcher for source-code audit. `--driver auto\|both\|audit\|piolium` drives the vigolium-audit harness, the standalone piolium harness, or both. | `pkg/cli/agent_audit.go`    |
 | `olium`      | Interactive olium TUI or headless prompt.                        | `pkg/cli/agent_olium.go`    |
 | `session`    | List or inspect past agent runs (sessions list / detail view).   | `pkg/cli/agent_session.go`  |
 
@@ -111,7 +111,7 @@ Native, in-process replacement for the old SDK pool.
   | `openai-api-key`      | `llm_api_key` or `$OPENAI_API_KEY`                    |
   | `openai-responses`    | `llm_api_key` or `$OPENAI_API_KEY` (public OpenAI Responses API, `/v1/responses`) |
   | `anthropic-cli`       | shells out to the `claude` binary (alias: `anthropic-claude-cli`) |
-  | `anthropic-claude-sdk-bridge` | logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar; `bridge_binary` / `--bridge-bin` (embedded blob, then `PATH`) |
+  | `anthropic-claude-sdk-bridge` | logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar; `bridge_binary` / `--bridge-bin` (the downloaded helper, then `PATH`) |
   | `anthropic-compatible` | `custom_provider.base_url` (Anthropic Messages `/v1/messages`), `custom_provider.api_key`, `custom_provider.model_id`, `custom_provider.extra_headers` |
   | `anthropic-vertex`    | `oauth_cred_path` (GCP SA JSON, or `$GOOGLE_APPLICATION_CREDENTIALS`) + `google_cloud_project` / `google_cloud_location` |
   | `google-vertex`       | same GCP creds; routes `gemini-*` models             |
@@ -209,7 +209,7 @@ Phase names prefixed `native-` are pure-Go (no LLM). The pipeline is gated by:
 - `cfg.Discover`, `cfg.CodeAudit`, `cfg.Triage` toggles
 - checkpoint state for observability; `--start-from` creates a new run with earlier phases marked complete
 
-A parallel **vigolium-audit** subprocess can run in the background (`cfg.Audit != ""`) when source is provided, contributing source-code audit findings without blocking the swarm. Swarm uses the embedded vigolium-audit harness directly; the multi-driver `agent audit` command layers piolium support on top.
+A parallel **vigolium-audit** subprocess can run in the background (`cfg.Audit != ""`) when source is provided, contributing source-code audit findings without blocking the swarm. Swarm uses the vigolium-audit harness directly; the multi-driver `agent audit` command layers piolium support on top.
 
 ### Plan & extension phases
 
@@ -333,7 +333,6 @@ All agent settings live under `agent` in `vigolium-configs.yaml`:
 
 ```yaml
 agent:
-  default_agent: olium
   templates_dir: ~/.vigolium/prompts
   sessions_dir: ~/.vigolium/agent-sessions
   context_limits:
@@ -347,7 +346,7 @@ agent:
     oauth_cred_path: ~/.codex/auth.json
     llm_api_key: ${ANTHROPIC_API_KEY}
     reasoning_effort: medium
-    max_tokens: 1000000
+    max_tokens: 0                  # 0 = the provider's own default
     max_turns: 32
     max_concurrent: 4              # 0/unset = default 4; negative = unbounded
     autopilot_mode: legacy         # legacy | shadow | enforced

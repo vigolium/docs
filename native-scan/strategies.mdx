@@ -116,7 +116,7 @@ vigolium scan -t https://example.com --external-harvest
 vigolium scan -t https://example.com --strategy deep
 ```
 
-Sources: **Wayback Machine, CommonCrawl, AlienVault OTX, Arquivo.pt** are keyless and enabled by default; **URLScan** and **VirusTotal** join the set only once their API key is configured in `vigolium-configs.yaml` under `external_harvester.api_keys`. Configure the active set with `external_harvester.sources`.
+Sources: **Wayback Machine, CommonCrawl, AlienVault OTX, Arquivo.pt** are keyless and enabled by default; **urlscan**, **VirusTotal** and **IntelX** need an API key in `vigolium-configs.yaml` under `external_harvester.api_keys`. **GhostArchive** is keyless but off by default, and AlienVault OTX takes an optional key. Choose the active set with `external_harvester.sources`; the phase lists sources that failed instead of treating them as empty.
 
 Wayback and CommonCrawl also **mine archived response bodies**, not just the index:
 
@@ -244,7 +244,7 @@ It is **on by default at `--intensity deep` and off below**; the budget is `dyna
 | `--max-findings-per-module` | 50 | Suppress findings after this many per module (0 = unlimited) |
 | `--timeout` | 15s | Per-request HTTP timeout |
 | `--retries` | 1 | Retry count for failed requests |
-| `--scanning-max-duration` | unset | Override global max scan duration |
+| `--max-time` / `--scanning-max-duration` | 1h | Total wall clock of the scan (`scanning_pace.scan_max_duration`; `0` = unlimited) |
 | `--discover-max-time` | 1h | Max duration for content discovery |
 | `--spider-max-time` | 30m | Max duration for spidering |
 
@@ -282,8 +282,8 @@ The `scanning_pace` section in `vigolium-configs.yaml` provides centralized spee
 scanning_pace:
   # Common defaults (inherited by all phases)
   concurrency: 25
-  rate_limit: 100
-  max_per_host: 10
+  # rate_limit: 100    # one limit for the whole scan; unset = 100 per server, 500 in all
+  max_per_host: 40
 
   # Per-phase overrides (0 = inherit from common)
   discovery:

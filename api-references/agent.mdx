@@ -358,7 +358,7 @@ curl -N -X POST http://localhost:9002/api/agent/run/swarm \
 
 ## POST /api/agent/run/audit, Source-Audit Driver Dispatcher
 
-Launches a multi-phase source-code audit driven by the embedded vigolium-audit harness and/or the standalone piolium harness against a single source tree under one AgenticScan. Per-driver child rows hang off the parent run; the dispatcher runs a project-wide findings dedup pass once its drivers exit.
+Launches a multi-phase source-code audit driven by the vigolium-audit harness and/or the standalone piolium harness against a single source tree under one AgenticScan. Per-driver child rows hang off the parent run; the dispatcher runs a project-wide findings dedup pass once its drivers exit.
 
 **Request body, core fields:**
 

@@ -150,7 +150,7 @@ vigolium config set agent.olium.model opus     # optional: opus | sonnet | a ful
 vigolium ol -p 'what model are you running'
 ```
 
-The `vigolium-audit` binary that hosts the bridge is **embedded** in vigolium — no separate install. Override it with `vigolium config set agent.olium.bridge_binary /path/to/vigolium-audit` or the per-run `--bridge-bin` flag. When `agent.olium.llm_api_key` / `oauth_token` is set it's forwarded to the bridge; otherwise the ambient subscription is used.
+The `vigolium-audit` helper hosts the bridge. Vigolium uses the one `vigolium agent audit` downloaded, or a `vigolium-audit` on your `PATH`; the bridge never downloads it, so fetch it once with `vigolium doctor --fix --only vigolium-audit`. Override it with `vigolium config set agent.olium.bridge_binary /path/to/vigolium-audit` or the per-run `--bridge-bin` flag. When `agent.olium.llm_api_key` / `oauth_token` is set it's forwarded to the bridge; otherwise the ambient subscription is used.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
   Unlike the `claude` CLI shell-out (3b), the SDK bridge does **not** load your personal `~/.claude` config or a project's `CLAUDE.md` — it's a self-contained, reproducible run that behaves the same on any machine (CI, containers). Pick the CLI shell-out below when you want your full personal Claude Code environment applied to the current directory.
@@ -336,7 +336,7 @@ vigolium ol --provider anthropic-vertex \
 
 ## 5. Vigolium audit, source-code driver
 
-`vigolium agent audit` runs a whitebox source-code audit. The harness (agents, commands, skills) ships **embedded in the vigolium binary**, no extra install. It drives the `claude` or `codex` CLI under the hood (resolved from `agent.olium.provider`), so you need a working Claude *or* Codex setup from [section 2](#2-codex-cheapest-with-a-chatgpt-subscription) or [section 3](#3-claude-anthropic).
+`vigolium agent audit` runs a whitebox source-code audit. The harness (agents, commands, skills) lives in the `vigolium-audit` helper. The first run **downloads it from npm**, checks its sha256 and caches it, so there is nothing to install. For an offline machine, fetch it ahead of time with `vigolium doctor --fix --only vigolium-audit`, or point `VIGOLIUM_AUDIT_BINARY` at a copy. It drives the `claude` or `codex` CLI under the hood (resolved from `agent.olium.provider`), so you need a working Claude *or* Codex setup from [section 2](#2-codex-cheapest-with-a-chatgpt-subscription) or [section 3](#3-claude-anthropic).
 
 ```bash
 # 1. Make sure `claude` (or `codex`) is installed and authenticated.
@@ -360,7 +360,7 @@ Findings land under `~/.vigolium/agent-sessions/<scan-uuid>/vigolium-results/`. 
 
 ## 6. Piolium audit, Pi-native driver
 
-`vigolium agent audit --driver=piolium` runs a separate, more thorough audit (17 phases at `deep`) via the **Pi coding-agent runtime**. Unlike vigolium-audit, piolium is **not** embedded, you install it once and vigolium drives the `pi` binary.
+`vigolium agent audit --driver=piolium` runs a separate, more thorough audit (17 phases at `deep`) via the **Pi coding-agent runtime**. Vigolium does not download piolium for you: you install it once and vigolium drives the `pi` binary.
 
 ```bash
 # 1. Install Pi runtime.

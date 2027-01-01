@@ -280,6 +280,6 @@ See the [API Reference](/api-references/scan) for full request/response details.
 
 ## Running AI Agents via API
 
-The server exposes agent endpoints that mirror the `vigolium agent` CLI subcommands (query, autopilot, swarm, audit). The audit dispatcher accepts `driver: "auto"|"both"|"audit"|"piolium"` to drive the embedded vigolium-audit harness and/or piolium. Concurrency is bounded by a global heavy/light semaphore plus a per-project heavy cap; new heavy runs return `409 Conflict` when the cap is reached. Set `"stream": true` for real-time SSE output (multi-driver audit streams add a `driver` field per chunk).
+The server exposes agent endpoints that mirror the `vigolium agent` CLI subcommands (query, autopilot, swarm, audit). The audit dispatcher accepts `driver: "auto"|"both"|"audit"|"piolium"` to drive the vigolium-audit harness and/or piolium. Concurrency is bounded by a global heavy/light semaphore plus a per-project heavy cap; new heavy runs return `409 Conflict` when the cap is reached. Set `"stream": true` for real-time SSE output (multi-driver audit streams add a `driver` field per chunk).
 
 For full details on agent modes, prompt templates, and API request/response schemas, see the [Agent Mode](/agentic-scan/agent-mode) documentation and the [Agent API Reference](/api-references/agent).

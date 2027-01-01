@@ -12,11 +12,11 @@ Vigolium's native scan pipeline consists of multiple phases that run sequentiall
 
 When you run a standard scan, phases execute in this order:
 
-1. **External Harvest**: gather endpoints from external sources (Wayback Machine, CommonCrawl, AlienVault, urlscan, VirusTotal)
-2. **Discovery**: content discovery via wordlists and fuzzing
-3. **Spidering**: browser-based crawling to discover dynamic content
-4. **Known Issue Scan**: template-based scanning with Nuclei + Kingfisher secret detection
-5. **Dynamic-Assessment**: active and passive vulnerability scanning modules
+1. **External Harvest**: gather endpoints from external sources (Wayback Machine, Common Crawl, AlienVault OTX, Arquivo, urlscan, VirusTotal, and optionally GhostArchive and IntelX)
+2. **Spidering**: browser-based crawling to discover dynamic content
+3. **Discovery**: content discovery via wordlists and fuzzing
+4. **Dynamic-Assessment**: active and passive vulnerability scanning modules
+5. **Known Issue Scan**: template-based scanning with Nuclei + in-process secret detection
 
 A full scan (known-issue-scan is already on in the balanced strategy):
 
@@ -35,13 +35,13 @@ Use `vigolium run <phase>` or `vigolium scan --only <phase>` to execute one phas
 A host sweep: one request per target, passive fingerprinting and attack-surface scoring, no content discovery and no fuzzing. Built for host lists in the thousands, where `run discovery` would spend its whole budget on the first handful.
 
 ```bash
-vigolium run probe -T hosts.txt -c 20
+vigolium run probe -T hosts.txt
 ```
 
-Sweep with JSONL on stdout and TLS certificates:
+Sweep every open web port, with JSONL on stdout and TLS certificates:
 
 ```bash
-vigolium run probe -T hosts.txt --json --no-response --tls-probe
+vigolium run probe -T hosts.txt --ports web --tls-probe --format jsonl --no-response
 ```
 
 The aliases `probing`, `httpx`, `alive`, and `sweep` all work. A probe-only run flips its own defaults - redirect hops recorded, `--redirect-mode same-apex`, proactive WAF pacing off - see [Probe](/native-scan/phases/probe) for the full flag surface and the `surface_score` model.
@@ -106,7 +106,7 @@ vigolium run spitolas -t https://example.com
 
 ### External Harvest
 
-Pulls endpoints from external intelligence sources (Wayback Machine, certificate transparency logs):
+Pulls endpoints from external intelligence sources (Wayback Machine, Common Crawl, AlienVault OTX, Arquivo, and keyed sources):
 
 ```bash
 vigolium run external-harvest -t https://example.com
@@ -182,6 +182,9 @@ Every phase accepts shorthand aliases - the gerund, the internal engine name, an
 | `known-issue-scan` | `cve`, `kis`, `known-issue`, `known-issues` |
 | `dynamic-assessment` | `dast`, `audit`, `assessment`, `assess` |
 | `extension` | `ext`, `extensions` |
+| `heuristics-check` | `heuristics`, `heuristic` |
+| `port-sweep` | `ports`, `portsweep`, `port-scan` |
+| `targeted-respider` | `respider`, `re-spider` |
 
 Run `vigolium strategy --json` for the authoritative list - it is generated from the same registry the flags are validated against, so `phases[].canonical` and `phases[].aliases` are exactly what `--only`, `--skip`, and `run <phase>` accept.
 
@@ -207,7 +210,7 @@ Override concurrency and rate limits for individual phases using the config file
 ```yaml
 scanning_pace:
   concurrency: 25
-  rate_limit: 100
+  rate_limit: 100      # one limit for the whole scan; leave it out for 100 per server
 
   discovery:
     concurrency: 100

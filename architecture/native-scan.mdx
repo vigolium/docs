@@ -33,8 +33,8 @@ CLI invocation
 ┌──────────────────────┐
 │  Runner Orchestration│  internal/runner/runner.go
 │  6-phase pipeline:   │  Heuristics → Harvest → Spider →
-│  build infra, run    │  Discovery → KnownIssueScan →
-│  phases in order     │  DynamicAssessment
+│  build infra, run    │  Discovery → DynamicAssessment →
+│  phases in order     │  KnownIssueScan
 └────────┬─────────────┘
          │
          ▼
@@ -79,7 +79,7 @@ CLI invocation
 `runScanCmd()` is the heart of the scan flow. It performs these steps in order:
 
 1. **Copy global flags** into `scanOpts` (`*types.Options`): targets, concurrency, timeout, modules, proxy, format, phases, etc.
-2. **Reconcile `--json` and `--format`**: if `--json` is set and format is still the default `"console"`, switch to `"jsonl"`.
+2. **Reconcile `--json` and `--format`**: `--json` prints one scan document on stdout at the end. The record stream is `--format jsonl`.
 3. **Load config**: `config.LoadSettings(configPath)` reads `~/.vigolium/vigolium-configs.yaml`. CLI overrides are applied for origin mode, OAST URL, and database settings. Validates database, extensions, and strategy configs.
 4. **Resolve scanning profile**: precedence is `--scanning-profile` flag > `settings.ScanningStrategy.ScanningProfile`. Profiles are loaded from `~/.vigolium/profiles/` or embedded presets, and applied via `config.ApplyProfile()`.
 5. **Resolve scanning strategy**: precedence is `--strategy` flag > `settings.ScanningStrategy.DefaultStrategy`. Strategy determines which phases are enabled (discovery, spidering, KnownIssueScan, etc.).
@@ -289,7 +289,7 @@ RunNativeScan()
 │    Flags targets to skip spidering.
 │
 ├─── Phase 1: External Harvest     [guard: ExternalHarvestEnabled]
-│    Queries Wayback, CommonCrawl, AlienVault, URLScan, VirusTotal.
+│    Queries Wayback, Common Crawl, AlienVault OTX, Arquivo, keyed sources.
 │    Ingests discovered URLs into DB (no modules, pure ingestion).
 │
 ├─── Phase 2: Spidering            [guard: SpideringEnabled]
@@ -302,42 +302,43 @@ RunNativeScan()
 │    Ingests into DB (no modules, pure ingestion).
 │    Fallback: seedCLITargets() if ingestion skipped but KnownIssueScan/DA need records.
 │
-├─── Phase 4: KnownIssueScan       [guard: KnownIssueScanEnabled]
-│    Nuclei template scan + Kingfisher secret detection on stored
-│    response bodies. Targets enriched with discovered paths
-│    (enrich_targets). Filters out secret_detect passive module
-│    to avoid duplicates in DA phase.
-│    Post-phase: DeduplicateFindings() groups same-module/URL findings.
+├─── Phase 4: DynamicAssessment    [guard: !SkipDynamicAssessment]
+│    THE CORE SCANNING PHASE. Reads records from DB, dispatches
+│    active + passive modules. Per-module finding cap suppresses
+│    noisy modules. Feedback loop (max_feedback_rounds, default 1)
+│    re-scans newly discovered URLs.
+│    Post-phase: DeduplicateFindings() merges redundant findings.
 │
-└─── Phase 5: DynamicAssessment    [guard: !SkipDynamicAssessment]
-     THE CORE SCANNING PHASE. Reads records from DB, dispatches
-     active + passive modules. Per-module finding cap suppresses
-     noisy modules. Feedback loop (up to 3 rounds) re-scans
-     newly discovered URLs.
-     Post-phase: DeduplicateFindings() merges redundant findings.
+└─── Phase 5: KnownIssueScan       [guard: KnownIssueScanEnabled]
+     Nuclei template scan + in-process secret detection on stored
+     response bodies. Targets can be enriched with discovered
+     paths (enrich_targets).
+     Post-phase: DeduplicateFindings() groups same-module/URL findings.
 ```
 
-Phases 0-4 populate the database with HTTP records. Phase 5 reads those records back and runs the full module pipeline against them.
+Phases 0-3 populate the database with HTTP records. Phase 4 reads those records back and runs the full module pipeline against them, and phase 5 runs templates on the same hosts and paths.
 
-### Phase 4 Detail: KnownIssueScan
+The diagram shows the main phases. Preflight, port sweep, harvest probe, targeted re-spider and param mining run between them when their own conditions hold; `vigolium scan --dry-run` lists all of them for a given scan.
 
-1. Queries distinct paths from DB via `GetDistinctPaths()`.
-2. Builds target URLs, either path-enriched (default, `enrich_targets: true`) or host-level only.
-3. Runs Nuclei templates + Kingfisher secret scanning against targets.
-4. **Post-phase dedup**: calls `DeduplicateFindings()` to group findings with identical `(module_id, severity, matched_at URL)`.
-
-### Phase 5 Detail: DynamicAssessment
+### Phase 4 Detail: DynamicAssessment
 
 1. Creates a `database.Scan` record with cursor tracking.
 2. Resolves DA concurrency from config (separate from discovery concurrency).
 3. Optionally starts the OAST (out-of-band) service.
-4. Runs a **feedback loop** (up to `maxFeedbackRounds = 3`):
+4. Runs a **feedback loop** (`dynamic-assessment.max_feedback_rounds`, default 1):
    - Creates a `OneShotDBInputSource` that reads records after the scan cursor.
    - Builds an Executor with all active + passive modules, `SkipBaseline: true` (responses already in DB).
    - The Executor enforces a per-module finding cap (`MaxFindingsPerModule`, default 50), once a module emits this many findings, further results from that module are suppressed.
    - After each round, checks for newly created records. Breaks early if none.
 5. **Post-phase dedup**: calls `DeduplicateFindings()` to merge findings where the same module fired on the same URL with different payloads.
 6. Marks the scan as completed.
+
+### Phase 5 Detail: KnownIssueScan
+
+1. Queries distinct paths from DB via `GetDistinctPaths()`.
+2. Builds target URLs, either host-level or path-enriched (`enrich_targets: true`).
+3. Runs Nuclei templates against the targets and scans stored response bodies for secrets.
+4. **Post-phase dedup**: calls `DeduplicateFindings()` to group findings with identical `(module_id, severity, matched_at URL)`.
 
 ## Stage 5: The Executor
 
@@ -972,14 +973,14 @@ vigolium scan -t https://example.com
     │              RunNativeScan() — 6 Phases                          │
     │                                                                  │
     │  [Heuristics] → [Harvest] → [Spider]                             │
-    │       → [Discovery/Ingest] → [KnownIssueScan] → [Dynamic Assess] │
+    │       → [Discovery/Ingest] → [Dynamic Assess] → [KnownIssueScan] │
     │                                                                  │
-    │  Phases 0-4: populate DB with HTTP records                       │
+    │  Phases 0-3: populate DB with HTTP records                       │
     │  Phase 4-5: DeduplicateFindings() after each                     │
-    │  Phase 5: scan records with modules                              │
+    │  Phase 4: scan records with modules                              │
     └───────────────────────┬──────────────────────────────────────────┘
                             │
-                            ▼  (Phase 6 detail)
+                            ▼  (Phase 4 detail)
     ┌────────────────────────────────────────────────────┐
     │                    Executor                        │
     │                                                    │

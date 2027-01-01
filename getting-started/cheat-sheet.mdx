@@ -216,25 +216,28 @@ vigolium scan -T list-of-targets.txt -P 4 \
 
 ```bash
 # Host sweep, JSONL on stdout (progress stays on stderr)
-vigolium run probe -T hosts.txt --json --no-response -c 20
+vigolium run probe -T hosts.txt --format jsonl --no-response
 
-# Add TLS certificates (version, cipher, subject/SANs, issuer, validity, fingerprints)
-vigolium run probe -T hosts.txt --json --tls-probe -c 50
+# Every open web port, with TLS certificates (version, cipher, SANs, issuer, validity, fingerprints)
+vigolium run probe -T hosts.txt --ports web --tls-probe --format jsonl
+
+# Also probe names found in certificates and CSPs, then fingerprint the 20 best origins
+vigolium run probe -T hosts.txt --probe-names --deep-top 20
 
 # Keep the database, then rank what answered by attackable surface
 vigolium run probe -T hosts.txt -S --format sqlite -o sweep
-vigolium traffic -S --db ./sweep.sqlite --source probe --sort surface_score -n 50
+vigolium traffic -S --db ./sweep.sqlite --source probe --sort surface_score --unique -n 50
 
 # Feed the top of that list into a real scan
-vigolium run probe -T hosts.txt --json --no-response 2>/dev/null \
-  | jq -r 'select(.surface_score >= 40) | .url' > worth-scanning.txt
+vigolium run probe -T hosts.txt --format jsonl --no-response 2>/dev/null \
+  | jq -r 'select(.type == "http_record") | .data | select(.surface_score >= 25) | .url' > worth-scanning.txt
 vigolium scan -T worth-scanning.txt -P 4 --db-isolate --db local.db
 ```
 
-The aliases `httpx`, `alive`, `sweep`, and `probing` all reach the same phase, and the JSONL field names match httpx's (`a` / `aaaa` / `cname` / `tls`) so an existing consumer reads them unmodified.
+The aliases `httpx`, `alive`, `sweep`, and `probing` all reach the same phase, and the host fields keep httpx's names (`a` / `aaaa` / `cname` / `tls`) inside each line's `data` object.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  **A sweep produces records, not findings** — a `0 findings` summary is the expected result. The answer is in `surface_score` (0-100, the percentage of a 17-signal set present), `technology`, and `status_code`. `a`/`aaaa`/`cname`/`tls` are reported inline but **not stored**; only `ip` is. See [Probe](/native-scan/phases/probe).
+  **A sweep produces records, not findings** — a `0 findings` summary is the expected result. The answer is in `surface_score` (0-100, what to open first) with its `surface_reasons`, `technology`, and `status_code`. DNS, CDN, TLS and CSP facts are stored per host; read them with `vigolium hosts`. See [Probe](/native-scan/phases/probe).
 </Callout>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
@@ -1200,8 +1203,8 @@ vigolium traffic --group-by host --group-limit 10
 vigolium traffic -j --group-by response_content_type
 
 # Rank by attackable surface (0-100, reproducible — unlike --min-risk's batch rank)
-vigolium traffic --sort surface_score -n 50
-vigolium db ls --min-surface 50 --sort surface_score -n 20
+vigolium traffic --sort surface_score --unique -n 50
+vigolium db ls --min-surface 25 --sort surface_score -n 20
 
 # Select one exact URL — equality, repeatable, applied before pagination
 vigolium traffic --url 'https://api.example.com/v1/me'
