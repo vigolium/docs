@@ -1482,7 +1482,8 @@ Names go on the query string for `GET`/`HEAD`/`DELETE` and into the form or JSON
 | `vigolium recon tenant <domain...>` | Microsoft 365, Okta and Auth0 tenants |
 | `vigolium recon dns <domain...>` | Mail spoofing protection, mail and SaaS vendors |
 | `vigolium recon apps <domain...>` | Android apps a site vouches for |
-| `vigolium recon code <text...>` | Public code that mentions the text |
+| `vigolium recon code <text...>` | Public code and packages that mention the text |
+| `vigolium recon web <query...>` | Web pages, from ten search engines at once |
 | `vigolium recon keys` | Which subfinder and uncover API keys were found |
 
 ```bash
@@ -1493,6 +1494,8 @@ vigolium recon                                              # Every source, and 
 ```
 
 Output is one value per line, ready to pipe; `cdn`, `cluster`, `dns` and `tenant` print tab-separated columns. `-j` has every field and names the source of each row. A source that fails is reported on stderr and in `source_errors`. API keys come from the config files subfinder and uncover already use.
+
+`recon urls` filters archived captures by date, status and type (`--from`, `--to`, `--match-status`, `--filter-status`, `--match-type`, `--filter-type`), and `--match-url` keeps URLs that contain a text.
 
 ## Tool shims
 
