@@ -1,10 +1,10 @@
 ---
-title: "Vigolium API Reference, Findings"
-description: "List, retrieve, and delete vulnerability findings with filtering, pagination, and severity-based queries."
+title: "Findings API reference"
+description: "List, read, verify, and delete vulnerability findings, with filters, pagination, and severity queries."
 icon: "list"
 ---
 
-## GET /api/findings, List Findings
+## GET /api/findings: List findings
 
 Returns paginated vulnerability findings.
 
@@ -81,7 +81,7 @@ curl -s 'http://localhost:9002/api/findings?search=reflected' | jq .
 
 ---
 
-## GET /api/findings/:id, Get Finding Detail
+## GET /api/findings/:id: Get finding detail
 
 Returns a single finding by its numeric ID.
 
@@ -126,9 +126,9 @@ curl -s http://localhost:9002/api/findings/1 | jq .
 
 ---
 
-## PATCH /api/findings/:id/status, Update Finding Status
+## PATCH /api/findings/:id/status: Update finding status
 
-Sets the workflow status on a finding (e.g. open / triaged / closed). The status field is opaque to the server — any string is accepted.
+Sets the workflow status on a finding (e.g. open / triaged / closed). The server accepts any string and does not interpret it.
 
 ```bash
 curl -s -X PATCH http://localhost:9002/api/findings/42/status \
@@ -151,32 +151,32 @@ curl -s -X PATCH http://localhost:9002/api/findings/42/status \
 | 503    | Database not configured    |
 
 <Note>
-  **Since v0.5.3 the status is a real lifecycle**, matching `vigolium finding mark`: `draft → triaged → confirmed → fixed`, with `false_positive` and `accepted_risk` as **dismissed** exits. Dismissed findings are left out of the `--fail-on` gate, `scan diff` and `finding --new-since` by default.
+  **Since v0.5.3 the status is a real lifecycle**, matching `vigolium finding mark`. A finding moves through `draft`, `triaged`, `confirmed` and `fixed`. `false_positive` and `accepted_risk` **dismiss** it. By default, the `--fail-on` gate, `scan diff` and `finding --new-since` leave out dismissed findings.
 </Note>
 
 ---
 
-## POST /api/findings/:id/verify, Verify a Finding
+## POST /api/findings/:id/verify: Verify a finding
 
-Added in v0.5.3 — `vigolium finding verify` over REST (operator and admin). Re-runs the module behind one finding against the request it originally scanned and records whether it reproduces. `:id` is the numeric ID **or the finding hash** (12+ character prefix); the lookup is scoped to `X-Project-UUID`, so a finding from another project returns `404` (`error_code: finding_not_found`). The call is **synchronous** — it answers when the module run ends.
+Added in v0.5.3. This is `vigolium finding verify` over REST (operator and admin). It re-runs the module behind one finding against the request it originally scanned and records whether it reproduces. `:id` is the numeric ID **or the finding hash** (12+ character prefix). The lookup is scoped to `X-Project-UUID`, so a finding from another project returns `404` (`error_code: finding_not_found`). The call is **synchronous** and answers when the module run ends.
 
 | Verdict | Meaning |
 |---|---|
 | `confirmed` | The module reported the same finding again |
 | `not_reproduced` | The module ran against a responding target and did not |
 | `inconclusive` | Target unreachable, module timed out or failed, or the baseline could not be reconstructed |
-| `unsupported` | No deterministic re-run exists (agent, audit, OAST and known-issue-scan findings; an `ext-*` module the project's extension config does not load) |
+| `unsupported` | No deterministic re-run exists (agent, audit, OAST and known-issue-scan findings, or an `ext-*` module the project's extension config does not load) |
 
 **Request body (all optional):**
 
 | Field | Type | Description |
 |---|---|---|
-| `dry_run` | bool | Return the reconstruction (module, baseline, insertion point); send and write nothing |
+| `dry_run` | bool | Return the reconstruction (module, baseline, insertion point). Sends and writes nothing |
 | `no_write` | bool | Run, but do not store the verdict |
-| `mark` | bool | Also set the status: `not_reproduced` → `false_positive`, `confirmed` → `confirmed` (not with `dry_run` / `no_write`) |
+| `mark` | bool | Also set the status. `not_reproduced` sets `false_positive`, and `confirmed` sets `confirmed` (not with `dry_run` / `no_write`) |
 | `refetch` | bool | Passive findings: fetch a fresh response instead of re-analyzing the stored one |
-| `rate_limit` | number | Max requests/second (`0` = unlimited; fractions allowed) |
-| `timeout` | string | Go duration bounding the run (default `2m`, at most `10m`; one request is capped at 15 s) |
+| `rate_limit` | number | Max requests/second (`0` = unlimited, fractions allowed) |
+| `timeout` | string | Go duration that limits the run (default `2m`, at most `10m`). One request is capped at 15 s |
 
 ```bash
 curl -s -X POST http://localhost:9002/api/findings/42/verify \
@@ -188,9 +188,9 @@ The response is the same result object `vigolium finding verify -j` emits.
 
 ---
 
-## DELETE /api/findings/:id, Delete Finding
+## DELETE /api/findings/:id: Delete finding
 
-Deletes a single finding by its numeric ID. Associated `finding_records` junction rows are also removed.
+Deletes a single finding by its numeric ID. It also removes the associated `finding_records` junction rows.
 
 ```bash
 curl -s -X DELETE http://localhost:9002/api/findings/42 | jq .
@@ -214,18 +214,18 @@ curl -s -X DELETE http://localhost:9002/api/findings/42 | jq .
 
 ---
 
-## Finding Fields
+## Finding fields
 
 ### `additional_evidence`
 
 **Type:** `string[]` (optional, omitted when empty)
 
-Stores extra HTTP request/response pairs associated with a finding. Each entry is a single string containing a raw request and raw response separated by the delimiter `\n---------\n`.
+Stores extra HTTP request/response pairs for a finding. Each entry is a single string with a raw request and raw response separated by the delimiter `---------` on its own line.
 
-This field is populated in two ways:
+Two things fill this field:
 
-1. **Modules and extensions**: A module or JS extension can attach supplementary evidence when creating a finding (e.g., multiple payloads tried, confirmation requests, or baseline comparisons).
-2. **Deduplication**: When duplicate findings are merged (same `module_id`, `severity`, and `matched_at` URL), the `request`/`response` pairs from the removed duplicates are automatically collected into the surviving finding's `additional_evidence`.
+1. **Modules and extensions.** A module or JS extension can attach extra evidence when it creates a finding (e.g., multiple payloads tried, confirmation requests, or baseline comparisons).
+2. **Deduplication.** When Vigolium merges duplicate findings (same `module_id`, `severity`, and `matched_at` URL), it collects the `request`/`response` pairs from the removed duplicates into the kept finding's `additional_evidence`.
 
 **Example entry format:**
 
@@ -235,4 +235,4 @@ GET /api?id=1'+OR+1=1 HTTP/1.1\r\nHost: example.com\r\n\r\n
 HTTP/1.1 500 Internal Server Error\r\n\r\n{"error":"syntax error"}
 ```
 
-To parse an entry, split on `\n---------\n`, the first part is the request, the second is the response.
+To parse an entry, split on a line that contains only `---------`. The first part is the request, and the second is the response.

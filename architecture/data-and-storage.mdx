@@ -1,20 +1,20 @@
 ---
-title: "Data & Persistence Architecture"
-description: "How scan data is scoped (multi-tenancy), modeled (the database schema), written (the repository pattern and async writer), and moved between machines (cloud storage)."
+title: "Data & persistence architecture"
+description: "How Vigolium scopes scan data to projects, the database schema, how records are written, and how data moves between machines with cloud storage."
 icon: "database"
 ---
 
 <Note>
-Architecture series: [Overview](/architecture/overview) · [Native Scan](/architecture/native-scan) · [Agentic Scan](/architecture/agentic-scan) · **Data & Storage** · [Server & API](/architecture/server-and-api)
+Architecture series: [Overview](/architecture/overview) · [Native scan](/architecture/native-scan) · [Agentic scan](/architecture/agentic-scan) · **Data & storage** · [Server & API](/architecture/server-and-api)
 </Note>
 
-Every scan path in Vigolium, native, agentic, ingestion, converges on the same persistence layer. This document explains how data is **scoped** (multi-tenancy), **modeled** (the database schema), **written** (the repository pattern and async writer), and **moved between machines** (cloud storage). It is the architectural companion to the task-oriented [Projects API](/api-references/projects) and [Storage API](/api-references/storage) guides; reach for those for CLI/API recipes.
+Native scans, agentic scans, and ingestion all write to the same database layer. This page explains how data is **scoped** (multi-tenancy), **modeled** (the database schema), **written** (the repository pattern and async writer), and **moved between machines** (cloud storage). For CLI and API recipes, see the [Projects API](/api-references/projects) and [Storage API](/api-references/storage) guides.
 
 ---
 
-## 1. Multi-Tenancy: the `project_uuid` spine
+## 1. Multi-tenancy: the `project_uuid` column
 
-All scan data is partitioned by **project**, a named container with a UUID, optional config overlay, and optional access-control lists. There is no separate database per project; isolation is a `project_uuid` column on every major table, filtered on every read and stamped on every write.
+All scan data belongs to a **project**, a named container with a UUID, an optional config overlay, and optional access-control lists. There is no separate database per project. Every major table has a `project_uuid` column. Vigolium filters on it in every read and sets it on every write.
 
 ```
 Built-in defaults
@@ -25,15 +25,15 @@ Built-in defaults
 ```
 
 - **Default project**: `00000000-0000-0000-defa-c01001000001`, created during `vigolium init`. Used whenever no project is selected.
-- **Selection precedence**: `--project-uuid` > `--project-name` > `VIGOLIUM_PROJECT_UUID` > `VIGOLIUM_PROJECT_NAME` > default. On the server, the `X-Project-UUID` request header plays the same role. The legacy `VIGOLIUM_PROJECT` env var was removed in v0.4.3.
-- **Project config** is a partial YAML overlay (same shape as a scanning profile) at `~/.vigolium/projects/<uuid>/config.yaml`; only the keys it sets are overridden.
-- **Access control**: a project is a data boundary, not an auth boundary — the server's API key authenticates, `X-Project-UUID` selects, and any authenticated caller can address any project. Isolate engagements with separate servers or databases. `VIGOLIUM_PROJECT_READONLY=true` disables the mutating `project` CLI subcommands.
+- **Selection precedence**: `--project-uuid` > `--project-name` > `VIGOLIUM_PROJECT_UUID` > `VIGOLIUM_PROJECT_NAME` > default. On the server, the `X-Project-UUID` request header selects the project. The legacy `VIGOLIUM_PROJECT` env var was removed in v0.4.3.
+- **Project config** is a partial YAML overlay (same format as a scanning profile) at `~/.vigolium/projects/<uuid>/config.yaml`. It overrides only the keys it sets.
+- **Access control**: a project separates data, not callers. The server's API key authenticates and `X-Project-UUID` selects, so any authenticated caller can address any project. Isolate engagements with separate servers or databases. `VIGOLIUM_PROJECT_READONLY=true` disables the mutating `project` CLI subcommands.
 
 ### Tables carrying `project_uuid`
 
 `scans` · `http_records` · `findings` · `scopes` · `source_repos` · `oast_interactions` · `scan_logs`
 
-Data from before projects existed lands in the default project when `vigolium db migrate` adds the column.
+Data from before projects existed goes into the default project when `vigolium db migrate` adds the column.
 
 ---
 
@@ -43,14 +43,14 @@ Vigolium uses the **repository pattern over Bun ORM**, with two interchangeable 
 
 | Backend | Driver | Use |
 |---------|--------|-----|
-| SQLite (default) | `sqliteshim` → modernc | Single-binary, zero-config, local scans |
+| SQLite (default) | `sqliteshim` (modernc) | Single-binary, zero-config, local scans |
 | PostgreSQL | `pgdriver` | Shared/server deployments, concurrent writers |
 
-The schema is intentionally **denormalized**, there are no separate hosts or parameters tables; JSONB columns carry structured sub-data. This keeps a single `http_records` row self-contained and avoids join fan-out on the hot ingestion path.
+The schema is intentionally **denormalized**. There are no separate hosts or parameters tables. JSONB columns carry structured sub-data. A single `http_records` row is self-contained, so ingestion needs no joins.
 
 ### Core models (`pkg/database/models.go`)
 
-**`HTTPRecord`** (table `http_records`), the unit of ingested traffic:
+**`HTTPRecord`** (table `http_records`) is the unit of ingested traffic:
 
 - *Identity*: `UUID` (PK), `RequestHash` (SHA-256 of the raw request, used for per-source dedup), `ParentUUID` (chains a followed redirect hop to the record that produced it)
 - *Host*: `Scheme`, `Hostname`, `Port`, `IP`
@@ -59,41 +59,41 @@ The schema is intentionally **denormalized**, there are no separate hosts or par
 - *Derived*: `Parameters` (JSONB array of `EmbeddedParam`), `RiskScore`, `SurfaceScore`, `Technology`, `Remarks`
 - *Metadata*: `Source`, `SentAt`, `ReceivedAt`, `CreatedAt`
 
-Four of those derived and response columns are worth calling out:
+Four of those derived and response columns need more explanation:
 
 | Column | Written by | Semantics |
 |---|---|---|
-| `RiskScore` | `anomaly-ranking` | A **rank within the batch** the record was flushed alongside. Answers "is this unusual here", so it is not comparable across scans |
-| `SurfaceScore` | `surface-scoring` | **0-100, weighted by what to open first.** `surface_reasons` names what counted. Computed from the record alone, so it is absolute and reproducible |
-| `Technology` | `surface-scoring`'s flush | The host's detected stack. The `*_fingerprint` passive modules publish per host into a tech registry; the flush is the one point that knows both which records belong to a host and what all 26 fingerprint modules concluded, so it writes the settled stack onto every record of that host |
-| `ResponseLocation` | the requester | Lets `traffic --tree` print a redirect's destination off the row instead of hydrating an 8 KiB response prefix - or, under `--glob-db`, reopening every source file the redirects came from. Records predating the column fall back to parsing their stored bytes |
+| `RiskScore` | `anomaly-ranking` | A **rank within the batch** the record was flushed with. It answers "is this unusual here", so you can't compare it across scans |
+| `SurfaceScore` | `surface-scoring` | **0-100. Open the highest first.** `surface_reasons` names what counted. Computed from the record alone, so it is absolute and reproducible |
+| `Technology` | `surface-scoring`'s flush | The host's detected stack. The `*_fingerprint` passive modules publish per host into a tech registry. Only the flush knows both which records belong to a host and what all 26 fingerprint modules concluded, so it writes the final stack onto every record of that host |
+| `ResponseLocation` | the requester | Lets `traffic --tree` print a redirect's destination from the row. Otherwise it would load an 8 KiB response prefix or, under `--glob-db`, reopen every source file the redirects came from. Records older than the column fall back to parsing their stored bytes |
 
-**`host_observations`** is a per-host history table: a re-probe **appends** a row rather than overwriting what the last sweep saw, so a host's posture over time stays readable.
+**`host_observations`** is a per-host history table. A re-probe **appends** a row and keeps what the last sweep saw, so you can read how a host changed over time.
 
-**Schema v4 (v0.5.5)** widens it into the store for *host facts*, keyed on `host:port`: DNS answers (`vigolium dns`, the probe phase), the TLS handshake and leaf certificate (`run probe --tls-probe`, the fingerprint phase), the fingerprint report and the **not-found baseline** (`vigolium fingerprint`). The change is additive — new columns, no rewrite. `vigolium hosts` is the read command; DNS-only rows carry port `0`. Because the baseline is stored rather than recomputed, a later `traffic --exclude-not-found` can drop an origin's soft-404 pages in a read that sends nothing.
+**Schema v4 (v0.5.5)** extends it to store *host facts*, keyed on `host:port`. It holds DNS answers (`vigolium dns`, the probe phase), the TLS handshake and leaf certificate (`run probe --tls-probe`, the fingerprint phase), the fingerprint report and the **not-found baseline** (`vigolium fingerprint`). The change only adds columns. Read the host facts with `vigolium hosts`. DNS-only rows carry port `0`. Because the baseline is stored, a later `traffic --exclude-not-found` can drop an origin's soft-404 pages without sending anything.
 
 <Note>
-  **No command migrates a database on its own.** A command that opens a database written by an older version exits with `schema_outdated`. Run `vigolium db migrate [--db <path>]` once, or set `VIGOLIUM_AUTO_MIGRATE=1` (`database.auto_migrate_on_read: true`) to migrate on open. A database a newer version wrote is refused with `schema_too_new`.
+  **No command migrates a database on its own.** A command that opens a database written by an older version exits with `schema_outdated`. Run `vigolium db migrate [--db <path>]` once, or set `VIGOLIUM_AUTO_MIGRATE=1` (`database.auto_migrate_on_read: true`) to migrate on open. Vigolium refuses a database that a newer version wrote, with `schema_too_new`.
 </Note>
 
 <Note>
-  **Opening is not creating (v0.4.7).** A read-write open still writes — `mkdir -p` on the parent, a `journal_mode` PRAGMA, a WAL checkpoint — but a *pure read* against an explicitly pinned `--db` or `$VIGOLIUM_DB_PATH` no longer brings a store into existence: a missing path is `source_missing` and a foreign SQLite file is `source_incompatible`, both exit `1`. `replay` and `fuzz` are exempt, because they record the traffic they send, and the built-in default database is still created on first use.
+  **Opening a database does not create it (v0.4.7).** A read-write open still writes: `mkdir -p` on the parent, a `journal_mode` PRAGMA, a WAL checkpoint. A *pure read* against an explicit `--db` or `$VIGOLIUM_DB_PATH` no longer creates a store. A missing path is `source_missing` and a foreign SQLite file is `source_incompatible`, both exit `1`. `replay` and `fuzz` are exempt because they record the traffic they send. Vigolium still creates the built-in default database on first use.
 
-  `--read-only` now covers the whole promise: no journal-mode flip, no checkpoint, no `PRAGMA optimize` on close, and no `-wal`/`-shm` siblings left beside the file. The source's SHA-256 is unchanged after the read.
+  `--read-only` changes no journal mode, runs no checkpoint or `PRAGMA optimize` on close, and leaves no `-wal`/`-shm` files beside the source. The source's SHA-256 is unchanged after the read.
 </Note>
 
-**`Finding`** (table `findings`), a detected issue:
+**`Finding`** (table `findings`) is a detected issue:
 
-- *Identity*: `ID` (auto-increment), `FindingHash` (unique constraint → dedup key, set from the `ResultEvent` ID)
+- *Identity*: `ID` (auto-increment), `FindingHash` (unique constraint used as the dedup key, set from the `ResultEvent` ID)
 - *Module*: `ModuleID`, `ModuleName`, `Description`, `Severity`, `Confidence`
 - *Evidence*: `MatchedAt` (JSONB), `ExtractedResults`, `Request`, `Response`, `AdditionalEvidence` (merged-duplicate request/response pairs, capped at 10)
-- *Relations*: `HTTPRecordUUIDs` (JSONB), `ScanUUID`; the `finding_records` junction table is the many-to-many link to HTTP records.
+- *Relations*: `HTTPRecordUUIDs` (JSONB), `ScanUUID`. The `finding_records` junction table is the many-to-many link to HTTP records.
 
-Agent-produced findings (autopilot/swarm/audit/piolium) flow into the **same `findings` table**, tagged by source so native and AI results coexist and dedup together.
+Agent findings (autopilot/swarm/audit/piolium) go into the **same `findings` table**, tagged by source, so native and AI results share one dedup.
 
 ### Converters (`pkg/database/converters.go`)
 
-The in-memory scan types never touch the DB directly. `HTTPRecord.FromHttpRequestResponse()` and `Finding.FromResultEvent()` are the only seam, they generate UUIDs, compute hashes, parse URLs, extract titles, and count words, keeping persistence concerns out of the executor and modules.
+The in-memory scan types never touch the DB directly. Only `HTTPRecord.FromHttpRequestResponse()` and `Finding.FromResultEvent()` convert between them. They generate UUIDs, compute hashes, parse URLs, extract titles, and count words. The executor and modules contain no persistence code.
 
 ---
 
@@ -110,7 +110,7 @@ The in-memory scan types never touch the DB directly. `HTTPRecord.FromHttpReques
 
 ### Async batched ingestion, `RecordWriter`
 
-High-throughput ingestion (proxy capture, bulk import, spidering) does **not** call the repository synchronously. `pkg/database/record_writer.go` fronts it with a buffered channel:
+High-throughput ingestion (proxy capture, bulk import, spidering) does **not** call the repository synchronously. `pkg/database/record_writer.go` puts a buffered channel in front of it:
 
 ```
 Write() ──► buffered chan (cap 4096) ──► single flushLoop goroutine
@@ -119,32 +119,32 @@ Write() ──► buffered chan (cap 4096) ──► single flushLoop goroutine
                                    repo.SaveRecordsBatch()  (one txn)
 ```
 
-Each caller blocks until its row is flushed and gets a `WriteResult{UUID, Err}` back on a per-request result channel, backpressure is the channel capacity, ordering is preserved, and the DB sees large batched transactions instead of a write per request.
+Each caller blocks until its row is flushed and gets a `WriteResult{UUID, Err}` back on a per-request result channel. The channel capacity provides backpressure. Order is preserved, and the DB gets large batched transactions, not one write per request.
 
 <Note>
-**SQLite DSN note:** the modernc driver needs pragmas in `_pragma=name(value)` form; the `mattn`-style `_busy_timeout=` is silently ignored. Relevant when tuning concurrent-writer behavior.
+**SQLite DSN note:** the modernc driver needs pragmas in `_pragma=name(value)` form. It ignores the `mattn`-style `_busy_timeout=` without a warning. This matters when you tune concurrent writers.
 </Note>
 
 ---
 
 ## 4. Deduplication
 
-Two layers, by design:
+There are two layers:
 
 1. **Per-source HTTP-record dedup**: `RequestHash` (SHA-256 of the raw request) plus `DeduplicateRecordsBySource` collapses re-ingested identical requests within a source.
-2. **Finding dedup**: the `finding_hash` unique constraint prevents exact duplicates at insert time; `DeduplicateFindings()` runs after a phase to *group* near-duplicates (same module/severity/URL), folding the extra request/response pairs into the survivor's `AdditionalEvidence` (capped). The multi-driver `audit` command runs an additional project-wide findings dedup pass once its drivers exit.
+2. **Finding dedup**: the `finding_hash` unique constraint prevents exact duplicates at insert time. `DeduplicateFindings()` runs after a phase to *group* near-duplicates (same module/severity/URL). It adds the extra request/response pairs to the remaining finding's `AdditionalEvidence` (capped). The multi-driver `audit` command runs another project-wide findings dedup once its drivers exit.
 
 ---
 
 ## 5. Cloud storage (optional)
 
-Storage is **disabled by default**. When enabled (`storage.enabled: true`), a single minio-go S3 client talks to GCS (HMAC), S3, or self-hosted MinIO, the driver differs, the rest is identical.
+Storage is **disabled by default**. When you enable it (`storage.enabled: true`), one minio-go S3 client talks to GCS (HMAC), S3, or self-hosted MinIO. Only the driver setting differs.
 
 ```
 gs://<project-uuid>/<key>   ⇒   s3://<storage.bucket>/<project-uuid>/<key>
 ```
 
-The key architectural point: the **project UUID is the in-bucket prefix**, not the bucket name. Every key is validated (`storage.ValidateKey` rejects `..`, backslashes, absolute paths) and project-prefixed server-side, so one bucket safely holds many projects and clients cannot reach outside their own.
+The **project UUID is the in-bucket prefix**, not the bucket name. The server validates every key (`storage.ValidateKey` rejects `..`, backslashes, absolute paths) and adds the project prefix. One bucket can therefore hold many projects, and clients cannot reach outside their own.
 
 | Conventional prefix | Producer |
 |---|---|
@@ -153,9 +153,9 @@ The key architectural point: the **project UUID is the in-bucket prefix**, not t
 | `native-scans/<scan-uuid>/results.tar.gz` | `vigolium scan --upload-results` |
 | `agentic-scans/<run-uuid>/results.tar.gz` | `vigolium agent … --upload-results` |
 
-`vigolium import` auto-detects its input: a vigolium-audit folder, a JSONL export, a `.tar.gz`/`.zip` archive of either, or **another vigolium SQLite database** (detected by its magic header). A SQLite input is a lossless, idempotent SQLite→SQLite merge — records, findings, scans, agentic scans, and OAST interactions are deduped on their natural keys and each row keeps its original project, so re-importing the same database is a no-op. The destination is the `--db` target (or the default database).
+`vigolium import` detects its input: a vigolium-audit folder, a JSONL export, a `.tar.gz`/`.zip` archive of either, or **another vigolium SQLite database** (by its magic header). A SQLite input is a lossless, idempotent SQLite-to-SQLite merge. Vigolium deduplicates records, findings, scans, agentic scans, and OAST interactions on their natural keys. Each row keeps its original project, so re-importing the same database changes nothing. The destination is the `--db` target (or the default database).
 
-`gs://` URLs are first-class inputs/outputs: `vigolium import gs://…` downloads-then-imports, and any `export -o gs://…` writes locally then uploads on success. The `{ts}` and `{project-uuid}` placeholders expand in any `-o` path. The `bundle` export format round-trips a full snapshot (JSONL + HTML report + manifest + agent session dirs) that another machine can re-import.
+Commands accept `gs://` URLs for input and output. `vigolium import gs://…` downloads, then imports. Any `export -o gs://…` writes locally, then uploads on success. The `{ts}` and `{project-uuid}` placeholders expand in any `-o` path. The `bundle` export format holds a full snapshot (JSONL + HTML report + manifest + agent session dirs) that another machine can re-import.
 
 ---
 
@@ -168,7 +168,7 @@ The key architectural point: the **project UUID is the in-bucket prefix**, not t
   <Card title="Storage API" icon="cloud" href="/api-references/storage">
     Full `vigolium storage` command and `gs://` reference.
   </Card>
-  <Card title="Native Scan" icon="radar" href="/architecture/native-scan">
+  <Card title="Native scan" icon="radar" href="/architecture/native-scan">
     Stage 11 traces a finding from `ResultEvent` to row.
   </Card>
   <Card title="Configuration" icon="gear" href="/getting-started/configuration">

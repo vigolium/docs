@@ -1,6 +1,6 @@
 ---
-title: "Output and Reporting"
-description: "Vigolium supports multiple output formats for scan results, discovery data, and spidering output. This guide covers the available formats, result structures, and how to query stored findings."
+title: "Output and reporting"
+description: "Output formats for scan results, discovery data, and spidering output, the structure of a finding, and how to query stored results."
 icon: "file-export"
 ---
 
@@ -13,7 +13,7 @@ icon: "file-export"
   </Frame>
 </Columns>
 
-## Output Formats
+## Output formats
 
 The `--format` flag controls the output format, and formats can be combined (e.g. `--format jsonl,html`). Native scans accept:
 
@@ -27,16 +27,16 @@ The `--format` flag controls the output format, and formats can be combined (e.g
 | `markdown` | Markdown report (alias: `md`) |
 | `sarif` | SARIF 2.1.0 log for GitHub code scanning, DefectDojo, SARIF viewers |
 | `csv` | Findings as CSV, for a spreadsheet or a ticketing import |
-| `junit` | JUnit XML — failures at or above `--fail-on`, for a CI test report |
-| `github` | GitHub workflow commands; goes to stdout without `-o`, so annotations land on the PR |
+| `junit` | JUnit XML for a CI test report. Findings at or above `--fail-on` are failures |
+| `github` | GitHub workflow commands. Goes to stdout without `-o`, so annotations appear on the PR |
 | `sqlite` | Standalone database that can be reopened by Vigolium (aliases: `sqlite3`, `db`; needs `-S`) |
 | `fs` | Flat, browsable request/response and finding tree (alias: `file-system`) |
 
-Matching is case-insensitive, and a format that writes a file requires `-o/--output`. `csv`, `junit` and `github` were added in v0.5.3 — see [CI/CD Integration](/guides/ci-cd-integration).
+Matching is case-insensitive, and a format that writes a file requires `-o/--output`. `csv`, `junit` and `github` were added in v0.5.3. See [CI/CD integration](/guides/ci-cd-integration).
 
 ### TSV, for the read commands
 
-v0.5.5 adds **`--format tsv`** to the read commands — `traffic`, `finding`, `endpoints`, `params`, `hosts`, `dns`. One tab-separated row per item, with a header line first (`--no-header` omits it), and `--fields` picking the columns and their order:
+v0.5.5 adds **`--format tsv`** to the read commands `traffic`, `finding`, `endpoints`, `params`, `hosts`, and `dns`. It prints one tab-separated row per item, with a header line first (`--no-header` omits it). `--fields` picks the columns and their order:
 
 ```bash
 vigolium finding --format tsv --fields id,severity,module,url
@@ -44,20 +44,20 @@ vigolium hosts '*.example.com' --format tsv --fields hostname,port,title,server,
 vigolium traffic --format tsv --fields uuid_short,status,method,url --no-header | cut -f4
 ```
 
-This is the shape to pipe into `cut`, `awk`, `sort -u` or a spreadsheet when a JSON parser is more machinery than the task needs. Each command has a sensible default column set, so `--fields` is optional.
+Pipe this into `cut`, `awk`, `sort -u` or a spreadsheet when you don't need a JSON parser. Each command has a default column set, so `--fields` is optional.
 
 <Note>
-  **`--fields` is a shared vocabulary as of v0.5.5.** The same names mean the same thing on every command that takes it, aliases like `status`, `length` and `title` are accepted and emitted under the name you passed, and an unknown name is an **error with the nearest match suggested** rather than a silently missing column. Two new names: `uuid_short` (the short record id, enough to pass back to any `--uuid` flag) and `response_headers`.
+  **`--fields` uses the same names on every command as of v0.5.5.** Vigolium accepts aliases like `status`, `length` and `title` and prints them under the name you passed. An unknown name is an **error that suggests the nearest match**. There are two new names: `uuid_short` (the short record id, enough to pass back to any `--uuid` flag) and `response_headers`.
 </Note>
 
-All `--format` values resolve through **one table** as of v0.5.3, so a value that works on one command works on every command (`scan --format md` used to be rejected). `import` and `js` lost their own local `--format` flags in the same release and read the global one, with the same spelling and values.
+All `--format` values resolve through **one table** as of v0.5.3, so a value that works on one command works on every command (`scan --format md` used to be rejected). In the same release, `import` and `js` dropped their own `--format` flags and now read the global one, with the same spelling and values.
 
 <Note>
-  **Two reporting bounds worth knowing.** `--max-body-bytes` caps how much of a stored body a report renders, and `--pdf-timeout` bounds the headless-Chrome render — a PDF that times out reports the specific `pdf_failed` rather than a generic export failure.
+  **Two flags limit report rendering.** `--max-body-bytes` caps how much of a stored body a report renders. `--pdf-timeout` limits the headless-Chrome render. A PDF that times out reports `pdf_failed`, not a generic export failure.
 </Note>
 
 <Warning>
-  **`db export --format csv` changed its quoting in v0.5.3.** It now uses standard CSV quoting and **neutralizes formula injection** — a cell beginning `=`, `+`, `-` or `@` is prefixed so a spreadsheet treats it as text. A field that previously opened as a live formula (including one a target chose, in a reflected value) now opens as the string it actually is. Anything parsing the old output by splitting on commas should move to a real CSV reader.
+  **`db export --format csv` changed its quoting in v0.5.3.** It now uses standard CSV quoting and **neutralizes formula injection**. It prefixes a cell that begins with `=`, `+`, `-` or `@` so a spreadsheet treats it as text. Before, such a field opened as a live formula, including one a target chose in a reflected value. If you parse the old output by splitting on commas, switch to a real CSV reader.
 </Warning>
 
 ### Console (default)
@@ -66,7 +66,7 @@ All `--format` values resolve through **one table** as of v0.5.3, so a value tha
 vigolium scan --target https://example.com
 ```
 
-Human-readable terminal output with color-coded severity levels. Findings are printed as they are discovered, with a summary table at the end of the scan. This is the default when no `--format` flag is specified.
+Human-readable terminal output with color-coded severity levels. Vigolium prints findings as it discovers them, with a summary table at the end of the scan. This is the default when you don't pass `--format`.
 
 Severity colors:
 - **Critical**: Red
@@ -81,7 +81,7 @@ Severity colors:
 vigolium scan --target https://example.com --format jsonl
 ```
 
-One JSON object per line, machine-readable. Each line is an envelope, `{"type": "finding", "data": {…}}`; other types include `http_record` and `scan`. This format is well suited for piping to `jq`, ingesting into SIEMs, or processing with custom scripts.
+One JSON object per line. Each line is an envelope, `{"type": "finding", "data": {…}}`. Other types include `http_record` and `scan`. Use this format to pipe into `jq`, load into a SIEM, or process with your own scripts.
 
 Example usage with `jq`:
 
@@ -96,21 +96,21 @@ For CI/CD pipelines, write the findings to a file with no banners or color codes
 vigolium scan --stateless -t https://example.com --format jsonl --export-only findings -o findings
 ```
 
-See [CI/CD Integration](/guides/ci-cd-integration) for full pipeline examples.
+See [CI/CD integration](/guides/ci-cd-integration) for full pipeline examples.
 
 #### Narrowing the envelope with `--export-only`
 
-`--export-only` limits the `--format jsonl` envelope to chosen record types, reusing the `export --only` vocabulary (`http`, `findings`, `scans`, `modules`, `oast`, `source-repos`, `scopes`):
+`--export-only` limits the `--format jsonl` output to the record types you choose. It takes the same values as `export --only` (`http`, `findings`, `scans`, `modules`, `oast`, `source-repos`, `scopes`):
 
 ```bash
 vigolium scan -t https://example.com --format jsonl --export-only findings
 vigolium run probe -T hosts.txt --format jsonl --export-only http,findings
 ```
 
-The scope is passed explicitly to the shared export stream, so narrowing the jsonl envelope **cannot** reach the html, report, pdf, sarif, bundle, or console exports behind the same gate.
+Narrowing the jsonl output does **not** affect the html, report, pdf, sarif, bundle, or console exports.
 
 <Note>
-  A **probe-only** run defaults to `--export-only http`: every finding a host sweep produces is a "Technology Detected" one, and that verdict is already on the record's own `technology` field, so emitting both says the same thing twice. Pass `--export-only http,findings` to restore them. See [Probe](/native-scan/phases/probe).
+  A **probe-only** run defaults to `--export-only http`. Every finding a host sweep produces is a "Technology Detected" one, and the record's own `technology` field already holds that, so emitting both would repeat it. Pass `--export-only http,findings` to restore them. See [Probe](/native-scan/phases/probe).
 </Note>
 
 ### HTML
@@ -119,7 +119,7 @@ The scope is passed explicitly to the shared export stream, so narrowing the jso
 vigolium scan --target https://example.com --format html -o report.html
 ```
 
-Interactive HTML report using an embedded ag-grid table. The report is a self-contained HTML file with sorting, filtering, and search capabilities. The `-o/--output` flag is required when using HTML format.
+Interactive HTML report with an embedded ag-grid table. The report is one self-contained HTML file that you can sort, filter, and search. HTML requires the `-o/--output` flag.
 
 HTML format is supported for:
 - Scan results (findings)
@@ -132,24 +132,24 @@ HTML format is supported for:
 vigolium scan --target https://example.com --format sarif -o scan.sarif
 ```
 
-A [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html) log of the run's findings — the interchange format GitHub code scanning, DefectDojo, the VS Code SARIF Viewer, and most SAST/DAST aggregators ingest without a custom parser. Available on `scan`/`scan-url`/`scan-request`/`run`, on [`vigolium export`](#exporting-stored-results-in-several-formats), and on `vigolium import --format`.
+A [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/sarif-v2.1.0-errata01-os-complete.html) log of the run's findings. GitHub code scanning, DefectDojo, the VS Code SARIF Viewer, and most SAST/DAST aggregators read it without a custom parser. It is available on `scan`/`scan-url`/`scan-request`/`run`, on [`vigolium export`](#exporting-stored-results-in-several-formats), and on `vigolium import --format`.
 
 How findings map onto the schema:
 
 | Vigolium | SARIF |
 |----------|-------|
 | Module id / name | `tool.driver.rules[].id` / `.name` |
-| Severity | `level` — critical + high → `error`, medium → `warning`, low + info → `note` |
-| Severity / CVSS | `properties["security-severity"]`, on both the rule and the result — what GitHub buckets alerts by |
+| Severity | `level`: critical and high become `error`, medium becomes `warning`, low and info become `note` |
+| Severity / CVSS | `properties["security-severity"]`, on both the rule and the result. GitHub groups alerts by it |
 | CWE | Rule tag `external/cwe/cwe-079` (zero-padded, links to MITRE) |
 | Source file `path:line` | `locations[].physicalLocation` with a `region` |
 | URL | `locations[].physicalLocation` when there is no source file, otherwise a `relatedLocation` |
 | Request / response | `webRequest` / `webResponse` (the spec's own DAST fields) |
-| Finding hash | `partialFingerprints` — lets a consumer track one finding across re-scans instead of reopening it every run |
+| Finding hash | `partialFingerprints`. A consumer uses it to track one finding across re-scans |
 
-- **Code findings** (from [`vigolium agent audit`](/getting-started/agentic-security-audit) and the source-aware agent modes) anchor to a **file and line**, which is what lets GitHub annotate them onto a pull-request diff. An absolute audit path is made repo-relative only when the repository name identifies a directory in it; otherwise the absolute path is kept rather than guessed at, so a result is never pinned to the wrong file.
-- **Native-module findings** anchor to their **URL** and carry the proof exchange in `webRequest`/`webResponse`. Bodies are capped (4 KB each) so a large scan stays inside upload limits; a result whose evidence was cut carries `properties.evidenceTruncated`.
-- A clean scan still emits `results: []` and `rules: []` — an absent array reads as a malformed run rather than as zero findings.
+- **Code findings** (from [`vigolium agent audit`](/getting-started/agentic-security-audit) and the source-aware agent modes) point to a **file and line**, so GitHub can annotate them on a pull-request diff. Vigolium makes an absolute audit path repo-relative only when the repository name identifies a directory in it. Otherwise it keeps the absolute path, so a result never points to the wrong file.
+- **Native-module findings** point to their **URL** and carry the proof exchange in `webRequest`/`webResponse`. Bodies are capped at 4 KB each, so a large scan stays inside upload limits. A result whose evidence was cut carries `properties.evidenceTruncated`.
+- A clean scan still emits `results: []` and `rules: []`, because consumers read an absent array as a malformed run.
 
 Uploading to GitHub code scanning:
 
@@ -160,7 +160,7 @@ gh api /repos/{owner}/{repo}/code-scanning/sarifs \
   -f sarif="$(gzip -c results.sarif | base64)"
 ```
 
-See [CI/CD Integration](/guides/ci-cd-integration#github-code-scanning-sarif) for the full workflow.
+See [CI/CD integration](/guides/ci-cd-integration#github-code-scanning-sarif) for the full workflow.
 
 ### SQLite
 
@@ -168,9 +168,9 @@ See [CI/CD Integration](/guides/ci-cd-integration#github-code-scanning-sarif) fo
 vigolium scan --stateless --target https://example.com --format sqlite -o scan
 ```
 
-Dumps the run's standalone database to `<output>.sqlite` (via SQLite `VACUUM INTO`), producing a single self-contained file you can reopen later with `vigolium finding`/`traffic` (see [Reading a Standalone Export](#reading-a-standalone-export)). Aliases: `sqlite3`, `db`.
+Writes the run's standalone database to `<output>.sqlite` (with SQLite `VACUUM INTO`). You can reopen that one file later with `vigolium finding`/`traffic` (see [Reading a standalone export](#reading-a-standalone-export)). Aliases: `sqlite3`, `db`.
 
-- Requires `-S/--stateless` and `-o/--output`. Stateless runs use a per-run temporary database, so "this scan's SQLite" is well-defined; a persisted run writes into the shared project DB, where it would be ambiguous (use `vigolium export` for that).
+- Requires `-S/--stateless` and `-o/--output`. A stateless run has its own temporary database, which this format copies. A persisted run writes into the shared project DB, so use `vigolium export` for that.
 - Combines with other formats: `--format sqlite,html -o scan` writes both `scan.sqlite` and `scan.html`.
 - Under `--split-by-host`, each per-host file is named `<base>-<host>.sqlite`.
 
@@ -180,7 +180,7 @@ Dumps the run's standalone database to `<output>.sqlite` (via SQLite `VACUUM INT
 vigolium scan --target https://example.com --format fs -o run
 ```
 
-Writes a flat, browsable filesystem tree instead of a single file — so you (or a coding agent) can investigate a scan with plain `ls`/`grep`/`jq`, no database required. Two sibling directories are written off the `-o` base (defaulting to `vigolium` in the current directory when `-o` is omitted), so `-o run` yields `run-traffic/` and `run-findings/`:
+Writes a flat filesystem tree, so you or a coding agent can investigate a scan with `ls`/`grep`/`jq` and no database. Vigolium writes two sibling directories off the `-o` base (default `vigolium` in the current directory), so `-o run` gives `run-traffic/` and `run-findings/`:
 
 ```
 run-traffic/
@@ -193,23 +193,23 @@ run-findings/
   <host>/0001.md             # the finding, cross-linked to ../../run-traffic/<host>/0001.req
 ```
 
-- Per-host ids are zero-padded and assigned in `sent_at` order, so re-exports are reproducible.
-- Each `<id>.req` starts with an `@target <scheme>://<authority>` line followed by the raw request verbatim — strip line 1 and it replays directly.
-- `index.json` is the entry point: one `jq` over it maps every id to its url/status and to the file holding the bytes. On a traffic row, the `finding` field carries the top severity of any finding touching that request; each finding `.md` links straight to the `.req`/`.resp.*` that proves it.
-- Available on `vigolium export`, `vigolium db export` (honoring its filters), and `scan`/`scan-url`/`scan-request`/`run` — with or without `-S/--stateless`.
-- Honors `--omit-response` (drops the `.resp.*` files). `--split-by-host` is a no-op, since `fs` already splits by host.
+- Per-host ids are zero-padded and assigned in `sent_at` order, so re-exports give the same ids.
+- Each `<id>.req` starts with an `@target <scheme>://<authority>` line followed by the raw request verbatim. Remove line 1 and you can replay the rest directly.
+- Start with `index.json`. One `jq` over it maps every id to its url and status and to the file that holds the bytes. On a traffic row, the `finding` field carries the top severity of any finding for that request. Each finding `.md` links to the `.req`/`.resp.*` that proves it.
+- Available on `vigolium export`, `vigolium db export` (honoring its filters), and `scan`/`scan-url`/`scan-request`/`run`, with or without `-S/--stateless`.
+- Honors `--omit-response` (drops the `.resp.*` files). `--split-by-host` has no effect, since `fs` already splits by host.
 
 <Warning>
-  **A `--format fs` re-export replaces the tree instead of merging into it (v0.5.2).** A re-export with a narrower filter used to leave the previous run's files in place, so the directory held a union of two runs and `index.json` described only the newer one.
+  **A `--format fs` re-export replaces the tree (v0.5.2).** A re-export with a narrower filter used to leave the previous run's files in place. The directory then held files from two runs, and `index.json` described only the newer one.
 </Warning>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  The ingestion server can produce this same tree **live** with `vigolium server --mirror-fs <dir>` — see [Running the Server](/server-mode/running-the-server#live-filesystem-mirror). Mirror files are written atomically and owner-only.
+  The ingestion server can write this same tree **live** with `vigolium server --mirror-fs <dir>`. See [Running the server](/server-mode/running-the-server#live-filesystem-mirror). The server writes mirror files atomically and owner-only.
 </Callout>
 
-## Exporting Stored Results in Several Formats
+## Exporting stored results in several formats
 
-`vigolium export --format` also takes a comma-separated list — `html`, `report`, `pdf`, `jsonl`, `markdown` (alias `md`), `sarif`, `bundle` (alias `gz`), `fs` (alias `file-system`). The database is read **once** and every format renders from that one result set, so three formats cost one query rather than three:
+`vigolium export --format` also takes a comma-separated list: `html`, `report`, `pdf`, `jsonl`, `markdown` (alias `md`), `sarif`, `bundle` (alias `gz`), `fs` (alias `file-system`). Vigolium reads the database **once** and renders every format from that one result set:
 
 ```bash
 vigolium export --format html,markdown,bundle -o acme-q3
@@ -218,29 +218,29 @@ vigolium export --format html,markdown,bundle -o acme-q3
 #   acme-q3.tar.gz
 ```
 
-With more than one format, `-o/--output` is a shared **base path** and each format appends its own extension (an extension already on the base is replaced, not stacked). Because one `-o` cannot name several files, it is required as soon as you pass a second format. A single format still uses `-o` verbatim: `--format html -o report` writes exactly `report`.
+With more than one format, `-o/--output` is a shared **base path** and each format adds its own extension (replacing an extension already on the base). One `-o` cannot name several files, so Vigolium requires it when you pass a second format. A single format uses `-o` verbatim: `--format html -o report` writes exactly `report`.
 
-`{ts}` and `{project-uuid}` are expanded once for the whole run, so every file carries the same timestamp even when a slow renderer (`pdf`, which shells out to headless Chrome) finishes seconds after its siblings. The same holds for a `gs://` base, where each format is uploaded under its own key:
+Vigolium expands `{ts}` and `{project-uuid}` once for the whole run. Every file carries the same timestamp, even when a slow renderer such as `pdf` finishes seconds later. The same is true for a `gs://` base, where each format is uploaded under its own key:
 
 ```bash
 vigolium export --format html,markdown,bundle -o gs://{project-uuid}/exports/scan-{ts}
 ```
 
-If one format fails, the others are still written and the command exits non-zero naming the format that failed.
+If one format fails, Vigolium still writes the others. The command exits non-zero and names the format that failed.
 
 <Warning>
-  **An artifact that was never written fails the run (v0.5.0).** An export failure on `scan`, `run`, `scan-url`, `scan-request` or an agentic `-S` run used to exit `0`, report `scan.finished status=completed` and leave no file — three success signals for a missing artifact. It now exits `1` with `error.code: "export_failed"`, and that **outranks the `--fail-on` gate**: a `4` whose artifact is missing would send a CI job to read a file that is not there. The findings still reached the database, so retry the export, not the scan. The **Exports** summary on stderr lists the formats that landed.
+  **An artifact that was never written fails the run (v0.5.0).** An export failure on `scan`, `run`, `scan-url`, `scan-request` or an agentic `-S` run used to exit `0`, report `scan.finished status=completed`, and leave no file. It now exits `1` with `error.code: "export_failed"`. That code **takes priority over the `--fail-on` gate**, because a `4` would send a CI job to read a file that is not there. The findings still reached the database, so retry the export, not the scan. The **Exports** summary on stderr lists the formats that were written.
 
-  Relatedly, **a failed SQLite export no longer destroys the previous one.** `VACUUM INTO` refuses to overwrite, so the destination used to be deleted first and a failed copy took the prior artifact with it. The copy is now staged beside the destination and renamed into place.
+  **A failed SQLite export no longer destroys the previous one.** `VACUUM INTO` refuses to overwrite, so Vigolium used to delete the destination first, and a failed copy lost the earlier file. Vigolium now writes the copy beside the destination and then renames it into place.
 </Warning>
 
 <Note>
-  `vigolium db export -f` remains single-valued. On the scan commands, `--format` selects live output writers (the formats above under [Output Formats](#output-formats)) rather than export renderers.
+  `vigolium db export -f` still takes a single value. On the scan commands, `--format` selects live output writers (the formats above under [Output formats](#output-formats)), not export renderers.
 </Note>
 
-## Severity Scale
+## Severity scale
 
-Findings are classified using five severity levels:
+Vigolium classifies findings into five severity levels:
 
 | Severity | Description |
 |----------|-------------|
@@ -250,17 +250,17 @@ Findings are classified using five severity levels:
 | **Low** | Minor issues with minimal security impact |
 | **Info** | Informational findings, such as technology fingerprints or configuration details |
 
-## Confidence Scale
+## Confidence scale
 
-Each finding includes a confidence level indicating the reliability of the detection:
+Each finding has a confidence level that tells you how reliable the detection is:
 
 | Confidence | Description |
 |------------|-------------|
-| **Certain** | Confirmed with proof. The scanner has verified the vulnerability through direct evidence (e.g., a reflected payload executed, data was extracted). |
-| **Firm** | Strong evidence supports the finding. Multiple indicators confirm the issue, but direct proof of exploitation was not obtained. |
-| **Tentative** | Based on heuristic or pattern matching. The finding may be a false positive and should be manually verified. |
+| **Certain** | Confirmed with proof. The scanner has direct evidence of the vulnerability (e.g., a reflected payload executed, data was extracted). |
+| **Firm** | Multiple indicators confirm the issue, but the scanner has no direct proof of exploitation. |
+| **Tentative** | Based on heuristic or pattern matching. The finding may be a false positive, so verify it by hand. |
 
-## Finding Structure
+## Finding structure
 
 Each finding contains the following fields:
 
@@ -271,12 +271,12 @@ Each finding contains the following fields:
 | **Confidence** | Certain, Firm, or Tentative |
 | **URL** | The target URL where the vulnerability was detected |
 | **Parameter** | The specific parameter or insertion point that was tested (if applicable) |
-| **Evidence** | Proof of the vulnerability, response excerpts, payloads, or other confirming data |
-| **Description** | Human-readable explanation of the vulnerability and its potential impact |
+| **Evidence** | Proof of the vulnerability: response excerpts, payloads, or other confirming data |
+| **Description** | Explanation of the vulnerability and its potential impact |
 
-## Saving Output
+## Saving output
 
-### Using the -o/--output Flag
+### Using the -o/--output flag
 
 Write output directly to a file:
 
@@ -293,7 +293,7 @@ vigolium scan --target https://example.com -o results.txt
 
 ### Piping JSONL
 
-JSONL output can be piped to other tools for processing:
+You can pipe JSONL output to other tools:
 
 ```bash
 # Filter high and critical findings
@@ -306,22 +306,22 @@ vigolium scan --target https://example.com --format jsonl | jq -s 'map(select(.t
 vigolium scan --target https://example.com --format jsonl | jq -r 'select(.type == "finding") | .data.url'
 ```
 
-## Discovery and Spidering Output
+## Discovery and spidering output
 
-The discovery and spidering phases produce their own output alongside scan findings.
+The discovery and spidering phases write their own output next to scan findings.
 
-### Discovery Output
+### Discovery output
 
-Discovery output includes URLs and endpoints found through wordlist-based content discovery, Wayback Machine data, and JavaScript analysis. Each discovered URL is reported with its HTTP status code and response metadata.
+Discovery output lists URLs and endpoints found through wordlist-based content discovery, Wayback Machine data, and JavaScript analysis. Each URL has its HTTP status code and response metadata.
 
 ```bash
 # Run only discovery and save results
 vigolium scan --target https://example.com --only discovery --format html -o discovery-report.html
 ```
 
-### Spidering Output
+### Spidering output
 
-Spidering output includes pages found by the browser-based crawler, along with forms, links, and dynamic content discovered during crawling.
+Spidering output lists pages the browser crawler found, along with forms, links, and dynamic content.
 
 ```bash
 # Run only spidering and save results
@@ -330,25 +330,25 @@ vigolium scan --target https://example.com --only spidering --format html -o spi
 
 Both phases support all three output formats (console, JSONL, HTML).
 
-## OAST Interactions
+## OAST interactions
 
-Out-of-band Application Security Testing (OAST) findings come from DNS and HTTP callback interactions. When a scanner payload triggers an out-of-band request to the OAST server, the interaction is correlated back to the original test case.
+Out-of-band Application Security Testing (OAST) findings come from DNS and HTTP callbacks. When a scanner payload triggers a request to the OAST server, Vigolium matches the interaction to the original test case.
 
-OAST findings appear in output with:
+Each OAST finding shows:
 - The original request that triggered the out-of-band interaction
 - The type of interaction (DNS lookup, HTTP request)
 - Timing information (when the callback was received)
-- Correlation data linking the interaction to the specific payload
+- The payload that caused the interaction
 
-OAST interactions may arrive after the initial scan phase completes, as some out-of-band triggers have delayed execution. Vigolium waits for a configurable period after scanning to collect late-arriving callbacks.
+OAST interactions may arrive after the scan phase completes, because some triggers run later. After scanning, Vigolium waits for a configurable period to collect late callbacks.
 
-If outbound DNS or HTTP is blocked by a firewall, OAST-based detections will not work. The scanner will still produce findings through other detection methods, OAST simply adds an additional layer of out-of-band detection.
+If a firewall blocks outbound DNS or HTTP, OAST detection does not work. The scanner still produces findings through its other detection methods.
 
-## Querying Results from Database
+## Querying results from database
 
-All scan data is stored in the database (SQLite by default). You can query stored results using CLI commands without re-running scans.
+Vigolium stores all scan data in the database (SQLite by default). You can query stored results from the CLI without re-running scans.
 
-### Listing Findings
+### Listing findings
 
 ```bash
 # List all findings
@@ -363,9 +363,9 @@ vigolium finding list --confidence firm
 vigolium finding list --confidence certain,firm
 ```
 
-`--confidence` keeps only findings whose confidence matches one of the comma-separated levels (`certain`, `firm`, `tentative`) and renders a colorized CONFIDENCE column, complementing `--min-severity`.
+`--confidence` keeps only findings with one of the comma-separated levels (`certain`, `firm`, `tentative`) and adds a colored CONFIDENCE column. You can combine it with `--min-severity`.
 
-### Listing Traffic
+### Listing traffic
 
 ```bash
 # List recorded HTTP traffic
@@ -375,11 +375,11 @@ vigolium traffic list
 vigolium traffic list --project-name my-project
 ```
 
-Results are scoped to the active project. Use `--project-name`/`--project-uuid` to target a specific project, or set a default for your shell with `eval "$(vigolium project use <uuid>)"` (an unknown UUID is an error since v0.5.3 — add `--create` to create it). See the [Projects & Multi-Tenancy](/others/projects) reference for details on multi-tenancy and project scoping.
+Results are scoped to the active project. Use `--project-name`/`--project-uuid` to target a specific project, or set a default for your shell with `eval "$(vigolium project use <uuid>)"`. Since v0.5.3 an unknown UUID is an error, and `--create` creates it. See the [Projects & multi-tenancy](/others/projects) reference for multi-tenancy and project scoping.
 
-### Reading a Standalone Export
+### Reading a standalone export
 
-`finding` and `traffic` can read a file directly instead of your project database, which is handy for inspecting a `--format jsonl` export or a foreign `.sqlite` file from another machine. Pass `-S/--stateless` together with `--db <file>`:
+`finding` and `traffic` can read a file in place of your project database, such as a `--format jsonl` export or a `.sqlite` file from another machine. Pass `-S/--stateless` together with `--db <file>`:
 
 ```bash
 # Browse a scan's JSONL export with all the normal filters and sorting
@@ -390,33 +390,33 @@ vigolium traffic -S --db ./scan.jsonl --status 500 -n 20
 vigolium finding -S --db ./scan.sqlite --json --with-records
 ```
 
-`-S/--stateless` turns project scoping **off**, so every row in the file is shown regardless of the `project_uuid` it carries. Nothing is written to your project database (a JSONL source is loaded into a throwaway in-memory SQLite). The source type is auto-detected by extension, falling back to a header sniff (`.jsonl`/`.ndjson` vs the `SQLite format 3` magic / `.sqlite`/`.sqlite3`/`.db`).
+`-S/--stateless` turns project scoping **off**, so you see every row in the file whatever `project_uuid` it carries. Vigolium writes nothing to your project database (it loads a JSONL source into a temporary in-memory SQLite). It detects the source type by extension, then by reading the header (`.jsonl`/`.ndjson` vs the `SQLite format 3` magic / `.sqlite`/`.sqlite3`/`.db`).
 
 <Note>
-  **Reading a source no longer modifies it (v0.4.6).** A read-write SQLite open is itself a write - the DSN sets `journal_mode=WAL` (changing an archive's hash), the open checkpoints main and sidecar, a background checkpointer truncates the WAL every five minutes, and `Close` writes `sqlite_stat1`. `--glob-db` sources are now opened and attached `mode=ro`, so browsing an archive leaves it byte-identical.
+  **Reading a source no longer modifies it (v0.4.6).** A read-write SQLite open is itself a write. The DSN sets `journal_mode=WAL` (changing an archive's hash), the open checkpoints main and sidecar, a background checkpointer truncates the WAL every five minutes, and `Close` writes `sqlite_stat1`. Vigolium now opens and attaches `--glob-db` sources `mode=ro`, so browsing an archive leaves it byte-identical.
 
-  Attach paths are percent-encoded too: the SQLite driver parses **every** `ATTACH` filename as a URI, not only ones beginning with `file:`, so a `--glob-db` path containing `?` used to attach a different, empty database and report a successful merge having copied nothing. Such a path is now an explicit error.
+  Vigolium also percent-encodes attach paths. The SQLite driver parses **every** `ATTACH` filename as a URI, not only ones beginning with `file:`. A `--glob-db` path containing `?` used to attach a different, empty database and report a successful merge that copied nothing. Such a path is now an error.
 
   A valid SQLite file that is not a Vigolium store reports `error.code: "source_incompatible"` rather than the generic `failed`.
 </Note>
 
 <Note>
-  **`--glob-strict` fails the read when any source was skipped (v0.5.2).** A glob merge quietly drops a file it cannot open — unreadable, corrupt, not a Vigolium store — so a report over "every scan in this directory" could silently cover fewer scans than you think. `--glob-strict` turns that into an error, and the `glob_sources` accounting on the result **names every file that was skipped and why**, with or without the flag.
+  **`--glob-strict` fails the read when any source was skipped (v0.5.2).** A glob merge drops a file it cannot open, such as an unreadable, corrupt, or non-Vigolium file. A report over "every scan in this directory" could therefore cover fewer scans than you think. `--glob-strict` turns that into an error. With or without the flag, the `glob_sources` field on the result **names every file that was skipped and why**.
 
-  Use `--max-output-bytes <n>` on `finding`, `traffic` and `db ls` when a merged read is too large for one document: it drops whole trailing items, keeps the JSON valid, and adds an `output_budget` object naming how many came back, how many were omitted, and the next `--offset`.
+  Use `--max-output-bytes <n>` on `finding`, `traffic` and `db ls` when a merged read is too large for one document. It drops whole items from the end and keeps the JSON valid. It adds an `output_budget` object that says how many items came back, how many were omitted, and the next `--offset`.
 </Note>
 
 <Note>
-  **A wrong `--db` path fails instead of reading as empty (v0.4.7).** A pure read against an explicitly pinned `--db` or `$VIGOLIUM_DB_PATH` that is not there now exits `1` with `error.code: "source_missing"` and **creates nothing** — it used to create a 300-plus-KB database at the typo and report `total: 0` with exit `0`, so "the path is wrong" and "nothing was captured here" looked identical. A foreign SQLite file is `source_incompatible` (exit `1`) instead of quietly gaining Vigolium's tables.
+  **A wrong `--db` path fails (v0.4.7).** If you read from an explicit `--db` or `$VIGOLIUM_DB_PATH` that is not there, Vigolium now exits `1` with `error.code: "source_missing"` and **creates nothing**. It used to create a 300-plus-KB database at the mistyped path and report `total: 0` with exit `0`, so a wrong path looked the same as an empty store. A foreign SQLite file gives `source_incompatible` (exit `1`). It no longer gains Vigolium's tables.
 
-  This covers `finding`, `traffic`, `traffic body`, `traffic headers`, `db list`, `db stats`, `db export`, `log`, `log ls` and `export`. `replay` and `fuzz` are exempt (they record the traffic they send), and the built-in default database is still created on first use.
+  This covers `finding`, `traffic`, `traffic body`, `traffic headers`, `db list`, `db stats`, `db export`, `log`, `log ls` and `export`. `replay` and `fuzz` are exempt because they record the traffic they send. Vigolium still creates the built-in default database on first use.
 
-  Use **`--read-only`** when the source is evidence: no directory creation, no journal-mode change, no WAL checkpoint, and — since v0.4.7 — no `-wal`/`-shm` siblings left beside the file and no `PRAGMA optimize` on close. The file survives the read byte-identical. It cannot migrate an old store, which is deliberate: that fails with a schema error rather than being upgraded in place.
+  Use **`--read-only`** when the source is evidence. It creates no directory, changes no journal mode, and runs no WAL checkpoint. Since v0.4.7 it also leaves no `-wal`/`-shm` files beside the source and runs no `PRAGMA optimize` on close. The file stays byte-identical. It cannot migrate an old store. Reading one fails with a schema error.
 </Note>
 
-### Extracting One Stored Message
+### Extracting one stored message
 
-`vigolium traffic body` and `vigolium traffic headers` read one side of one stored exchange without re-sending anything. Both take a single `--uuid` and a side — `--response` (default) or `--request`:
+`vigolium traffic body` and `vigolium traffic headers` read one side of one stored exchange without re-sending anything. Both take a single `--uuid` and a side, `--response` (default) or `--request`:
 
 ```bash
 vigolium traffic body --uuid <uuid> -o response.json            # exact bytes, gzip-decoded
@@ -425,21 +425,21 @@ vigolium traffic body --uuid <uuid> -j                          # receipt only: 
 vigolium traffic headers --uuid <uuid> --name set-cookie -j     # ordered array, every match
 ```
 
-`traffic headers` returns an **ordered array**, not a map, so duplicate `Set-Cookie` headers and the ordering that distinguishes a proxy-prepended header from an origin one both survive. A decode that would be partial fails with `body_incomplete` rather than writing a prefix (`--allow-incomplete` overrides), and a captured but genuinely zero-length body succeeds with `empty: true` — which is a different answer from `body_unavailable`. See [Extracting one message](/others/cli-references#extracting-one-message-traffic-body-traffic-headers).
+`traffic headers` returns an **ordered array**, not a map. It keeps duplicate `Set-Cookie` headers and the order that tells a proxy-prepended header from an origin one. If Vigolium can decode only part of a body, it fails with `body_incomplete` and writes nothing (`--allow-incomplete` overrides). A captured body of zero length succeeds with `empty: true`. `body_unavailable` means there is no captured body. See [Extracting one message](/others/cli-references#extracting-one-message-traffic-body-traffic-headers).
 
-### Saving a `-j` Result to a File
+### Saving a `-j` result to a file
 
-`traffic`, `finding` and `db ls` take `-o <path>` alongside `-j`. The document goes to the file, byte-identical to what would have been printed, and a receipt takes its place on stdout — useful when the result is larger than you want in a terminal or an agent transcript:
+`traffic`, `finding` and `db ls` take `-o <path>` alongside `-j`. The document goes to the file, byte-identical to what would have been printed, and a receipt goes to stdout. Use it when the result is larger than you want in a terminal or an agent transcript:
 
 ```bash
 vigolium finding -j -n 500 -o findings.json
 ```
 
-`complete: false` in the receipt means the file holds one page; raise `-n/--limit` (or `-a/--all` on `traffic`) for the whole set. `-o -` forces stdout. For a rendered report or a bulk dump, `vigolium export` is still the right command.
+`complete: false` in the receipt means the file holds one page. Raise `-n/--limit` (or `-a/--all` on `traffic`) for the whole set. `-o -` forces stdout. For a rendered report or a bulk dump, use `vigolium export`.
 
-### Rendering a Finding or Record as Markdown
+### Rendering a finding or record as Markdown
 
-`--markdown` prints the selected findings/records as Markdown — evidence plus request/response in fenced `http` blocks — to stdout. Pipe it to a file or a viewer like `glow`, and pair it with `--id`, a fuzzy search term, or `-n 1` to focus a single item:
+`--markdown` prints the selected findings or records to stdout as Markdown, with evidence plus request and response in fenced `http` blocks. Pipe it to a file or a viewer like `glow`. Pair it with `--id`, a fuzzy search term, or `-n 1` to print a single item:
 
 ```bash
 vigolium finding xss --markdown > findings.md
@@ -447,4 +447,4 @@ vigolium finding -S --db ./scan.jsonl --id 42 --markdown
 vigolium traffic -S --db ./scan.jsonl search-term -n 1 --markdown
 ```
 
-Under `-S/--stateless`, add `--compact` to window the response around the finding's match (`matched_at` / `extracted_results`) — or cap a record's body to a preview — so a long page doesn't flood the console. Without `--compact`, bodies render in full.
+Under `-S/--stateless`, add `--compact` to show only the part of the response around the finding's match (`matched_at` / `extracted_results`), or to cap a record's body to a preview. Without `--compact`, bodies render in full.

@@ -1,27 +1,27 @@
 ---
 title: "Using Vigolium with Burp Suite"
-description: "Install the Vigolium Burp Suite extension, forward proxy traffic into a running Vigolium server, launch native and agentic scans from Burp, and use the bidirectional live bridge to sync traffic in both directions."
+description: "Install the Vigolium Burp Suite extension, forward proxy traffic to a running Vigolium server, start native and agentic scans from Burp, and sync traffic in both directions with the live bridge."
 icon: "puzzle-piece"
 ---
 
-The **Vigolium Burp Suite extension** turns Burp into a front-end for your Vigolium server. As you browse, requests and responses are forwarded to Vigolium, native and agentic scans are launched straight from Burp's context menus, and findings stream back into both Burp and the [Web UI](/getting-started/web-ui) because everything is stored in the same Vigolium database.
+The **Vigolium Burp Suite extension** connects Burp to your Vigolium server. As you browse, it forwards requests and responses to Vigolium. You start native and agentic scans from Burp's context menus. Findings appear in both Burp and the [Web UI](/getting-started/web-ui) because both read the same Vigolium database.
 
-The extension does **not** run the scanner inside Burp's JVM. It forwards traffic to the Vigolium server and polls it for findings, so scans use your Vigolium server resources and keep running even after Burp is closed.
+The extension does **not** run the scanner inside Burp's JVM. It forwards traffic to the Vigolium server and polls it for findings. Scans use the server's resources and keep running after you close Burp.
 
 <Callout icon="plug" color="#3B82F6" iconType="regular">
-  Using **Caido** instead? The [Vigolium Caido plugin](/getting-started/caido-plugin) offers the same workflows — dispatch, proxy forwarding, sitemap snapshots, and the live bridge — over the same bridge protocol, with `--caido-bridge-url` as an alias for `--burp-bridge-url`.
+  Using **Caido** instead? The [Vigolium Caido plugin](/getting-started/caido-plugin) has the same features: scan actions, proxy forwarding, sitemap snapshots, and the live bridge. It uses the same bridge protocol, and `--caido-bridge-url` is an alias for `--burp-bridge-url`.
 </Callout>
 
-<Frame caption="Findings Records tab in Burp Suite — findings, request/response evidence, and Copy Finding as Markdown">
+<Frame caption="Findings Records tab in Burp Suite: findings, request/response evidence, and Copy Finding as Markdown">
   <img src="/images/burp-extension/vigolium-burp-ext-1.png" alt="Vigolium Burp extension Findings Records tab showing findings, request and response evidence, and live scan status" />
 </Frame>
 
 ## Download the extension
 
-The extension is distributed as a pre-built JAR from the dedicated repository:
+The dedicated repository distributes the extension as a pre-built JAR:
 
 <Card title="Vigolium Burp Suite extension" icon="github" href="https://github.com/vigolium/burp-vigolium">
-  Grab the latest **`burp-vigolium.jar`** and browse the source at
+  Get the latest **`burp-vigolium.jar`** and browse the source at
   [github.com/vigolium/burp-vigolium](https://github.com/vigolium/burp-vigolium).
 </Card>
 
@@ -34,7 +34,7 @@ cd burp-vigolium
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  The bidirectional live bridge and Target Site map snapshots require **`burp-vigolium` v0.2.0 or later**. Earlier builds can still forward per-request traffic and launch scans, but do not expose the loopback bridge listener. The installed version is shown in the upper-right corner of the **Settings** view.
+  The live bridge and Target Site map snapshots require **`burp-vigolium` v0.2.0 or later**. Earlier builds can still forward per-request traffic and start scans, but have no bridge listener. The upper-right corner of the **Settings** view shows the installed version.
 </Callout>
 
 ## Install and connect
@@ -59,23 +59,23 @@ cd burp-vigolium
     ```
   </Step>
   <Step title="Load the JAR into Burp">
-    In Burp, go to **Extensions → Installed → Add**. Set **Extension type: Java**, choose the downloaded `burp-vigolium.jar`, and click **Next**. A **Vigolium** tab appears.
+    In Burp, go to **Extensions > Installed > Add**. Set **Extension type: Java**, choose the downloaded `burp-vigolium.jar`, and click **Next**. A **Vigolium** tab appears.
   </Step>
   <Step title="Point it at your server">
-    Open **Vigolium → Settings**, enter the **Server URL** (default `http://127.0.0.1:9002`) and **API Key** on the Server Connection row, then click **Test Connection** to confirm the server is reachable.
+    Open **Vigolium > Settings**, enter the **Server URL** (default `http://127.0.0.1:9002`) and **API Key** on the Server Connection row, then click **Test Connection** to confirm the server is reachable.
   </Step>
   <Step title="Send traffic">
-    Use a Burp context-menu action or a keyboard shortcut to dispatch traffic. Findings stream into the **Findings Records** tab and the Web UI as they are produced.
+    Use a Burp context-menu action or a keyboard shortcut to send traffic. Findings appear in the **Findings Records** tab and the Web UI as Vigolium produces them.
   </Step>
 </Steps>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  The installed extension version is shown in the upper-right corner of the **Settings** view. Release builds read it from the JAR manifest; local IDE runs display `development`.
+  The upper-right corner of the **Settings** view shows the installed extension version. Release builds read it from the JAR manifest. Local IDE runs display `development`.
 </Callout>
 
 ## Three dispatch workflows
 
-Right-click a request in **Proxy History**, **Target Site map**, **Repeater**, or any supported Burp request view — the actions are available directly, without opening a nested menu:
+Right-click a request in **Proxy History**, **Target Site map**, **Repeater**, or any supported Burp request view. The actions are at the top level of the menu:
 
 | Action | Default shortcut | What it does |
 |--------|------------------|--------------|
@@ -83,19 +83,19 @@ Right-click a request in **Proxy History**, **Target Site map**, **Repeater**, o
 | **Send to Native Scan** | `Ctrl+Alt+N` | Starts a deterministic module-based scan of the selected request |
 | **Send to Agentic Scan** | `Ctrl+Alt+A` | Starts an AI-guided (swarm) scan of the selected request |
 
-Vigolium preserves headers, cookies, body fields, query parameters, and path segments as scanner input, so a request sent from Repeater is scanned exactly as you shaped it.
+Vigolium keeps headers, cookies, body fields, query parameters, and path segments as scanner input, so it scans a request sent from Repeater exactly as you wrote it.
 
 ## Forward proxy traffic automatically
 
-Instead of dispatching requests one at a time, enable **Proxy Mode** to forward everything flowing through Burp Proxy into Vigolium. Combine it with **In-scope only** so static assets and out-of-scope hosts don't pollute the database, and use the **Proxy Filter Rules** to allow or deny by file extension, HTTP method, or host.
+To forward everything that flows through Burp Proxy, enable **Proxy Mode**. Combine it with **In-scope only** to keep static assets and out-of-scope hosts out of the database. Use the **Proxy Filter Rules** to allow or deny by file extension, HTTP method, or host.
 
 <Card title="Passive-only ingestion" icon="lightbulb" horizontal>
-  Pair Proxy Mode with a passive-only server (`vigolium server -S --passive-only`) to continuously analyze browsed traffic — secrets, security headers, cookie flags, disclosure — without sending any active requests. See [Server &amp; Ingestion](/getting-started/server-and-ingestion).
+  Pair Proxy Mode with a passive-only server (`vigolium server -S --passive-only`) to analyze browsed traffic without sending any active requests. It looks for secrets, security header and cookie flag issues, and information disclosure. See [Server &amp; ingestion](/getting-started/server-and-ingestion).
 </Card>
 
 ## What you get inside Burp
 
-The **Vigolium** panel is organized into six tabs:
+The **Vigolium** panel has six tabs:
 
 | Tab | Purpose |
 |-----|---------|
@@ -106,19 +106,19 @@ The **Vigolium** panel is organized into six tabs:
 | **Settings** | Extension version, server connection, scan options, request statistics, and configurable hotkeys |
 | **Logs** | Timestamped activity log (INFO / WARN / ERROR) |
 
-<Frame caption="HTTP Records tab — filterable, sortable request/response records synchronized with Vigolium">
+<Frame caption="HTTP Records tab: filterable, sortable request/response records synchronized with Vigolium">
   <img src="/images/burp-extension/vigolium-burp-ext-4.png" alt="Vigolium Burp extension HTTP Records tab showing filterable request and response records with inline editors" />
 </Frame>
 
-Selecting a finding opens its primary request and response in Burp's message editors; additional evidence appears as adjacent tabs so you can compare without a drop-down. The orange **Copy Finding as Markdown** action copies the full finding — metadata, description, matched URLs, requests, responses, and extra evidence — ready to paste into a report or a coding agent.
+Selecting a finding opens its primary request and response in Burp's message editors. Additional evidence appears as adjacent tabs, so you can compare exchanges. The orange **Copy Finding as Markdown** action copies the full finding: metadata, description, matched URLs, requests, responses, and extra evidence. You can paste it into a report or a coding agent.
 
-<Frame caption="Settings tab — server connection, scan options, keyboard shortcuts, and request statistics">
+<Frame caption="Settings tab: server connection, scan options, keyboard shortcuts, and request statistics">
   <img src="/images/burp-extension/vigolium-burp-ext-2.png" alt="Vigolium Burp extension Settings tab for server connection, scan options, shortcuts, and request statistics" />
 </Frame>
 
 ### Keyboard shortcuts
 
-Every action is rebindable under **Settings → Keyboard Shortcuts**. The defaults:
+You can rebind every action under **Settings > Keyboard Shortcuts**. The defaults are:
 
 | Action | Default shortcut |
 |--------|------------------|
@@ -128,36 +128,36 @@ Every action is rebindable under **Settings → Keyboard Shortcuts**. The defaul
 | Snapshot Target Site map | `Ctrl+Alt+S` |
 | Refresh active record view | `Ctrl+Alt+R` |
 
-`Ctrl+Alt+R` is contextual — while focus is inside Findings Records, HTTP Records, Native Scans, or Agentic Scans, it activates that view's Refresh button.
+`Ctrl+Alt+R` is contextual. While focus is inside Findings Records, HTTP Records, Native Scans, or Agentic Scans, it activates that view's Refresh button.
 
 ## Target Site map snapshots
 
-Beyond per-request dispatch, the extension can upload your whole **Target Site map** to Vigolium in one shot. Open **Vigolium → Bridge → Target Site Map Snapshot** and either run a snapshot immediately (`Ctrl+Alt+S`) or enable periodic snapshots (disabled by default; five-minute interval when on). Use **In-scope only** to exclude out-of-scope traffic.
+The extension can also upload your whole **Target Site map** to Vigolium at once. Open **Vigolium > Bridge > Target Site Map Snapshot** and either run a snapshot now (`Ctrl+Alt+S`) or enable periodic snapshots. Periodic snapshots are off by default and run every five minutes when on. Use **In-scope only** to exclude out-of-scope traffic.
 
-Snapshots are **incremental** within the current Burp session and **idempotent** on the server: requests and available responses upload in bounded chunks, and unchanged records are never duplicated.
+Snapshots are **incremental** within the current Burp session and **idempotent** on the server. Requests and available responses upload in bounded chunks, and the server never duplicates unchanged records.
 
 ## Bidirectional live bridge
 
-The **live bridge** connects Vigolium's CLI and server to Burp in *both* directions over an opt-in, loopback-only listener — query live Burp Proxy history from Vigolium, or copy Vigolium traffic back into Burp's Target Site map.
+The **live bridge** connects Vigolium's CLI and server to Burp in *both* directions. It is an opt-in listener that only accepts loopback connections. You can query live Burp Proxy history from Vigolium, or copy Vigolium traffic into Burp's Target Site map.
 
-The same protocol backs the [Caido plugin](/getting-started/caido-plugin), so `--burp-bridge-url` and its `--caido-bridge-url` alias are one flag. Which vendor is listening is **discovered, not declared**: each reply carries an `implementation` identity that Vigolium maps onto the record's `source` label (`burp` or `caido`), and the merged `/api/http-records` response names it in `X-Vigolium-Bridge-Source`. A listener too old to report one is read as `burp`.
+The [Caido plugin](/getting-started/caido-plugin) uses the same protocol, so `--burp-bridge-url` and its `--caido-bridge-url` alias are one flag. Vigolium **detects** which vendor is listening. Each reply carries an `implementation` identity that Vigolium maps onto the record's `source` label (`burp` or `caido`). The merged `/api/http-records` response names it in `X-Vigolium-Bridge-Source`. Vigolium treats a listener too old to report one as `burp`.
 
-<Frame caption="Bridge tab — Target Site map snapshots, the loopback live-bridge listener, Proxy forwarding, and filter rules">
+<Frame caption="Bridge tab: Target Site map snapshots, the loopback live-bridge listener, Proxy forwarding, and filter rules">
   <img src="/images/burp-extension/vigolium-burp-ext-3.png" alt="Vigolium Burp extension Bridge tab showing the live bridge listener URL, proxy interception, and proxy filter rules" />
 </Frame>
 
 <Steps>
   <Step title="Enable the listener in Burp">
-    Open **Vigolium → Bridge**, select **Enable live bridge**, and set the listener URL (default `http://127.0.0.1:9009`). The extension starts an embedded HTTP server on that loopback address; it refuses non-loopback binds. Optionally enable **In-scope items only** to keep bridge searches within Burp's Target scope.
+    Open **Vigolium > Bridge**, select **Enable live bridge**, and set the listener URL (default `http://127.0.0.1:9009`). The extension starts an embedded HTTP server on that loopback address. It refuses non-loopback binds. You can also enable **In-scope items only** to keep bridge searches within Burp's Target scope.
   </Step>
   <Step title="Point Vigolium at the listener">
-    Pass the listener URL to any bridge-aware command with the `--burp-bridge-url` flag — this is the recommended way, since each command stays explicit and self-contained:
+    Pass the listener URL to any bridge-aware command with the `--burp-bridge-url` flag. We recommend the flag because each command then shows which bridge it uses:
 
     ```bash
     vigolium traffic --burp-bridge-url http://127.0.0.1:9009
     ```
 
-    Only when you'd rather not repeat the flag across many commands in the same shell, export the env var once instead:
+    If you don't want to repeat the flag across many commands in the same shell, export the environment variable once:
 
     ```bash
     export VIGOLIUM_BURP_BRIDGE_URL="http://127.0.0.1:9009"   # optional fallback — the --burp-bridge-url flag overrides it
@@ -165,11 +165,11 @@ The same protocol backs the [Caido plugin](/getting-started/caido-plugin), so `-
   </Step>
 </Steps>
 
-Every command below takes `--burp-bridge-url http://127.0.0.1:9009`; if you exported `VIGOLIUM_BURP_BRIDGE_URL`, drop the flag.
+Every command below takes `--burp-bridge-url http://127.0.0.1:9009`. If you exported `VIGOLIUM_BURP_BRIDGE_URL`, drop the flag.
 
 ### Read live Burp history
 
-Merge Burp's Proxy history into a Vigolium traffic view without persisting anything. Live rows are labelled `source: burp`, and the usual filters, sorting, pagination, and JSON output all apply:
+Merge Burp's Proxy history into a Vigolium traffic view without persisting anything. Vigolium labels live rows `source: burp`. The usual filters, sorting, pagination, and JSON output all apply:
 
 ```bash
 # Browse Burp's live history alongside your database records
@@ -179,7 +179,7 @@ vigolium traffic --burp-bridge-url http://127.0.0.1:9009
 vigolium traffic --burp-bridge-url http://127.0.0.1:9009 --source burp
 ```
 
-Point a running server at the listener to do the same for the API and Web UI — `GET /api/http-records` then returns Burp's live rows merged with stored ones:
+Point a running server at the listener to do the same for the API and Web UI. `GET /api/http-records` then returns Burp's live rows merged with stored ones:
 
 ```bash
 vigolium server --burp-bridge-url http://127.0.0.1:9009
@@ -187,7 +187,7 @@ vigolium server --burp-bridge-url http://127.0.0.1:9009
 
 ### Persist Burp traffic into the database
 
-Two ways in, depending on how much you want:
+There are two ways to import, depending on how much you want:
 
 ```bash
 # The traffic your active filters selected (add --all for every match, not just this page)
@@ -198,9 +198,9 @@ vigolium import --burp-bridge-url http://127.0.0.1:9009 --host acme.test
 ```
 
 <Warning>
-  **Name what you want — an unfiltered `import -B` is refused (exit 2) since v0.4.5.** Your Proxy history is everything you have browsed this session, and importing it wholesale drags every unrelated host you visited — with its cookies and tokens — into the database. Where that database is shared with a coding agent, that is a cross-engagement leak.
+  **Name what you want. An unfiltered `import -B` is refused (exit 2) since v0.4.5.** Your Proxy history is everything you have browsed this session. Importing all of it puts every unrelated host you visited into the database, with its cookies and tokens. If a coding agent shares that database, it can read data from your other engagements.
 
-  Use the same filters `traffic -B` takes: `--host` (wildcards), `--path`, `--method`, `--status`, `--search`, `--exclude-search`, `--from`/`--to`, `-n`. When you genuinely do want everything, say so with `--all-hosts` (add `--yes` to skip the pre-flight count confirmation).
+  Use the same filters `traffic -B` takes: `--host` (wildcards), `--path`, `--method`, `--status`, `--search`, `--exclude-search`, `--from`/`--to`, `-n`. If you do want everything, pass `--all-hosts` (add `--yes` to skip the pre-flight count confirmation).
 
   ```bash
   vigolium import -B http://127.0.0.1:9009 --host '*.acme.test' --method POST
@@ -208,15 +208,15 @@ vigolium import --burp-bridge-url http://127.0.0.1:9009 --host acme.test
   ```
 </Warning>
 
-Bridge imports are **idempotent**: new requests are inserted, changed responses refresh the existing row, and unchanged traffic is skipped. Because the bridge is an import source in its own right, `--burp-bridge-url` can't be combined with a path argument or `--glob-db` in the same `import` invocation.
+Bridge imports are **idempotent**. Vigolium inserts new requests, refreshes the existing row when a response changed, and skips unchanged traffic. The bridge is an import source of its own, so you can't combine `--burp-bridge-url` with a path argument or `--glob-db` in the same `import` invocation.
 
 <Note>
-  `traffic -B --save-to-vigolium-db` no longer silently truncates the write at 100 records. An untyped `-n` is a *listing* default and must not bound an import, so the import runs unlimited; a typed `-n` is honored as an explicit budget and warns when the cap actually bit.
+  `traffic -B --save-to-vigolium-db` no longer truncates the write at 100 records without telling you. The default `-n` applies to listings only, so an import without `-n` has no limit. If you pass `-n`, the import respects it and warns when it reaches the cap.
 </Note>
 
 ### Push Vigolium traffic back into Burp
 
-The reverse direction — copy stored records into Burp's **Target Site map** so you can work them by hand:
+You can also go the other way and copy stored records into Burp's **Target Site map** to work on them by hand:
 
 ```bash
 # Copy the DB traffic your filters selected into Burp's Site map
@@ -226,11 +226,11 @@ vigolium traffic --burp-bridge-url http://127.0.0.1:9009 --save-to-burp
 vigolium replay --record-uuid <uuid> --burp-bridge-url http://127.0.0.1:9009 --save-to-burp
 ```
 
-`--save-to-burp` and `--save-to-vigolium-db` are mutually exclusive — pick a direction per command.
+`--save-to-burp` and `--save-to-vigolium-db` are mutually exclusive. Pick one direction per command.
 
 ### Seed an agentic scan from Burp
 
-Autopilot can pull live history across the bridge **before** it builds its prior-context brief and runs the pre-scan, so the agent starts from the traffic you already browsed instead of rediscovering it:
+Autopilot can pull live history across the bridge **before** it builds its prior-context brief and runs the pre-scan. The agent then starts from the traffic you already browsed:
 
 ```bash
 vigolium agent autopilot -t https://example.com \
@@ -238,22 +238,22 @@ vigolium agent autopilot -t https://example.com \
 ```
 
 <Callout icon="shield-halved" color="#00b368" iconType="regular">
-  The bridge listener is **disabled by default** and requires no credentials because it only binds to a validated loopback address, rejects unexpected `Host`/`Origin` headers, and uses temporary result references that expire when the listener restarts or the extension unloads. Disabling the setting or unloading the extension stops the listener immediately.
+  The bridge listener is **disabled by default** and requires no credentials. It only binds to a validated loopback address, rejects unexpected `Host`/`Origin` headers, and uses temporary result references that expire when the listener restarts or the extension unloads. Disabling the setting or unloading the extension stops the listener immediately.
 </Callout>
 
 ## Send traffic through Burp's engine
 
-The read/write bridge above moves stored traffic between the two tools. The **send bridge** goes one step further: it lets `replay`, `fuzz`, and `finding` issue a request through **Burp's own HTTP stack** — so the exact bytes you assembled hit the wire (a hand-crafted `Content-Length`, a smuggling prefix, an unusual method) instead of being normalised by Go's client — and stage the exchange into **Repeater** or **Organizer** for manual follow-up.
+The bridge commands above move stored traffic between the two tools. The **send bridge** lets `replay`, `fuzz`, and `finding` issue a request through **Burp's own HTTP stack**. The exact bytes you assembled are sent (a hand-written `Content-Length`, a smuggling prefix, an unusual method), and Go's client does not normalize them. It can also place the exchange in **Repeater** or **Organizer** for manual follow-up.
 
-All of these flags require `--burp-bridge-url` (the same loopback listener as above; env fallback `VIGOLIUM_BURP_BRIDGE_URL`). They are **opt-in** — without them, each command's send path is byte-for-byte unchanged. The listener is preflighted once up front, so an unavailable bridge is a single clear error rather than one failure per request.
+All of these flags require `--burp-bridge-url` (the same loopback listener as above, or the `VIGOLIUM_BURP_BRIDGE_URL` environment variable). They are **opt-in**. Without them, each command sends exactly as before. Vigolium checks the listener once up front, so an unavailable bridge gives one error and not one per request.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Requires a **`burp-vigolium`** build that exposes the `/api/burp-bridge/{send,repeater,organizer}` endpoints (the installed version is shown in the extension's **Settings** view). If a target is out of scope and Burp is set to "in-scope only", the send returns a clean error instead of silently dropping.
+  Requires a **`burp-vigolium`** build that has the `/api/burp-bridge/{send,repeater,organizer}` endpoints. The extension's **Settings** view shows the installed version. If a target is out of scope and Burp is set to "in-scope only", the send returns an error.
 </Callout>
 
 ### Send exact bytes with `--send-via-burp`
 
-Go's HTTP client normalises what you hand it: it recomputes `Content-Length`, re-frames the request, and rejects some malformed constructions outright. That's fine for ordinary traffic and fatal for the attacks that depend on the malformation. `--send-via-burp` hands the raw bytes to Burp's stack instead, so what you assembled is what reaches the wire:
+Go's HTTP client normalizes what you give it. It recomputes `Content-Length`, re-frames the request, and rejects some malformed requests. That breaks attacks that depend on the malformation. `--send-via-burp` gives the raw bytes to Burp's stack, so the target receives what you assembled:
 
 ```bash
 # Replay a stored record through Burp's engine
@@ -265,22 +265,22 @@ vigolium replay --raw-request-file exact.txt \
                  --burp-bridge-url http://127.0.0.1:9009 --send-via-burp
 ```
 
-A target-side failure is reported per request and doesn't abort a batch, so one dead host won't kill a fuzzing loop.
+Vigolium reports a target-side failure per request and does not abort the batch, so one dead host does not stop a fuzzing loop.
 
 ### Choose the wire protocol with `--http-mode`
 
-`auto` (the default) negotiates normally, which can renegotiate HTTP/2 and re-frame your request. For request smuggling and desync work, pin HTTP/1 so the framing you wrote survives:
+`auto` (the default) negotiates normally, which can switch to HTTP/2 and re-frame your request. For request smuggling and desync work, pin HTTP/1 to keep the framing you wrote:
 
 ```bash
 vigolium replay -i req.txt --burp-bridge-url http://127.0.0.1:9009 \
                  --send-via-burp --http-mode http1
 ```
 
-Accepted values: `auto`, `http1`, `http2`, `http2_ignore_alpn`. `--send-timeout` bounds a single send (max 2 minutes; the bridge's own 30s default otherwise) on `replay` and `fuzz`.
+Accepted values: `auto`, `http1`, `http2`, `http2_ignore_alpn`. On `replay` and `fuzz`, `--send-timeout` sets the time limit for a single send (maximum 2 minutes). Without it the bridge's own 30s default applies.
 
 ### Stage a request in Repeater
 
-`--to-repeater` opens the request in a Burp **Repeater** tab, ready for manual iteration. `--repeater-tab <name>` names the tab (default `vigolium`):
+`--to-repeater` opens the request in a Burp **Repeater** tab. `--repeater-tab <name>` names the tab (default `vigolium`):
 
 ```bash
 # Replay a record and open it in a tab named 'desync'
@@ -298,18 +298,18 @@ vigolium finding --id 42 --to-repeater --send-via-burp \
 
 ### Store an exchange in the Organizer
 
-`--to-organizer` stores the request **and** its response as a Burp **Organizer** item — the right destination for a batch you want to triage later, since it has no tab-rate limit:
+`--to-organizer` stores the request **and** its response as a Burp **Organizer** item. Use it for a batch you want to triage later, because it has no tab-rate limit:
 
 ```bash
 vigolium replay --record-uuid abc12345 --burp-bridge-url http://127.0.0.1:9009 \
                  --to-organizer --notes 'IDOR candidate' --highlight orange
 ```
 
-`--notes` longer than 200 characters is **truncated with an ellipsis and warned about**, never rejected — losing a note's tail beats losing the evidence. `--highlight` accepts `none`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `pink`, `magenta`, or `gray`.
+Vigolium **truncates `--notes` longer than 200 characters and prints a warning**. It does not reject the item. `--highlight` accepts `none`, `red`, `orange`, `yellow`, `green`, `cyan`, `blue`, `pink`, `magenta`, or `gray`.
 
 ### Push fuzz matches to the Organizer
 
-Fuzz through Burp's engine and let every **matched** anomaly land in the Organizer automatically — Burp re-issues each one, so the stored item carries its own response:
+Fuzz through Burp's engine and store every **matched** anomaly in the Organizer. Burp re-issues each one, so the stored item carries its own response:
 
 ```bash
 vigolium fuzz 'https://acme.test/api?id=FUZZ' -w ~/wordlists/ids.txt \
@@ -317,11 +317,11 @@ vigolium fuzz 'https://acme.test/api?id=FUZZ' -w ~/wordlists/ids.txt \
               --burp-bridge-url http://127.0.0.1:9009 --send-via-burp --matches-to-organizer
 ```
 
-Only results that survive your matchers and excludes are pushed, so tighten `--match-*` / `--exclude-*` before pointing a big wordlist at it. See [`vigolium fuzz`](/others/cli-references#fuzz) for the full matcher set.
+Vigolium pushes only results that pass your matchers and excludes, so tighten `--match-*` / `--exclude-*` before you use a big wordlist. See [`vigolium fuzz`](/others/cli-references#fuzz) for the full matcher set.
 
 ### Push findings to the Organizer
 
-`--push-to-burp` hands a finding's evidence request and response to the Organizer, colour-coded by severity, one item per finding. It honours the usual `finding` selectors — a fuzzy term, `--id`, `--severity`, `--min-severity`:
+`--push-to-burp` sends a finding's evidence request and response to the Organizer. It creates one item per finding, color-coded by severity. It accepts the usual `finding` selectors: a fuzzy term, `--id`, `--severity`, `--min-severity`:
 
 ```bash
 # Every XSS finding's evidence, into the Organizer
@@ -336,7 +336,7 @@ vigolium finding --min-severity high --push-to-burp --send-via-burp \
 
 | Flag | Commands | What it does |
 |------|----------|--------------|
-| `--send-via-burp` | `replay`, `fuzz`, `finding` | Issue the request through Burp's HTTP stack (exact bytes preserved) instead of Go's client |
+| `--send-via-burp` | `replay`, `fuzz`, `finding` | Issue the request through Burp's HTTP stack, with exact bytes preserved, not Go's client |
 | `--http-mode` | `replay`, `fuzz`, `finding` | Wire protocol for `--send-via-burp`: `auto` (default), `http1`, `http2`, `http2_ignore_alpn`. Use `http1` for request smuggling / desync |
 | `--send-timeout` | `replay`, `fuzz` | Per-request response timeout, max 2 minutes (bridge default 30s) |
 | `--to-repeater` | `replay`, `finding` | Stage the request in a Burp Repeater tab (`--repeater-tab <name>` on `replay`, default `vigolium`) |
@@ -344,7 +344,7 @@ vigolium finding --min-severity high --push-to-burp --send-via-burp \
 | `--matches-to-organizer` | `fuzz` | Push each **matched** result's request into Burp's Organizer (Burp re-issues it) for triage |
 | `--push-to-burp` | `finding` | Push the selected finding(s)' evidence request+response into Burp's Organizer, severity-coloured |
 
-## Under the hood
+## How it works
 
 The extension calls the standard Vigolium API (authenticated with `Authorization: Bearer {API_KEY}`):
 
@@ -358,4 +358,4 @@ The extension calls the standard Vigolium API (authenticated with `Authorization
 | `POST` | `/api/burp/sitemap/snapshot` | Upload an idempotent Site map snapshot chunk |
 | `GET` | `/api/findings`, `/api/http-records`, `/api/scans`, `/api/agent/sessions` | List findings, records, and scan runs |
 
-The loopback bridge listener is a separate, unauthenticated, local-only transport (`/api/burp-bridge/{search,inspect,sitemap,send,repeater,organizer}`). For lower-level ingestion details, see [Server ingestion](/server-mode/ingestion); for the full extension reference and source, see [github.com/vigolium/burp-vigolium](https://github.com/vigolium/burp-vigolium).
+The loopback bridge listener is a separate, unauthenticated, local-only transport (`/api/burp-bridge/{search,inspect,sitemap,send,repeater,organizer}`). See [Server ingestion](/server-mode/ingestion) for lower-level ingestion details and [github.com/vigolium/burp-vigolium](https://github.com/vigolium/burp-vigolium) for the full extension reference and source.

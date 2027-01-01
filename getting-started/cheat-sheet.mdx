@@ -1,10 +1,10 @@
 ---
-title: "Vigolium Cheat Sheet"
-description: "A one-page, copy-paste reference for the workflows you reach for most: live traffic mirroring, replaying through Burp or Caido, passive/secret scanning of forwarded traffic, importing external data, parallel fan-out, resuming, spec-driven scans, single-request scans, content discovery, filtering to one vulnerability class or technology, browsing recorded traffic in the database, triaging findings with a coding agent, reproducing an exploit, setting up the AI agent, exporting stored data to a browsable filesystem tree, and inspecting or editing config."
+title: "Vigolium cheat sheet"
+description: "Copy-paste commands for common Vigolium workflows: mirroring traffic, replaying through Burp or Caido, importing data, parallel and resumed scans, spec-driven scans, filtering by vulnerability class, browsing traffic, triaging with a coding agent, and editing config."
 icon: "square-terminal"
 ---
 
-A fast, copy-paste reference for Vigolium's most common real-world workflows. Each block is self-contained, adjust hosts, ports, and file paths to your environment. For the full explanation behind any command, follow the cross-links into the rest of the docs.
+Copy-paste commands for common Vigolium workflows. Each block stands alone. Change the hosts, ports, and file paths to match your environment, and follow the links for full explanations.
 
 <Callout icon="lightbulb" color="#00b368" iconType="regular">
   Every command here works against the open-source binary. `vigolium <command> -h` prints the full flag list for any subcommand.
@@ -14,7 +14,7 @@ A fast, copy-paste reference for Vigolium's most common real-world workflows. Ea
 
 ## 1. Mirror ingested traffic + findings to a live filesystem tree
 
-Run the ingestion server with `--mirror-fs` to write every saved HTTP record and finding to a **flat, browsable directory tree** as it is persisted, in addition to the database. This pairs perfectly with the **Vigolium Burp extension**: as you browse, requests/responses and findings land on disk where your coding agent can read them with plain `ls` / `grep` / `jq`.
+Run the ingestion server with `--mirror-fs` to write every saved HTTP record and finding to a **flat directory tree** as well as the database. Use it with the **Vigolium Burp extension**. As you browse, requests, responses, and findings are written to disk, where your coding agent can read them with `ls` / `grep` / `jq`.
 
 ```bash
 # Mirror ingested traffic + findings to a live filesystem tree.
@@ -26,14 +26,14 @@ What you get under `output-dir/`:
 
 | Path | Contents |
 |------|----------|
-| `traffic/<host>/<id>.req` | Raw request (leading `@target <scheme>://<authority>` line, then the request verbatim, replayable by stripping line 1) |
+| `traffic/<host>/<id>.req` | Raw request: a leading `@target <scheme>://<authority>` line, then the request verbatim. Strip line 1 to replay it |
 | `traffic/<host>/<id>.resp.headers` | Status line + response headers |
-| `traffic/<host>/<id>.resp.body` | Response body (gzip-decoded so it greps clean) |
-| `traffic/<host>/index.jsonl` | Append-only, jq-friendly map of ids → method/url/status/content-type |
+| `traffic/<host>/<id>.resp.body` | Response body, gzip-decoded so you can grep it |
+| `traffic/<host>/index.jsonl` | Append-only map from id to method/url/status/content-type, readable with `jq` |
 | `findings/<host>/<id>.md` | Each finding, cross-linked to its `.req` file |
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Mirroring never blocks the database save path (it runs on a background writer) and resumes per-host id numbering across server restarts. Config equivalent: `server.mirror_fs_path`. Add `-S`/`--scan-on-receive` to also scan the traffic as it arrives (see [section 3](#3-passive-secret-scan-on-forwarded-traffic)).
+  Mirroring never blocks the database save path, because it runs on a background writer. It resumes per-host id numbering across server restarts. Config equivalent: `server.mirror_fs_path`. Add `-S`/`--scan-on-receive` to also scan the traffic as it arrives (see [section 3](#3-passive-secret-scan-on-forwarded-traffic)).
 </Callout>
 
 Read it back from an agent or shell:
@@ -53,7 +53,7 @@ jq . output-dir/traffic/example.com/index.jsonl
 
 ## 2. Replay ALL stored traffic through Burp Suite
 
-Re-send stored records through an intercepting proxy so you can inspect and manipulate them manually in Burp. Keep concurrency low (`-c`) so you don't overwhelm the proxy.
+Re-send stored records through an intercepting proxy so you can inspect and edit them in Burp. Keep concurrency low (`-c`) so you don't overload the proxy.
 
 ```bash
 # Replay every stored record in your project DB through Burp
@@ -68,14 +68,14 @@ vigolium replay -S --db scan.sqlite --all --proxy http://127.0.0.1:8080 -c 5
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `--all` lifts the default `-n/--limit` cap (100). Instead of `--all` you can narrow the bulk set with a positional fuzzy term (`vigolium replay admin`) or the full `traffic`-style selectors — `--search`/`--exclude-search`, `--host`, `--method`, `--status`, `--path`, `--source`, `--body`/`--exclude-body`, `--from`/`--to`, and `--sort`/`--asc`/`--offset` (see [Bulk replay](/others/cli-references#bulk-replay)). `-S/--stateless` reads records from a `.jsonl` export **or** a standalone `.sqlite` with project scoping off, it never writes to your project DB.
+  `--all` lifts the default `-n/--limit` cap (100). You can also narrow the bulk set with a positional fuzzy term (`vigolium replay admin`) or the full `traffic`-style selectors: `--search`/`--exclude-search`, `--host`, `--method`, `--status`, `--path`, `--source`, `--body`/`--exclude-body`, `--from`/`--to`, and `--sort`/`--asc`/`--offset` (see [Bulk replay](/others/cli-references#bulk-replay)). `-S/--stateless` reads records from a `.jsonl` export **or** a standalone `.sqlite` with project scoping off. It never writes to your project DB.
 </Callout>
 
 ---
 
 ## 3. Passive / secret scan on forwarded traffic
 
-When you forward traffic into Vigolium from another source (the Burp extension, a proxy, or the `vigolium ingest` client), start the **server in scan-on-receive mode**. Use `--passive-only` to run passive modules **only**, no active scan traffic is sent, and secret detection is included.
+When you forward traffic into Vigolium from another source (the Burp extension, a proxy, or the `vigolium ingest` client), start the **server in scan-on-receive mode**. `--passive-only` runs only passive modules, including secret detection, and sends no active scan traffic.
 
 ```bash
 # Passive-only, continuously scan forwarded traffic as it arrives.
@@ -94,18 +94,18 @@ Scan-on-receive modes at a glance:
 | Flag | Behavior |
 |------|----------|
 | `-S` / `--scan-on-receive` | Continuously scans new records with the **dynamic-assessment** phase (active + passive modules). |
-| `-S --passive-only` | Passive modules only, **no active traffic**. Includes secret detection, security headers, cookie flags, disclosure, etc. |
+| `-S --passive-only` | Passive modules only, **no active traffic**. Includes secret detection, security headers, cookie flags, and information disclosure. |
 | `-S --full-native-scan-on-receive` | Runs the **full native pipeline** (discovery + spidering + dynamic-assessment) on received records. |
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Server mode always enables **every** passive module. `--passive-only` simply zeroes the active modules so the scanner analyzes forwarded request/response pairs without sending any new requests, ideal for scanning traffic you've captured elsewhere. Point the Burp extension (or `vigolium ingest`) at the server's ingestion endpoint and findings appear as traffic flows in. See [Server & Ingestion](/getting-started/server-and-ingestion).
+  Server mode always enables **every** passive module. `--passive-only` turns off the active modules, so the scanner analyzes forwarded request/response pairs without sending new requests. Use it for traffic you captured elsewhere. Point the Burp extension (or `vigolium ingest`) at the server's ingestion endpoint and findings appear as traffic arrives. See [Server & ingestion](/getting-started/server-and-ingestion).
 </Callout>
 
 ---
 
 ## 4. Import external scan data into the database
 
-Use `vigolium import` to pull existing data, **JSONL exports**, **audit output folders**, and **archives**, into your database. It auto-detects the input by inspecting the path.
+Use `vigolium import` to load **JSONL exports**, **audit output folders**, and **archives** into your database. It detects the input type from the path.
 
 ```bash
 # JSONL export (http_record + finding envelopes, e.g. from `vigolium export --format jsonl`)
@@ -128,12 +128,12 @@ vigolium import ./audit-output/ --format html -o report.html --report-title "My 
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Imported findings are scoped to the active project (`--project-uuid` / `VIGOLIUM_PROJECT_UUID`). `import` initializes the schema on a fresh `--db` path, so it's safe as the first command against a brand-new database. Supported JSONL types are `http_record` and `finding`; other envelope types are counted and skipped.
+  Imported findings are scoped to the active project (`--project-uuid` / `VIGOLIUM_PROJECT_UUID`). `import` creates the schema on a fresh `--db` path, so you can run it first against a new database. Supported JSONL types are `http_record` and `finding`. Vigolium counts and skips other envelope types.
 </Callout>
 
 ### Merging a standalone SQLite database
 
-`vigolium import` detects a SQLite result database by its magic header (works for `.sqlite`, `.sqlite3`, `.db`, or no extension) and performs a **lossless, idempotent SQLite→SQLite merge** of the scan-result tables (http_records, findings, scans, agentic_scans, oast_interactions, projects), deduping on natural keys:
+`vigolium import` detects a SQLite result database by its magic header (`.sqlite`, `.sqlite3`, `.db`, or no extension). It performs a **lossless, idempotent SQLite-to-SQLite merge** of the scan-result tables (http_records, findings, scans, agentic_scans, oast_interactions, projects) and deduplicates on natural keys:
 
 ```bash
 # Merge an external scan DB into the default database
@@ -152,7 +152,7 @@ vigolium import --db combined.sqlite --glob-db 'scans/*.sqlite'
 vigolium import --glob-db '*.jsonl'
 ```
 
-If you'd rather **read** a colleague's export without merging it into your own DB, open it in place with project scoping off. Point `-S` at a single file with `--db`, or read across **many** files at once with `--glob-db` (they're merged into one throwaway scratch DB, so `--glob-db` implies `-S`):
+To **read** a colleague's export without merging it into your own DB, open it in place with project scoping off. Point `-S` at a single file with `--db`, or read **many** files at once with `--glob-db`. Vigolium merges them into one temporary DB, so `--glob-db` implies `-S`:
 
 ```bash
 # A single standalone export
@@ -166,29 +166,29 @@ vigolium export --glob-db 'scans/*.sqlite' --format jsonl -o all.jsonl
 ```
 
 <Callout icon="gauge-high" color="#00b368" iconType="regular">
-  **Large globs are fine.** `--glob-db` is routinely pointed at hundreds of files — a per-host bug-bounty run of ~854 databases, 16 GB, 290k HTTP records. At that size the *merge*, not the query, is the whole cost: it runs before the first `WHERE`, so anything copied in is resident before any filter narrows it. **v0.4.4** made that bounded:
+  **Large globs work.** People point `--glob-db` at hundreds of files. A per-host bug-bounty run of ~854 databases held 16 GB and 290k HTTP records. At that size the *merge* takes most of the time, because it runs before the first `WHERE` and loads everything before any filter applies. **v0.4.4** limited its memory use:
 
-  - The scratch database is a temp **file**, not `:memory:` — its working set pages against the OS cache instead of competing with the process heap (an `export` that previously reached 18.7 GB RSS and 149s of kernel paging without finishing).
-  - `finding` no longer copies every matched file's record corpus just to hydrate the findings on screen (20.4 GB). `--raw` / `--burp` / `--markdown` / `--with-records` / `--push-to-burp` / `--to-repeater` fetch evidence afterwards by UUID from each finding's own source file.
-  - `traffic --save-to-burp --glob-db` streams file-by-file instead of merging — it's the one mode that can't drop the bodies, since they're what gets sent (16 GB → 417 MB peak).
-  - A single-format `export` streams envelopes instead of materializing the whole set (6.1 GB).
-  - Scratch databases stranded by a killed run are reaped on the next open.
+  - The scratch database is a temp **file**, not `:memory:`, so the OS cache holds its pages and the process heap does not. Before, an `export` reached 18.7 GB RSS and 149s of kernel paging without finishing.
+  - `finding` no longer copies every matched file's records to fill in the findings on screen (20.4 GB). `--raw` / `--burp` / `--markdown` / `--with-records` / `--push-to-burp` / `--to-repeater` fetch evidence afterwards by UUID from each finding's own source file.
+  - `traffic --save-to-burp --glob-db` streams file by file and does not merge. It is the one mode that can't drop the bodies, since it sends them. Its peak fell from 16 GB to 417 MB.
+  - A single-format `export` streams envelopes and no longer loads the whole set (6.1 GB).
+  - The next open deletes scratch databases that a killed run left behind.
 </Callout>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Merged rows keep their **original** `project_uuid`, so imported data stays scoped to whatever project it was scanned under. Importing the same database twice adds nothing the second time (dedup on natural keys). Requires a SQLite destination — a Postgres destination returns a clear error. To merge many **parallel** scans into one shared DB during scanning instead, use `--db-isolate` (see [section 5](#5-scan-a-large-list-of-targets-in-parallel)).
+  Merged rows keep their **original** `project_uuid`, so imported data stays in the project it was scanned under. Importing the same database twice adds nothing the second time. The destination must be SQLite. A Postgres destination returns an error. To merge many **parallel** scans into one shared DB during scanning, use `--db-isolate` (see [section 5](#5-scan-a-large-list-of-targets-in-parallel)).
 </Callout>
 
 ---
 
 ## 5. Scan a large list of targets in parallel
 
-Point Vigolium at a large target list and use `-P/--parallel N` to scan several hosts at once. Each target runs in its own **isolated child process**, so there is no cross-contamination between workers, and each child keeps its own `--concurrency`, meaning real in-flight requests are roughly `N × --concurrency`.
+For a large target list, use `-P/--parallel N` to scan several hosts at once. Each target runs in its own **isolated child process**, so workers don't share state. Each child keeps its own `--concurrency`, so the number of requests in flight is roughly `N × --concurrency`.
 
-`-P` requires one of two output strategies so results never collide:
+`-P` requires one of two output strategies, so results never collide:
 
-- **`--stateless --split-by-host`** — each target runs against its own temporary database and writes a separate per-host output file (`base-<host>.<ext>`). Nothing is persisted. Best for stateless, fire-and-forget batches.
-- **`--db-isolate`** — each worker scans into a private temporary SQLite database, then merges its results into the shared `--db` (or the default DB) at the end. This lets many parallel scans share one database without write contention, and you export one unified report from the merged DB afterward.
+- **`--stateless --split-by-host`**: each target runs against its own temporary database and writes its own output file (`base-<host>.<ext>`). Nothing is persisted. Use it for one-off batches.
+- **`--db-isolate`**: each worker scans into a private temporary SQLite database. At the end it merges its results into the shared `--db` (or the default DB). Many parallel scans can then share one database without write contention, and you export one report from the merged DB.
 
 ```bash
 # Stateless fan-out: per-host JSONL + HTML files, 3 targets at a time
@@ -205,14 +205,14 @@ vigolium scan -T list-of-targets.txt -P 4 \
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `--db-isolate` is SQLite-only. Passing it alongside `--stateless` is **not** an error: `-S` wins and `--db-isolate` is ignored with a warning, since a stateless run keeps no database to merge from (before v0.4.8 the pair aborted the run). A `--db` you name by hand stays a hard conflict with `-S`. Pressing `Ctrl-C` during a `-P` batch is treated as an operator stop: un-started and cut-short targets are reported as "not scanned" rather than failures.
+  `--db-isolate` is SQLite-only. Passing it with `--stateless` is **not** an error. `-S` wins and Vigolium ignores `--db-isolate` with a warning, because a stateless run keeps no database to merge from. Before v0.4.8 the pair aborted the run. A `--db` you name by hand still conflicts with `-S`. Pressing `Ctrl-C` during a `-P` batch counts as an operator stop. Vigolium reports targets that did not start or did not finish as "not scanned", not as failures.
 </Callout>
 
 ---
 
 ## 5a. Sweep thousands of hosts before committing to a scan
 
-`vigolium run probe` is the triage pass: **one request per target**, passive technology fingerprinting and attack-surface scoring, no content discovery and no fuzzing. `run discover` would spend its whole budget on the first handful of hosts; a sweep answers shallowly about all of them, so you can pick the few worth a real scan.
+`vigolium run probe` sends **one request per target**. It fingerprints technology passively and scores each host, with no content discovery and no fuzzing. `run discover` would spend its whole budget on the first few hosts. A sweep gives you a little about all of them, so you can pick the few worth a full scan.
 
 ```bash
 # Host sweep, JSONL on stdout (progress stays on stderr)
@@ -234,21 +234,21 @@ vigolium run probe -T hosts.txt --format jsonl --no-response 2>/dev/null \
 vigolium scan -T worth-scanning.txt -P 4 --db-isolate --db local.db
 ```
 
-The aliases `httpx`, `alive`, `sweep`, and `probing` all reach the same phase, and the host fields keep httpx's names (`a` / `aaaa` / `cname` / `tls`) inside each line's `data` object.
+The aliases `httpx`, `alive`, `sweep`, and `probing` all run the same phase. The host fields keep httpx's names (`a` / `aaaa` / `cname` / `tls`) inside each line's `data` object.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  **A sweep produces records, not findings** — a `0 findings` summary is the expected result. The answer is in `surface_score` (0-100, what to open first) with its `surface_reasons`, `technology`, and `status_code`. DNS, CDN, TLS and CSP facts are stored per host; read them with `vigolium hosts`. See [Probe](/native-scan/phases/probe).
+  **A sweep produces records, not findings.** A `0 findings` summary is the expected result. The answer is in `surface_score` (0-100, higher means look at it first) with its `surface_reasons`, `technology`, and `status_code`. Vigolium stores DNS, CDN, TLS and CSP facts per host. Read them with `vigolium hosts`. See [Probe](/native-scan/phases/probe).
 </Callout>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  **Bare hostnames need no pre-processing (since v0.4.8).** A `hosts.txt` straight out of a subdomain tool — `api.example.com`, `example.com:8443` — is normalized to `http://` per line before anything runs, and the normalization happens before the dedup, so `example.com` and `http://example.com` are one target rather than two. Before v0.4.8 those lists scanned fine under probe and discovery but silently produced **zero** crawl results under `--only spidering`. See [Schemeless targets](/others/cli-references#schemeless-targets).
+  **Bare hostnames need no pre-processing (since v0.4.8).** Vigolium normalizes each line of a `hosts.txt` from a subdomain tool (`api.example.com`, `example.com:8443`) to `http://` before anything runs. It does this before the dedup, so `example.com` and `http://example.com` are one target. Before v0.4.8 those lists scanned fine under probe and discovery but produced **zero** crawl results under `--only spidering`, with no warning. See [Schemeless targets](/others/cli-references#schemeless-targets).
 </Callout>
 
 ---
 
 ## 5b. Ask an origin what it is, and read the answer back later
 
-Added in v0.5.5. Where probe answers *which* hosts are alive, `vigolium fingerprint` answers what **one origin is** — and stores it per `host:port` so every later command and run can read it without sending anything again.
+Added in v0.5.5. Probe tells you *which* hosts are alive. `vigolium fingerprint` tells you what **one origin is**. It stores the result per `host:port`, so later commands and runs can read it without sending anything again.
 
 ```bash
 # Fingerprint and store (reads only: GET, OPTIONS, one GraphQL introspection POST)
@@ -271,18 +271,18 @@ vigolium traffic --exclude-not-found --format tsv --fields status,method,url
 `--depth light` (~9 reads per origin), `standard` (~60, the default up to 50 targets) or `full` (adds sensitive paths, `OPTIONS` on everything that answered, source maps). Beyond 50 targets the default drops to `light` on its own.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  **The not-found baseline is the payoff.** Fingerprint records how an origin answers three random paths; afterwards `traffic --exclude-not-found` can drop that origin's soft-404 pages and `hosts --soft-404` can list the origins where a `200` means nothing. No status filter can do either, because those pages *are* `200`s. `favicon_mmh3` is Shodan/FOFA's hash format, so a hash here is a query you can paste into either.
+  **Fingerprint also records a not-found baseline.** It saves how an origin answers three random paths. Afterwards `traffic --exclude-not-found` can drop that origin's soft-404 pages, and `hosts --soft-404` can list the origins where a `200` means nothing. No status filter can do either, because those pages *are* `200`s. `favicon_mmh3` uses Shodan/FOFA's hash format, so you can paste a hash into either as a query.
 </Callout>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Every fingerprint request goes **through the scan engine** — scope, `--rate-limit`, `--max-per-host`, `--max-requests` and WAF pacing all apply, and each request lands as an `http_record` with `source: fingerprint`. It is also a phase: `vigolium run fingerprint` (`--fingerprint-depth`), and `fingerprint` in `--only` / `--skip`. See [Host facts](/others/cli-references#host-facts-fingerprint-hosts-dns).
+  Every fingerprint request goes **through the scan engine**, so scope, `--rate-limit`, `--max-per-host`, `--max-requests` and WAF pacing all apply. Each request is stored as an `http_record` with `source: fingerprint`. It is also a phase: `vigolium run fingerprint` (`--fingerprint-depth`), and `fingerprint` in `--only` / `--skip`. See [Host facts](/others/cli-references#host-facts-fingerprint-hosts-dns).
 </Callout>
 
 ---
 
 ## 6. Resume a large parallel scan
 
-A stateless parallel fan-out (`-S -T --split-by-host -P`) writes a tiny line-cursor manifest, `<output>.progress.json`, tracking the targets that completed cleanly. If the batch is interrupted (Ctrl-C, a crash, a CI timeout), re-run it with `--resume` to skip the finished targets and scan only the remainder, Vigolium also prints a copy-pasteable resume command on Ctrl-C/failure:
+A stateless parallel run (`-S -T --split-by-host -P`) writes a small manifest, `<output>.progress.json`. It tracks the targets that completed cleanly. If Ctrl-C, a crash, or a CI timeout interrupts the batch, re-run it with `--resume` to skip the finished targets and scan the rest. Vigolium also prints a resume command you can copy on Ctrl-C or failure:
 
 ```bash
 # Original run
@@ -292,17 +292,17 @@ vigolium scan -T targets.txt -P 4 --stateless --split-by-host --format jsonl -o 
 vigolium scan -T targets.txt -P 4 --stateless --split-by-host --format jsonl -o results --resume
 ```
 
-Run `vigolium scan --resume` bare, with no other flags, and it auto-discovers the `*.progress.json` in the current directory and relaunches the saved run from it (pass `-o <prefix>` to disambiguate when several manifests exist).
+Run `vigolium scan --resume` with no other flags and it finds the `*.progress.json` in the current directory and relaunches the saved run. Pass `-o <prefix>` if several manifests exist.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `--resume` currently applies only to the parallel fan-out (`-S -T --split-by-host -P > 1`). Resuming a plain sequential scan re-runs it in full.
+  `--resume` currently applies only to the parallel mode (`-S -T --split-by-host -P > 1`). Resuming a plain sequential scan re-runs all of it.
 </Callout>
 
 ---
 
 ## 7. Scan from an OpenAPI / Swagger / WSDL / Postman / Burp / HAR input
 
-Feed a spec or capture with `-i <file>` and select the format with `-I <format>`. Auto-discovery/crawling is skipped, Vigolium scans exactly the endpoints defined in the input.
+Give Vigolium a spec or capture with `-i <file>` and select the format with `-I <format>`. It skips discovery and crawling and scans exactly the endpoints defined in the input.
 
 ```bash
 # OpenAPI / Swagger spec
@@ -330,10 +330,10 @@ vigolium scan --stateless -i nuclei.jsonl -I nuclei --format jsonl -o results
 vigolium scan --stateless -T scope.json --format jsonl -o results
 ```
 
-`burpscope` parses a Burp **project-config scope export** (`{"target":{"scope":{"include":[…],"exclude":[…]}}}` — not the binary `.burp` project file) and expands its include rules into seed URLs. It is content-sniffed, so `-T scope.json` works with no `-I`. A wildcard host like `^.*\.example\.com$` is reported rather than scanned — it names a set, not a server, and synthesizing the apex would hit a host the scope never listed. `http://` candidates collapse into their `https://` twins, and exclude rules are applied before anything is emitted.
+`burpscope` parses a Burp **project-config scope export** (`{"target":{"scope":{"include":[…],"exclude":[…]}}}`, not the binary `.burp` project file) and expands its include rules into seed URLs. Vigolium detects it from the content, so `-T scope.json` works with no `-I`. It reports a wildcard host like `^.*\.example\.com$` and does not scan it, because a wildcard names a set of hosts, and scanning the apex would hit a host the scope never listed. `http://` candidates collapse into their `https://` twins. Exclude rules apply before anything is emitted.
 
 <Warning>
-  **`-i/--input` and `-T/--target-file` are not interchangeable.** `-T` reads its file as one target URL per line, so pointing it at a spec makes every line of that file a target (and under `-S`, one child scan per line). Specs and exports go through `-i`. The two exceptions are the formats that genuinely *are* target lists: `urls` and `burpscope`.
+  **`-i/--input` and `-T/--target-file` are not interchangeable.** `-T` reads its file as one target URL per line, so if you point it at a spec, every line of that file becomes a target (and under `-S`, one child scan per line). Pass specs and exports with `-i`. The two exceptions are the formats that *are* target lists: `urls` and `burpscope`.
 </Warning>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
@@ -367,7 +367,7 @@ vigolium scan-request -i request.txt --target https://staging.example.com
 
 ### Piping from stdin
 
-Both `scan-url` and `scan-request` auto-detect the stdin format, plain URL, curl command, or raw HTTP request:
+Both `scan-url` and `scan-request` detect the stdin format. It can be a plain URL, a curl command, or a raw HTTP request:
 
 ```bash
 # Plain URL
@@ -387,7 +387,7 @@ pbpaste | vigolium scan-url -j
 
 ### Fuzz one request with a custom payload set
 
-Where `scan-request` runs opinionated, confirmation-backed **modules**, `vigolium fuzz` is a low-level **primitive**: it injects a payload set into an exact position of one request and streams raw response signals (status, size, words, lines, time, reflection, baseline-delta) with match/exclude gating — no findings, no verdicts. It's built to be driven by a coding agent. Reach for it when you need a custom wordlist, an exact insertion point, or wordlist-scale discovery the modules can't express; reach for `scan-request -m ...` when you want a confirmed detection.
+`scan-request` runs **modules** that confirm what they find. `vigolium fuzz` is lower-level. It injects a payload set into an exact position of one request and streams raw response signals (status, size, words, lines, time, reflection, baseline-delta) with match/exclude filters. It reports no findings and no verdicts, and a coding agent can run it. Use it when you need a custom wordlist, an exact insertion point, or discovery with a large wordlist that the modules can't express. Use `scan-request -m ...` when you want a confirmed detection.
 
 ```bash
 # Wordlist into a FUZZ marker, keep only 200s (builtin lists: fuzz, dir-short/long, file-short/long)
@@ -406,16 +406,16 @@ vigolium fuzz 'https://example.com/api?id=FUZZ' -w ~/wordlists/ids.txt -j
 vigolium fuzz 'https://example.com/admin/FUZZ' -w dir-short --match-status-code 200,301 --fail-on-match
 ```
 
-**Don't know what "interesting" looks like yet?** `-a/--anomaly` replaces hand-written matchers. Each response is scored against the baseline *and* against the run's own population, so a status change that every payload triggers reads as the endpoint's normal behaviour rather than a signal:
+**Don't know what "interesting" looks like yet?** `-a/--anomaly` replaces hand-written matchers. It scores each response against the baseline *and* against the other responses in the run, so a status change that every payload triggers counts as the endpoint's normal behavior:
 
 ```bash
 vigolium fuzz 'https://example.com/api/FUZZ' -w dir-short --anomaly
 vigolium fuzz 'https://example.com/api/FUZZ' -w dir-short --anomaly --anomaly-threshold high
 ```
 
-Every result carries `anomaly_score` and `anomaly_reasons` (leaked SQL/stack error, 4xx→2xx flip, size/time outlier, rare status, unencoded reflection, …). It reports **where to look**, never a verdict — confirm the lead with `scan-request -m ...`.
+Every result carries `anomaly_score` and `anomaly_reasons` (leaked SQL/stack error, 4xx-to-2xx flip, size/time outlier, rare status, unencoded reflection, …). It reports **where to look**, never a verdict. Confirm the lead with `scan-request -m ...`.
 
-Three more things worth knowing:
+Three more options:
 
 ```bash
 # Numeric matchers take predicates, not just equality: N, N-M, >N, >=N, <N, <=N, !N
@@ -429,7 +429,7 @@ vigolium fuzz 'https://example.com/login' -X POST -d 'u=FUZZ&p=FUZZ2' \
 vigolium fuzz 'https://example.com/api/FUZZ' -w dir-long --dry-run
 ```
 
-`fuzz` also accepts curl's **long-form** flags (`--cookie`, `--data-urlencode`, `--form`, `--compressed`, `--resolve`, …), so a request pasted from DevTools works with minimal editing. Long forms only: the short spellings are taken by vigolium meanings (`-u` record UUID, `-i` input, `-w` wordlist).
+`fuzz` also accepts curl's **long-form** flags (`--cookie`, `--data-urlencode`, `--form`, `--compressed`, `--resolve`, …), so a request pasted from DevTools needs little editing. Only long forms work, because vigolium uses the short ones for other things (`-u` record UUID, `-i` input, `-w` wordlist).
 
 See the [Fuzz CLI reference](/others/cli-references#fuzz) for the full flag set (positions, matchers, anomaly scoring, attack modes, calibration, and sending payloads through Burp's engine).
 
@@ -437,7 +437,7 @@ See the [Fuzz CLI reference](/others/cli-references#fuzz) for the full flag set 
 
 ## 9. Target one vulnerability class or technology
 
-Every scan command (`scan`, `scan-url`, `scan-request`, `run`, `ingest`) accepts two module filters. Use `-m/--modules` to enable a subset by **fuzzy match on module ID/name**, or `--module-tag` to select by **tag** (repeatable, OR-combined). Both default to "all" when omitted; when you pass both, the results are **merged** (union).
+Every scan command (`scan`, `scan-url`, `scan-request`, `run`, `ingest`) accepts two module filters. Use `-m/--modules` to enable a subset by **fuzzy match on module ID/name**, or `--module-tag` to select by **tag** (repeatable, OR-combined). Both default to "all" when omitted. When you pass both, the results are **merged** (union).
 
 ```bash
 # Only run the XSS modules against a single URL
@@ -456,7 +456,7 @@ vigolium scan -t https://example.com -m graphql-scan
 vigolium scan-url -t 'https://example.com/p?id=1' -m xss-light-url-params -m sqli
 ```
 
-Discover what's available before you filter:
+List the modules and tags before you filter:
 
 ```bash
 # List modules whose id/name/description/tag matches a term
@@ -471,7 +471,7 @@ vigolium module ls graphql -v
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  By default a module only fires when the target's detected tech stack matches it (so the GraphQL, AEM, and IIS modules stay dormant on unrelated hosts). If auto-detection misses the stack, add `--no-tech-filter` to run the selected modules regardless (this is auto-enabled by `--intensity=deep`). `-m` matches loosely (`-m xss` selects every XSS module); pass a full ID like `-m xss-light-url-params` to pin exactly one. See [Modules](/native-scan/modules-reference).
+  By default a module only runs when the target's detected tech stack matches it, so the GraphQL, AEM, and IIS modules don't run on unrelated hosts. If detection misses the stack, add `--no-tech-filter` to run the selected modules anyway (`--intensity=deep` sets this for you). `-m` matches loosely (`-m xss` selects every XSS module). Pass a full ID like `-m xss-light-url-params` to select exactly one. See [Modules](/native-scan/modules-reference).
 </Callout>
 
 ---
@@ -499,7 +499,7 @@ Canonical phase names and their accepted aliases:
 | `known-issue-scan` | `cve`, `kis`, `known-issues` |
 | `dynamic-assessment` | `audit`, `dast`, `assessment` |
 | `extension` | `ext` |
-| `external-harvest`, `ingestion` | — |
+| `external-harvest`, `ingestion` | None |
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
   `dynamic-assessment` is the canonical name for the module-based vulnerability-scanning phase (formerly `audit`). The same phase names work as the argument to `vigolium run <phase>`, e.g. `vigolium run cve`.
@@ -509,7 +509,7 @@ Canonical phase names and their accepted aliases:
 
 ## 11. Run a JavaScript extension only
 
-Load one or more custom JS extensions with `--ext` (repeatable) and restrict the run to the extension phase with `--only extension`, no built-in modules, just your script.
+Load one or more custom JS extensions with `--ext` (repeatable). Restrict the run to the extension phase with `--only extension` to run only your script and no built-in modules.
 
 ```bash
 # Run only your extension against the target
@@ -521,14 +521,14 @@ vigolium scan -t https://example.com --only extension \
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `--ext` is a global flag, so it works on any scan command. Drop `--only extension` to run your extension **alongside** the built-in modules. See [Writing Extensions](/customization/writing-extensions) for the `vigolium.*` API.
+  `--ext` is a global flag, so it works on any scan command. Drop `--only extension` to run your extension **alongside** the built-in modules. See [Writing extensions](/customization/writing-extensions) for the `vigolium.*` API.
 </Callout>
 
 ---
 
 ## 12. Content discovery only
 
-Run **only** the discovery/fuzzing phase, no crawling, no vulnerability modules. The most direct way is `vigolium run discover`, the phase runner: it executes a single named phase and nothing else. Point it at a wordlist with `--discovery-wordlist`.
+Run **only** the discovery/fuzzing phase, with no crawling and no vulnerability modules. The most direct way is `vigolium run discover`, which runs that one phase and nothing else. Point it at a wordlist with `--discovery-wordlist`.
 
 ```bash
 # Discovery-only against a whole host (brute-force paths from a wordlist)
@@ -540,7 +540,7 @@ vigolium run discover -S --discovery-wordlist ~/Tools/contents/fast.txt \
   -t 'https://example.com/api/FUZZ/users'
 ```
 
-The **`FUZZ` marker** works anywhere in the target path: put it where you want the wordlist injected. With no marker, vigolium fuzzes off the target's directory (equivalent to appending `/FUZZ`). You can get the same discovery-only behavior on the full `scan` command with `--only discovery --discover`:
+The **`FUZZ` marker** works anywhere in the target path. Put it where you want the wordlist injected. With no marker, vigolium fuzzes off the target's directory (equivalent to appending `/FUZZ`). You can get the same discovery-only behavior on the full `scan` command with `--only discovery --discover`:
 
 ```bash
 # Same idea via `scan`: run every phase-gate off except discovery
@@ -551,7 +551,7 @@ vigolium scan -t https://example.com --only discovery \
 vigolium scan -t https://example.com --discover --discovery-wordlist ~/.vigolium/wordlists/fuzz.txt
 ```
 
-Separately from path fuzzing, `scan` can sweep **alternate HTTP(S) ports** on the target hosts so a service on a non-standard port is discovered and scanned. The sweep runs at `--intensity deep` or with `--follow-subdomains`; `--port-sweep-ports` overrides which ports it probes (comma-separated, in addition to the standard `80`/`443`):
+`scan` can also sweep **alternate HTTP(S) ports** on the target hosts, so it finds and scans a service on a non-standard port. The sweep runs at `--intensity deep` or with `--follow-subdomains`. `--port-sweep-ports` overrides which ports it probes (comma-separated, in addition to the standard `80`/`443`):
 
 ```bash
 # Discover and scan services on alternate ports (deep intensity)
@@ -559,7 +559,7 @@ vigolium scan -t https://example.com --intensity deep --port-sweep-ports 80,443,
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `vigolium run <phase>` runs one phase in isolation (`discover` is an alias for `discovery`; see [section 10](#10-run-only-specific-phases-or-skip-some) for the full phase/alias list). `-S/--stateless` keeps it throwaway (nothing written to your project DB); combine with `--format fs` or `-o` to persist the discovered surface for later scans. `--discovery-wordlist` enables on-the-fly fuzzing; the `FUZZ` marker pins the exact insertion point. See [Discovery phase](/native-scan/phases/discovery).
+  `vigolium run <phase>` runs one phase in isolation. `discover` is an alias for `discovery`, and [section 10](#10-run-only-specific-phases-or-skip-some) has the full phase/alias list. `-S/--stateless` writes nothing to your project DB. Combine it with `--format fs` or `-o` to keep the discovered URLs for later scans. `--discovery-wordlist` turns on fuzzing, and the `FUZZ` marker sets the exact insertion point. See [Discovery phase](/native-scan/phases/discovery).
 </Callout>
 
 ---
@@ -577,18 +577,18 @@ vigolium scan -t https://example.com \
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `-H/--header` — like the other repeatable value flags (`-t/--target`, `-T/--target-file`, `--auth`, `--auth-file`, `--spec-header`, `--cookie`) — takes each value **verbatim**: commas are **literal**, so a comma-bearing header/cookie value or a `?ids=1,2,3` URL survives intact. Pass multiple values by **repeating the flag**, never by comma-joining them.
+  `-H/--header`, like the other repeatable value flags (`-t/--target`, `-T/--target-file`, `--auth`, `--auth-file`, `--spec-header`, `--cookie`), takes each value **verbatim**. Commas are **literal**, so Vigolium does not split a header or cookie value with a comma, or a `?ids=1,2,3` URL. To pass multiple values, **repeat the flag**. Do not join them with commas.
 </Callout>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  For richer authenticated scans (login flows, token refresh, multi-step sessions), use an auth session file instead, see [Authentication](/native-scan/authentication) and the `vigolium auth` command.
+  For login flows, token refresh, or multi-step sessions, use an auth session file. See [Authentication](/native-scan/authentication) and the `vigolium auth` command.
 </Callout>
 
 ---
 
 ## 14. Control scan speed & duration
 
-Cap the wall-clock time with `--scanning-max-duration`, and tune throughput with `-c/--concurrency`, `-r/--rate-limit`, and `--max-per-host`.
+Cap the wall-clock time with `--scanning-max-duration`, and set throughput with `-c/--concurrency`, `-r/--rate-limit`, and `--max-per-host`.
 
 ```bash
 # Override max scan duration
@@ -602,31 +602,31 @@ vigolium scan -T targets.txt -c 100 --rate-limit 200 --max-per-host 5
 |------|---------|--------|
 | `--scanning-max-duration` | `0` (use config) | Hard cap on total scan wall-clock time (e.g. `30m`, `1h`, `2h`) |
 | `-c` / `--concurrency` | `25` | Number of concurrent scan workers |
-| `-r` / `--rate-limit` | `100` per server, `500` in all | Maximum HTTP requests per second; a value you set is one limit for the whole scan |
+| `-r` / `--rate-limit` | `100` per server, `500` in all | Maximum HTTP requests per second. A value you set is one limit for the whole scan |
 | `--max-per-host` | `40` | Maximum concurrent requests to any single host |
-| `--no-waf-pacing` | `false` (pacing on) | Disable proactive WAF/CDN pre-throttling (reactive back-off after a confirmed block still applies) |
+| `--no-waf-pacing` | `false` (pacing on) | Disable proactive WAF/CDN pre-throttling. Back-off after a confirmed block still applies |
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Lower `--rate-limit` and `--max-per-host` to stay gentle on fragile targets; raise `-c` and `--rate-limit` to go faster against robust infrastructure. Under `-P/--parallel`, each child keeps its own `--concurrency`, so real in-flight requests are roughly `P × --concurrency`.
+  Lower `--rate-limit` and `--max-per-host` for fragile targets. Raise `-c` and `--rate-limit` to go faster against servers that can take it. Under `-P/--parallel`, each child keeps its own `--concurrency`, so the number of requests in flight is roughly `P × --concurrency`.
 </Callout>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  **The default concurrency changed to `25` in v0.4.7.** It now comes from one shared constant; the CLI, the `scanning_pace` config, the REST API and the discovery source had drifted to 50/40/50/50, so the same scan ran at a different speed depending on which one started it. Pass `-c 50` to keep the old CLI pace.
+  **The default concurrency changed to `25` in v0.4.7.** It now comes from one shared constant. The CLI, the `scanning_pace` config, the REST API and the discovery source had drifted to 50/40/50/50, so the same scan ran at a different speed depending on which one started it. Pass `-c 50` to keep the old CLI pace.
 </Callout>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  **Trust the banner's per-phase budget (since v0.4.8).** `--spider-max-time` and `--discover-max-time` now win on the pre-scan `Phases:` line exactly as they win in the phase. Before v0.4.8 the banner rendered the `scanning_pace` slice instead, so `--spider-max-time 5m` printed `6m0s` next to **Spidering** while the phase crawled for the 5m you asked for.
+  **The banner shows the correct per-phase budget since v0.4.8.** `--spider-max-time` and `--discover-max-time` now win on the pre-scan `Phases:` line as they do in the phase. Before v0.4.8 the banner showed the `scanning_pace` slice, so `--spider-max-time 5m` printed `6m0s` next to **Spidering** while the phase crawled for the 5m you asked for.
 </Callout>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  **WAF-aware pacing.** The first time earlier-phase traffic fingerprints a host behind a recognized CDN/WAF edge (CloudFront, Cloudflare, Akamai, Imperva/Incapsula, Sucuri, or Azure Front Door — detected from headers on ordinary `200`s), the per-host rate limiter **proactively** drops that host's concurrency to `MaxPerHost/4` and ramps back up on healthy responses, so an aggressive active phase can't burst the edge into a rate-based block that hides findings. A one-time-per-host `[waf-pacing-armed]` notice prints the drop (e.g. `40→10`) to stderr and the session log. Pass `--no-waf-pacing` to turn off this proactive pre-throttle — the reactive back-off after a *confirmed* WAF block still applies. Global flag on `scan` / `scan-url` / `scan-request` / `run` / `ingest`.
+  **WAF-aware pacing.** Vigolium detects a host behind a known CDN/WAF (CloudFront, Cloudflare, Akamai, Imperva/Incapsula, Sucuri, or Azure Front Door) from headers on ordinary `200`s. The per-host rate limiter then **proactively** drops that host's concurrency to `MaxPerHost/4` and raises it again on healthy responses. This avoids a rate-based block that would hide findings. Once per host, a `[waf-pacing-armed]` notice prints the drop (e.g. `40→10`) to stderr and the session log. Pass `--no-waf-pacing` to turn off this pre-throttle. Back-off after a *confirmed* WAF block still applies. It is a global flag on `scan` / `scan-url` / `scan-request` / `run` / `ingest`.
 </Callout>
 
 ---
 
 ## 15. Inspect & change any config value
 
-Vigolium settings live in `~/.vigolium/vigolium-configs.yaml`. Read them with `vigolium config view` (alias for `config ls`) and write them with `vigolium config set <key> <value>` using dot-notation — no need to hand-edit the YAML.
+Vigolium settings are in `~/.vigolium/vigolium-configs.yaml`. Read them with `vigolium config view` (alias for `config ls`) and write them with `vigolium config set <key> <value>` using dot-notation. You don't need to edit the YAML by hand.
 
 ```bash
 # View everything, or filter by a substring / fuzzy key match
@@ -642,7 +642,7 @@ vigolium config view 'kno*'          # → known_issue_scan.*
 vigolium config view notify --show-secrets
 ```
 
-Set values with dot-notation keys — the three forms below are equivalent, so you can copy a line straight out of `config view` output:
+Set values with dot-notation keys. The three forms below are equivalent, so you can copy a line straight out of `config view` output:
 
 ```bash
 vigolium config set notify.enabled true
@@ -657,7 +657,7 @@ vigolium config set 'oast.server_url = your-oast-domain.com'
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `config view` sorts keys and prints the active config file path at the bottom. Sensitive values (API keys, tokens, credentials) show as `[redacted]` unless you pass `--show-secrets`, which reveals them in plaintext and prints a warning to stderr (the generic `-F/--force` no longer reveals secrets). `config set` validates the key and writes it back to the same file. Reset everything to clean defaults with `vigolium config clean`. See [Configuration](/getting-started/configuration) for the full key reference.
+  `config view` sorts keys and prints the active config file path at the bottom. Sensitive values (API keys, tokens, credentials) show as `[redacted]` unless you pass `--show-secrets`, which prints them in plaintext with a warning on stderr. The generic `-F/--force` no longer reveals secrets. `config set` validates the key and writes it back to the same file. Reset everything to defaults with `vigolium config clean`. See [Configuration](/getting-started/configuration) for the full key reference.
 </Callout>
 
 ---
@@ -681,7 +681,7 @@ oast:
   token: your-oast-token
 ```
 
-Config values support `${VAR}` / `${VAR:-default}` expansion, so you can keep the domain and token in environment variables instead of writing them into the file:
+Config values support `${VAR}` / `${VAR:-default}` expansion, so you can keep the domain and token in environment variables:
 
 ```yaml
 oast:
@@ -690,14 +690,14 @@ oast:
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  OAST is enabled by default (`oast.enabled: true`). The token is optional (only needed by servers that require auth). See the full field list, poll interval, grace period, and blind-XSS payload source, in [Configuration → `oast`](/getting-started/configuration#oast).
+  OAST is enabled by default (`oast.enabled: true`). The token is optional and only needed by servers that require auth. For the full field list, poll interval, grace period, and blind-XSS payload source, see [`oast` in Configuration](/getting-started/configuration#oast).
 </Callout>
 
 ---
 
 ## 17. Generate a static HTML report
 
-Add `--format html` with `-o/--output` to render a self-contained, ag-grid HTML report. You can produce it **during a scan**, or after the fact from data already stored or imported.
+Add `--format html` with `-o/--output` to render a self-contained, ag-grid HTML report. You can produce it **during a scan**, or later from stored or imported data.
 
 ```bash
 # During a scan (combine formats, e.g. jsonl,html)
@@ -723,24 +723,24 @@ vigolium export --format html -o report.html \
   --search sqli
 ```
 
-Need several formats? `--format` is a comma-separated list, and the database is read **once** for all of them:
+`--format` takes a comma-separated list. Vigolium reads the database **once** for all of them:
 
 ```bash
 vigolium export --format html,markdown,bundle -o acme-q3
 # → acme-q3.html   acme-q3.md   acme-q3.tar.gz
 ```
 
-With more than one format, `-o` is a shared **base path** (each format appends its own extension) and becomes required — one `-o` can't name three files. A single format still uses `-o` verbatim. `{ts}` expands once for the whole run, so a slow `pdf` render lands on the same timestamp as its siblings, and if one format fails the others are still written.
+With more than one format, `-o` is a shared **base path** and is required, because one `-o` can't name three files. Each format adds its own extension. A single format uses `-o` verbatim. `{ts}` expands once for the whole run, so a slow `pdf` render gets the same timestamp as the other files. If one format fails, Vigolium still writes the others.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  HTML requires `-o/--output`. Other report formats: `report`, `pdf` (rendered via headless Chrome), and `markdown` (alias `md`). The output path accepts `gs://<project>/<key>` URLs and a `{ts}` timestamp placeholder. See [Output & Reporting → HTML](/getting-started/output-and-reporting#html).
+  HTML requires `-o/--output`. Other report formats: `report`, `pdf` (rendered via headless Chrome), and `markdown` (alias `md`). The output path accepts `gs://<project>/<key>` URLs and a `{ts}` timestamp placeholder. See [HTML output](/getting-started/output-and-reporting#html).
 </Callout>
 
 ---
 
 ## 18. Notify (webhook) when a scan completes
 
-The `webhook` notify provider fires **one POST per scan** when it reaches a terminal state (completed or failed), regardless of severity, perfect for CI pipelines and dashboards.
+The `webhook` notify provider sends **one POST per scan** when the scan completes or fails, whatever the severity. Use it for CI pipelines and dashboards.
 
 ```bash
 # Fire a webhook POST when each scan finishes
@@ -763,7 +763,7 @@ notify:
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `webhook` fires once per scan regardless of severity; `telegram` and `discord` instead fire **per finding**, gated by `notify.severities`. Telegram/Discord also honor env-var fallbacks (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL`), so you can keep tokens out of the config file. See [Configuration → `notify`](/getting-started/configuration#notify).
+  `webhook` sends once per scan, whatever the severity. `telegram` and `discord` send **per finding**, filtered by `notify.severities`. Telegram and Discord also read environment variables (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL`), so you can keep tokens out of the config file. See [`notify` in Configuration](/getting-started/configuration#notify).
 </Callout>
 
 ---
@@ -787,14 +787,14 @@ vigolium version
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `vigolium update` runs the same installer as `curl -fsSL https://vigolium.com/install.sh | bash`, installing to `~/.local/bin/vigolium` (checksum-verified). **Homebrew, npm, and Docker** installs upgrade through their own tooling instead: `brew upgrade vigolium`, `npm update -g @vigolium/vigolium`, or `docker pull j3ssie/vigolium:latest`. Vigolium also checks for a newer release on startup (at most once/day); silence it with `VIGOLIUM_DISABLE_UPDATE_CHECK=1`, or auto-apply and re-exec with `VIGOLIUM_AUTO_UPDATE=1`.
+  `vigolium update` runs the same installer as `curl -fsSL https://vigolium.com/install.sh | bash`, installing to `~/.local/bin/vigolium` (checksum-verified). Upgrade **Homebrew, npm, and Docker** installs with their own tooling: `brew upgrade vigolium`, `npm update -g @vigolium/vigolium`, or `docker pull j3ssie/vigolium:latest`. Vigolium also checks for a newer release on startup, at most once a day. Turn that off with `VIGOLIUM_DISABLE_UPDATE_CHECK=1`, or update and re-exec automatically with `VIGOLIUM_AUTO_UPDATE=1`.
 </Callout>
 
 ---
 
 ## 20. How do I use Burp Suite with Vigolium?
 
-The **Vigolium Burp Suite extension** turns Burp into a front-end for a running Vigolium server: as you browse, requests/responses forward into Vigolium (and, with `--mirror-fs`, onto disk), you launch native and agentic scans straight from Burp's right-click menu, and findings stream back into both Burp and the Web UI. It doesn't run the scanner inside Burp's JVM — it forwards traffic and polls the server, so scans keep running even after Burp closes.
+The **Vigolium Burp Suite extension** connects Burp to a running Vigolium server. As you browse, it forwards requests and responses to Vigolium (and, with `--mirror-fs`, to disk). You start native and agentic scans from Burp's right-click menu, and findings appear in both Burp and the Web UI. It doesn't run the scanner inside Burp's JVM. It forwards traffic and polls the server, so scans keep running after Burp closes.
 
 <Steps>
   <Step title="Start a Vigolium server">
@@ -805,10 +805,10 @@ The **Vigolium Burp Suite extension** turns Burp into a front-end for a running 
     ```
   </Step>
   <Step title="Load the JAR into Burp">
-    Grab `burp-vigolium.jar` from [github.com/vigolium/burp-vigolium](https://github.com/vigolium/burp-vigolium), then **Extensions → Installed → Add → Extension type: Java**. A **Vigolium** tab appears.
+    Download `burp-vigolium.jar` from [github.com/vigolium/burp-vigolium](https://github.com/vigolium/burp-vigolium), then go to **Extensions > Installed > Add** and set **Extension type: Java**. A **Vigolium** tab appears.
   </Step>
   <Step title="Point it at your server">
-    Open **Vigolium → Settings**, enter the **Server URL** (default `http://127.0.0.1:9002`) and **API Key**, then click **Test Connection**.
+    Open **Vigolium > Settings**, enter the **Server URL** (default `http://127.0.0.1:9002`) and **API Key**, then click **Test Connection**.
   </Step>
 </Steps>
 
@@ -816,14 +816,14 @@ What the extension can do:
 
 | Feature | How |
 |---------|-----|
-| **Send one request** to ingestion / native scan / agentic scan | Right-click in Proxy History or Repeater — or the `Ctrl+Alt+V` / `Ctrl+Alt+N` / `Ctrl+Alt+A` hotkeys |
-| **Forward everything** through Burp Proxy automatically | **Bridge → Proxy Interception → Turn ON** (pair with **In-scope only** + filter rules) |
-| **Snapshot the whole Target Site map** into Vigolium | **Bridge → Target Site Map Snapshot** (`Ctrl+Alt+S`, or auto every N minutes) |
-| **Bidirectional live bridge** — read Burp history from the CLI, or push Vigolium traffic back into Burp's Site map | Enable **Bridge → Enable live bridge** (loopback `http://127.0.0.1:9009`), then drive it from the CLI |
+| **Send one request** to ingestion / native scan / agentic scan | Right-click in Proxy History or Repeater, or the `Ctrl+Alt+V` / `Ctrl+Alt+N` / `Ctrl+Alt+A` hotkeys |
+| **Forward everything** through Burp Proxy automatically | **Bridge > Proxy Interception > Turn ON** (pair with **In-scope only** + filter rules) |
+| **Snapshot the whole Target Site map** into Vigolium | **Bridge > Target Site Map Snapshot** (`Ctrl+Alt+S`, or auto every N minutes) |
+| **Bidirectional live bridge**: read Burp history from the CLI, or push Vigolium traffic into Burp's Site map | Turn on **Bridge > Enable live bridge** (loopback `http://127.0.0.1:9009`), then use it from the CLI |
 | **Send exact bytes through Burp's engine**, or stage traffic into Repeater / Organizer | `replay` / `fuzz` / `finding` with `--send-via-burp`, `--to-repeater`, `--to-organizer`, or `--push-to-burp` (all need `--burp-bridge-url`) |
-| **Do all of the above from Caido** | Install the [Caido plugin](/getting-started/caido-plugin) — same protocol, same flags, `--caido-bridge-url` alias |
+| **Do all of the above from Caido** | Install the [Caido plugin](/getting-started/caido-plugin). It has the same protocol and flags, plus the `--caido-bridge-url` alias |
 
-Once the loopback bridge is enabled in Burp, drive it from Vigolium with the `--burp-bridge-url` flag (export `VIGOLIUM_BURP_BRIDGE_URL` only if you'd rather not repeat the flag):
+Once you enable the loopback bridge in Burp, use it from Vigolium with the `--burp-bridge-url` flag. Export `VIGOLIUM_BURP_BRIDGE_URL` if you don't want to repeat the flag:
 
 ```bash
 # Merge live Burp Proxy history into the local traffic view
@@ -846,12 +846,12 @@ vigolium finding xss --burp-bridge-url http://127.0.0.1:9009 --push-to-burp
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Pairs naturally with [section 1 (live filesystem mirror)](#1-mirror-ingested-traffic-findings-to-a-live-filesystem-tree) and [section 3 (passive/secret scan on forwarded traffic)](#3-passive-secret-scan-on-forwarded-traffic): run `vigolium server --scan-on-receive --passive-only --mirror-fs output-dir -A` and the extension feeds it while findings and readable request/response files appear in real time. **Full walkthrough** — install, connect, the three dispatch workflows, proxy forwarding, site-map snapshots, and the live bridge: [Using Vigolium with Burp Suite](/getting-started/burp-suite).
+  Combine this with [section 1 (live filesystem mirror)](#1-mirror-ingested-traffic-findings-to-a-live-filesystem-tree) and [section 3 (passive/secret scan on forwarded traffic)](#3-passive-secret-scan-on-forwarded-traffic). Run `vigolium server --scan-on-receive --passive-only --mirror-fs output-dir -A` and send it traffic from the extension. Findings and request/response files appear as you browse. [Using Vigolium with Burp Suite](/getting-started/burp-suite) is the full walkthrough.
 </Callout>
 
 ### Using Caido instead
 
-The [**Vigolium Caido plugin**](https://github.com/vigolium/caido-vigolium) does everything above from Caido: install `caido-vigolium.zip` via **Plugins → Install Package → From File**, set the server URL + API key under **Vigolium → Settings**, and dispatch with `⌘⌃V` / `⌘⌃N` / `⌘⌃A` (`Ctrl+Alt+…` on Windows/Linux) or the `⌘K` palette. The live bridge is on by default on the same loopback port, so every bridge command works unchanged — `--caido-bridge-url` is an alias for `--burp-bridge-url`:
+The [**Vigolium Caido plugin**](https://github.com/vigolium/caido-vigolium) does everything above from Caido. Install `caido-vigolium.zip` via **Plugins > Install Package > From File** and set the server URL and API key under **Vigolium > Settings**. Send requests with `⌘⌃V` / `⌘⌃N` / `⌘⌃A` (`Ctrl+Alt+…` on Windows/Linux) or the `⌘K` palette. The live bridge is on by default on the same loopback port, so every bridge command works unchanged. `--caido-bridge-url` is an alias for `--burp-bridge-url`:
 
 ```bash
 # Merge live Caido traffic into the local traffic view, then keep only the Caido rows
@@ -865,15 +865,15 @@ vigolium import --caido-bridge-url http://127.0.0.1:9009
 vigolium replay -i req.txt --caido-bridge-url http://127.0.0.1:9009 --send-via-burp --to-repeater
 ```
 
-Bridge rows are labelled by the vendor that actually answered (`source: caido` vs `burp`), so one `--source` filter separates them — including traffic the plugin *pushed* to the server, which sets `X-Vigolium-Source: caido`. Record UUIDs keep the `burp:` prefix for both, since that names the bridge route rather than the vendor. **Full walkthrough:** [Using Vigolium with Caido](/getting-started/caido-plugin).
+Vigolium labels bridge rows by the vendor that answered (`source: caido` vs `burp`), so one `--source` filter separates them. That includes traffic the plugin *pushed* to the server, which sets `X-Vigolium-Source: caido`. Record UUIDs keep the `burp:` prefix for both, because it names the bridge route, not the vendor. [Using Vigolium with Caido](/getting-started/caido-plugin) is the full walkthrough.
 
 ---
 
 ## 21. Triage findings with a coding agent (Claude, Codex)
 
-Vigolium is built to be shelled out to by an LLM/coding agent. The `finding` and `traffic` read commands emit **compact, token-aware** output under `-j/--json` (headers kept, bodies bounded to ~1–2 KB with `body_size`/`body_sha256`/`body_truncated`, binary bodies stubbed, findings windowed to a `response_evidence` snippet), so an agent can survey dozens of findings without blowing its context window and pull full detail only for the ones worth confirming.
+An LLM or coding agent can run Vigolium from its shell. Under `-j/--json`, the `finding` and `traffic` read commands emit **compact** output. They keep headers and cap bodies at ~1–2 KB, with `body_size`/`body_sha256`/`body_truncated`. They replace binary bodies with stubs and cut findings to a `response_evidence` snippet. An agent can therefore read dozens of findings within its context window and fetch full detail only for the ones worth confirming.
 
-Teach your agent to drive Vigolium by installing the **`vigolium-scanner` skill**. The copy embedded in your binary always matches the CLI version, so prefer the native setup:
+To teach your agent to use Vigolium, install the **`vigolium-scanner` skill**. The copy embedded in your binary always matches the CLI version, so prefer the native setup:
 
 ```bash
 # Set up Claude Code and Codex, whichever are installed (recommended)
@@ -884,7 +884,7 @@ vigolium skills status                  # is it installed and current?
 bunx skills add vigolium/skills --skill vigolium-scanner --agent <agent-name> --yes
 ```
 
-A two-pass triage loop that keeps tokens in check:
+This two-pass triage loop uses fewer tokens:
 
 ```bash
 # Pass 1 — cheap survey: rank many findings, only the fields you need.
@@ -907,28 +907,28 @@ Output-shaping flags on `finding` / `traffic` / `db ls`:
 | Flag | Effect |
 |------|--------|
 | `-j`/`--json` | machine-readable compact output (the entry point) |
-| `--compact` | metadata only, drop bodies — cheapest survey pass |
-| `--fields a,b,c` | project to just these top-level keys, cuts tokens hard |
-| `--with-records` | *(finding)* embed the linked HTTP records → self-contained triage bundle |
-| `--full-body` | complete decoded bodies (use when writing an exploit — see [section 22](#22-show-how-to-exploit-a-finding)); also un-compacts `--markdown` response bodies |
+| `--compact` | metadata only, without bodies. The cheapest first pass |
+| `--fields a,b,c` | print only these top-level keys |
+| `--with-records` | *(finding)* embed the linked HTTP records, so one document has everything for triage |
+| `--full-body` | complete decoded bodies (use when writing an exploit, see [section 22](#22-show-how-to-exploit-a-finding)). Also prints `--markdown` response bodies in full |
 | `--markdown` | render the finding with request/response in fenced `http` blocks (response bodies compacted to a preview by default) |
-| `--tree` *(finding / traffic)* | host/path hierarchy view; recurring findings collapse by title + severity into one `×N` node |
-| `--pick 2-4` *(finding)* | narrow to specific 1-based positions after filters + sort (`2`, `1,3`, `2-4`); composes with `--raw`/`--burp`/`--markdown`/`--json` |
-| `--search a --search b` | repeatable, AND-combined — each added term further narrows the match |
-| `--exclude-search x` | *(finding / traffic)* repeatable inverse of `--search` — drop a row if **any** term appears (also `--exclude-header` / `--exclude-body`) |
-| `--severity crit,high` / `--sev h,c` | *(finding; `--severity` on `db ls`)* explicit severity **set** — single-letter shorthands + unambiguous prefixes (`crit`, `me`, `info`) |
-| `--min-severity high` | severity **floor** — `high` expands to `high,critical` (contrast the explicit `--severity` set; `--severity` wins if both are set) |
-| `--record-kind finding,candidate` | *(finding / `db list`)* filter by record kind — `finding` (default), `candidate`, `observation` (comma-separated) |
-| `--module-type active,passive` | *(finding / `db list`)* filter by producing module type — `active`, `passive`, `nuclei`, `agent`, `source-tools`, `oast`, `extension` |
+| `--tree` *(finding / traffic)* | host/path hierarchy view. Recurring findings collapse by title + severity into one `×N` node |
+| `--pick 2-4` *(finding)* | narrow to specific 1-based positions after filters + sort (`2`, `1,3`, `2-4`). Combines with `--raw`/`--burp`/`--markdown`/`--json` |
+| `--search a --search b` | repeatable, AND-combined. Each added term narrows the match |
+| `--exclude-search x` | *(finding / traffic)* repeatable inverse of `--search`. Drops a row if **any** term appears (also `--exclude-header` / `--exclude-body`) |
+| `--severity crit,high` / `--sev h,c` | *(finding, and `--severity` on `db ls`)* explicit severity **set**. Accepts single letters and unambiguous prefixes (`crit`, `me`, `info`) |
+| `--min-severity high` | severity **floor**. `high` expands to `high,critical`. `--severity` wins if you set both |
+| `--record-kind finding,candidate` | *(finding / `db list`)* filter by record kind: `finding` (default), `candidate`, `observation` (comma-separated) |
+| `--module-type active,passive` | *(finding / `db list`)* filter by module type: `active`, `passive`, `nuclei`, `agent`, `source-tools`, `oast`, `extension` |
 | `--agentic-scan <uuid>` | only findings from a given agent run (expands to the whole run tree) |
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Under `--json`, bodies are **always** bounded regardless of `-S`. As of v0.2.1, `--markdown` also **compacts response bodies by default** — the response renders as a window around the finding's `matched_at`/evidence (or a leading preview) rather than a whole page, regardless of `-S`/`--compact`; pass `--full-body` to render bodies whole. The request is always shown whole (it carries the payload). On an interactive terminal the Markdown is syntax-highlighted; piped/redirected output stays plain, greppable Markdown. An agent run (`agent autopilot|swarm|audit`) under `--json` even prints a ready-made follow-up command in its summary: `vigolium finding --agentic-scan <uuid> --json --with-records`. Full guide: [Using Vigolium in your agent](/agentic-scan/using-vigolium-in-your-agent).
+  Under `--json`, bodies are **always** capped, with or without `-S`. As of v0.2.1, `--markdown` also **compacts response bodies by default**. The response renders as a window around the finding's `matched_at`/evidence (or a leading preview), with or without `-S`/`--compact`. Pass `--full-body` to render bodies whole. The request always renders whole because it carries the payload. On an interactive terminal the Markdown is syntax-highlighted. Piped or redirected output is plain Markdown. An agent run (`agent autopilot|swarm|audit`) under `--json` prints a follow-up command in its summary: `vigolium finding --agentic-scan <uuid> --json --with-records`. Full guide: [Using Vigolium in your agent](/agentic-scan/using-vigolium-in-your-agent).
 </Callout>
 
 ### The JSON envelope
 
-Since **v0.4.5** every `-j/--json` command emits the *same* outer object, so one parser handles all of them. Don't write key fallbacks. **v0.5.3 finished the job** — every remaining command moved onto the envelope and `schema_version` went to `2`.
+Since **v0.4.5** every `-j/--json` command emits the *same* outer object, so one parser handles all of them. Don't write key fallbacks. In **v0.5.3** the remaining commands moved onto the envelope and `schema_version` went to `2`.
 
 ```jsonc
 {
@@ -953,37 +953,37 @@ Since **v0.4.5** every `-j/--json` command emits the *same* outer object, so one
 
 | Field | Why it is there |
 |---|---|
-| `schema_version` | Gate on it. Bumped on any breaking field change — `2` since v0.5.3 |
-| `kind` | The document's shape: `read` (a row list, or a one-object answer wrapped as `items: [obj]` with `total: 1`), `mutation` or `scan`. A `mutation` adds `changed`, `action` (`"compact"`, `"push_to_burp"`, …) and `dry_run: true` on a dry run |
-| `ok` | `true` on every result document; the error object carries `false`. So `.ok` is a valid branch on **anything** `-j` prints |
-| `items` | **The** row array, and the only one — `[]` when empty, never `null`, never an object. Since v0.4.6 the historical keys (`records`, `findings`, `scans`, `rows`, `stats`) are **gone from the default output**: they shipped a second full copy of every row on the wire, which on a 20-record compact read was 19,983 bytes against 7,884 of actual rows. `--json-legacy-keys` (or `VIGOLIUM_JSON_LEGACY_KEYS=1`) brings the alias back, at that cost, for a caller still migrating |
-| `project_scoped` | Whether a project filter was applied **at all**, so "no filter" is explicit rather than inferred from an absent `project_uuid` |
-| `project_source` | Where the project selection came from: `flag`, `env`, `active_file` (`~/.vigolium/active-project`) or `default`. `active_file` is shared by every shell and agent on the machine, so a document resolved from it also carries a `warnings` entry saying so — pin `--project-uuid` or `VIGOLIUM_PROJECT_UUID` and both go away |
-| `db_path` | The database this command actually opened. **Assert it**: the open order ends at one shared default file, so a silent fall-through mixes engagements. Absent for a non-SQLite driver |
-| `query` / `query_argv` | A ready follow-up command for the obvious next step, and the same thing pre-split as argv. Run it rather than composing your own. Absent together under `--glob-db` |
-| `generated_at` / `_ms` | RFC3339 with **exactly 3** fractional digits, plus an epoch-millisecond sibling. Both compare safely against a JS `toISOString()`; the old microsecond form sorted `…785113Z` *before* `…785Z` |
+| `schema_version` | Check it before you parse. It goes up on any breaking field change, and is `2` since v0.5.3 |
+| `kind` | The document's type: `read` (a row list, or a one-object answer wrapped as `items: [obj]` with `total: 1`), `mutation` or `scan`. A `mutation` adds `changed`, `action` (`"compact"`, `"push_to_burp"`, …) and `dry_run: true` on a dry run |
+| `ok` | `true` on every result document and `false` on the error object, so you can branch on `.ok` for **anything** `-j` prints |
+| `items` | The only row array. It is `[]` when empty, never `null` and never an object. Since v0.4.6 the historical keys (`records`, `findings`, `scans`, `rows`, `stats`) are **gone from the default output**. They sent a second full copy of every row. On a 20-record compact read that was 19,983 bytes against 7,884 of actual rows. `--json-legacy-keys` (or `VIGOLIUM_JSON_LEGACY_KEYS=1`) brings the alias back for a caller still migrating |
+| `project_scoped` | Whether a project filter was applied **at all**, so you don't have to infer "no filter" from an absent `project_uuid` |
+| `project_source` | Where the project selection came from: `flag`, `env`, `active_file` (`~/.vigolium/active-project`) or `default`. Every shell and agent on the machine shares `active_file`, so a document resolved from it also carries a `warnings` entry. Pin `--project-uuid` or `VIGOLIUM_PROJECT_UUID` to avoid both |
+| `db_path` | The database this command opened. **Assert it.** The open order ends at one shared default file, so a command that falls through to it mixes engagements. Absent for a non-SQLite driver |
+| `query` / `query_argv` | A follow-up command for the next step, and the same command pre-split as argv. Run it as is. Both are absent under `--glob-db` |
+| `generated_at` / `_ms` | RFC3339 with **exactly 3** fractional digits, plus the same time in epoch milliseconds. Both compare correctly against a JS `toISOString()`. The old microsecond form sorted `…785113Z` *before* `…785Z` |
 
-Commands attach their own keys alongside these (`glob_sources`, `output_budget`, `targets_not_scanned`, …). A key that collides with one of the envelope's own is **dropped** rather than shadowing it.
+Commands add their own keys next to these (`glob_sources`, `output_budget`, `targets_not_scanned`, …). Vigolium **drops** a key that collides with one of the envelope's own.
 
-`db stats -j` uses this envelope too — it used to be the documented exception that dumped its raw struct, and a contract with a hole in it is one consumers special-case forever. Its single-object answer arrives as `items: [obj]` (read `.items[0]`), and `items[0].database` names the file actually opened plus its on-disk size (WAL siblings included).
+`db stats -j` uses this envelope too. It used to be an exception that dumped its raw struct. Its single-object answer arrives as `items: [obj]` (read `.items[0]`). `items[0].database` names the file it opened and its on-disk size (WAL siblings included).
 
 <Warning>
-  **Three v0.5.3 changes a v1 parser will notice.**
+  **Three v0.5.3 changes affect a v1 parser.**
 
-  1. **`-j` on a scan no longer implies `--format jsonl`.** `scan -j` prints one [scan document](#the-scan-document); for the bulk `{type,data}` stream pass `--format jsonl -o <file>` explicitly.
-  2. **`-j` is compact by default** — one line, no indentation. Pass the global `--pretty` (or set `VIGOLIUM_JSON_PRETTY=1`) when a human is reading it.
-  3. **`command` is always the cobra path** of what ran (`"db list"`, `"extensions lint"`, `"scan status"`), not a hand-typed label. `db list -j` used to say `traffic`.
+  1. **`-j` on a scan no longer implies `--format jsonl`.** `scan -j` prints one [scan document](#the-scan-document). For the bulk `{type,data}` stream, pass `--format jsonl -o <file>`.
+  2. **`-j` is compact by default**: one line, no indentation. Pass the global `--pretty` (or set `VIGOLIUM_JSON_PRETTY=1`) to indent it.
+  3. **`command` is always the cobra path** of what ran (`"db list"`, `"extensions lint"`, `"scan status"`). `db list -j` used to say `traffic`.
 </Warning>
 
-Validate rather than trust this table: `vigolium schema command traffic` prints the generated JSON Schema for exactly this document.
+You can validate this table. `vigolium schema command traffic` prints the generated JSON Schema for this document.
 
-**Saving it instead of reading it.** `traffic`, `finding` and `db ls` take `-o <path>` alongside `-j`: the document goes to the file, byte-identical to what would have been printed, and stdout gets a receipt instead — `{"artifact":"json_result","output":…,"bytes":…,"sha256":…,"complete":true}`. `complete: false` means the file holds one page, so raise `-n/--limit` (or `-a`) for the whole set; `-o -` forces stdout. The receipt never echoes the document, which is the point of the flag.
+**You can save the document to a file.** `traffic`, `finding` and `db ls` take `-o <path>` alongside `-j`. The document goes to the file, byte-identical to what would have been printed. Stdout gets a receipt: `{"artifact":"json_result","output":…,"bytes":…,"sha256":…,"complete":true}`. `complete: false` means the file holds one page, so raise `-n/--limit` (or `-a`) for the whole set. `-o -` forces stdout. The receipt never includes the document.
 
 ```bash
 vigolium finding -j -n 500 -o findings.json   # ~65 KB to disk, a few lines to stdout
 ```
 
-Check the contract once at startup, so drift is a startup failure rather than a parse error in production:
+Check the contract once at startup, so a version change fails there and not as a parse error in production:
 
 ```bash
 vigolium schema command finding   # the generated JSON Schema for what you're about to parse
@@ -992,7 +992,7 @@ vigolium version --json           # the cheap form: {version, commit, schema_ver
 
 ### The scan document
 
-`scan`, `run`, `scan-url` and `scan-request` under `-j` print **one scan document** when the scan ends — `kind: "scan"`, findings as `items`. This replaced the old `--format jsonl` stream on stdout; ask for the stream explicitly with `--format jsonl -o <file>`.
+`scan`, `run`, `scan-url` and `scan-request` under `-j` print **one scan document** when the scan ends. Its `kind` is `"scan"` and its `items` are the findings. This replaced the old `--format jsonl` stream on stdout. For the stream, pass `--format jsonl -o <file>`.
 
 ```jsonc
 {
@@ -1020,20 +1020,20 @@ vigolium version --json           # the cheap form: {version, commit, schema_ver
 
 | Field | Read it for |
 |---|---|
-| `status` | `completed`, `curtailed` (finished but partial — see `reasons`), `failed` or `interrupted` |
-| `completeness` / `reasons` / `stop_reason` | **Whether the scan actually covered what you asked for.** A `curtailed` scan still exits `0`, so this is the only place the shortfall shows |
-| `items` | Finding rows in the `finding -j` shape, highest severity first, capped at `-n/--limit` (default 200; `0` = no cap). `items_truncated` says the cap bit. `--fields`, `--compact`, `--full-body` and `--max-output-bytes` shape them as on `finding` |
-| `total` / `counts_by_severity` | **Exact**, regardless of the `items` cap |
+| `status` | `completed`, `curtailed` (finished but partial, see `reasons`), `failed` or `interrupted` |
+| `completeness` / `reasons` / `stop_reason` | **Whether the scan covered what you asked for.** A `curtailed` scan still exits `0`, so this is the only place that shows it |
+| `items` | Finding rows in the `finding -j` format, highest severity first, capped at `-n/--limit` (default 200, `0` = no cap). `items_truncated` says the cap applied. `--fields`, `--compact`, `--full-body` and `--max-output-bytes` work as on `finding` |
+| `total` / `counts_by_severity` | **Exact** counts that ignore the `items` cap |
 | `targets[]` | Per-target `admitted`, `reached` (`null` when not checked), and `reason` / `code` / `detail` when one was refused or unreachable |
 | `modules` | `selected` is what the scan was handed, `executed` how many ran at least once. (`scan-url` used to report `modules_run`, which counted *loaded* modules) |
 | `phase_outcomes` | Per-phase status, so one failed phase is visible without reading the log |
-| `plan` | The resolved plan the runner stored on the row, verbatim — the same object [`--dry-run`](#planning-a-scan-without-sending-anything) prints. `null` on a direct `scan-url` / `scan-request` run, which resolves no plan |
+| `plan` | The resolved plan the runner stored on the row, verbatim. It is the same object [`--dry-run`](#planning-a-scan-without-sending-anything) prints. `null` on a direct `scan-url` / `scan-request` run, which resolves no plan |
 | `persisted` | `false` under `-S` (the temp store is gone when the process exits, so `db_path` and `query` are omitted too) |
 
-A scan that **fails** still prints this document, with `status: "failed"` and `errors: [{code, message, target?}]`; `ok` stays `true` because it is a result document, and the exit code carries the failure. Only a failure *before any scan existed* — bad config, an unopenable `--db` — prints the error envelope instead.
+A scan that **fails** still prints this document, with `status: "failed"` and `errors: [{code, message, target?}]`. `ok` stays `true` because it is a result document, and the exit code carries the failure. Only a failure *before any scan existed*, such as bad config or an unopenable `--db`, prints the error envelope.
 
 <Note>
-  **A persisted finding has a store `id`; an unpersisted one (`-S`, or a direct run with no store) does not.** Use `finding_hash` as the identity in that case — it is the stable dedup key, and what SARIF fingerprints use.
+  **A persisted finding has a store `id`. An unpersisted one (`-S`, or a direct run with no store) does not.** Use `finding_hash` as the identity in that case. It is the stable dedup key that SARIF fingerprints use.
 </Note>
 
 ### Planning a scan without sending anything
@@ -1043,15 +1043,15 @@ vigolium scan -t https://target.example --dry-run -j
 vigolium run discovery -t https://target.example --dry-run
 ```
 
-`--dry-run` resolves the whole plan and prints it, then exits: phases (with *why* each disabled one is off), budgets, pace, modules, scope, auth session names, scope admission and a rough request estimate. It **mints no scan UUID, writes no output file or scan row, materializes no wordlist, runs no login and registers no OAST** — an existing database is only read. Under `-j` the document carries `items` (phases), `plan` (the full object) and `dry_run: true`.
+`--dry-run` resolves the whole plan, prints it, and exits. The plan has the phases (with *why* each disabled one is off), budgets, pace, modules, scope, auth session names, scope admission and a rough request estimate. It **creates no scan UUID, writes no output file, scan row, or wordlist, runs no login and registers no OAST**. It only reads an existing database. Under `-j` the document carries `items` (phases), `plan` (the full object) and `dry_run: true`.
 
-The same object rides the event stream as `scan.plan`, always the second line of a real run, and is stored on the scan row — so `scan status` and the scan document can hand it back afterwards. `vigolium schema plan` prints its schema.
+The event stream carries the same object as `scan.plan`, always the second line of a real run. Vigolium also stores it on the scan row, so `scan status` and the scan document can return it afterwards. `vigolium schema plan` prints its schema.
 
 ---
 
 ## 22. Show how to exploit a finding
 
-Once a finding is confirmed, pull the exact request that triggered it, then re-fire it — verbatim, or with an iterated payload — to build a reproducible proof-of-concept. Start by fetching the finding with full, decoded bodies so you have the complete request to work from:
+Once you confirm a finding, get the exact request that triggered it. Re-send it verbatim or with a changed payload to build a reproducible proof-of-concept. Start by fetching the finding with full, decoded bodies:
 
 ```bash
 # Self-contained bundle with COMPLETE bodies — everything needed to write an exploit.
@@ -1062,7 +1062,7 @@ vigolium finding --id 42 --json --with-records --full-body
 vigolium finding --id 42 --markdown --full-body > finding-42.md
 ```
 
-Reproduce the finding by replaying its linked record: `vigolium replay --finding-id` re-sends the exact request behind a finding. To iterate a payload at one insertion point, drive [`vigolium fuzz`](#fuzz-one-request-with-a-custom-payload-set); to override the exact bytes, use `--raw-request`/`--raw-request-file`:
+Reproduce the finding by replaying its linked record. `vigolium replay --finding-id` re-sends the exact request behind a finding. To try payloads at one insertion point, use [`vigolium fuzz`](#fuzz-one-request-with-a-custom-payload-set). To override the exact bytes, use `--raw-request`/`--raw-request-file`:
 
 ```bash
 # Re-fire the exact request that produced finding 42, human-readable summary.
@@ -1083,17 +1083,17 @@ vigolium replay --finding-id 42 --pretty \
   --target https://staging.example.com --auth-session my-session
 ```
 
-If you mirrored traffic to disk ([section 1](#1-mirror-ingested-traffic-findings-to-a-live-filesystem-tree)) or used `--format fs`, each `<id>.req` file is **directly replayable**: its leading `@target <scheme>://<authority>` line names the destination, so strip line 1 to get raw HTTP you can hand to `curl`, an agent, or feed back into `vigolium replay --raw-request-file <file>` (pass the target from that first line with `-t`).
+If you mirrored traffic to disk ([section 1](#1-mirror-ingested-traffic-findings-to-a-live-filesystem-tree)) or used `--format fs`, you can **replay each `<id>.req` file directly**. Its first line, `@target <scheme>://<authority>`, names the destination. Strip that line to get raw HTTP for `curl`, an agent, or `vigolium replay --raw-request-file <file>` (pass the target from that line with `-t`).
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  With the [`vigolium-scanner` skill](#21-triage-findings-with-a-coding-agent-claude-codex) installed, you can ask your agent in plain language — *"confirm finding 42 is exploitable and give me a PoC"* — and it will run the `finding`, `fuzz`, and `replay` commands above, iterate the payload, and compare responses for you. Use `vigolium fuzz` for payload / insertion-point work; use `--raw-request`/`--raw-request-file`/`-i` to replace the whole request when you need full control. Only test targets you are authorized to assess.
+  With the [`vigolium-scanner` skill](#21-triage-findings-with-a-coding-agent-claude-codex) installed, you can ask your agent: *"confirm finding 42 is exploitable and give me a PoC"*. It runs the `finding`, `fuzz`, and `replay` commands above, tries payloads, and compares responses for you. Use `vigolium fuzz` for payload and insertion-point work. Use `--raw-request`/`--raw-request-file`/`-i` to replace the whole request. Only test targets you are authorized to assess.
 </Callout>
 
 ---
 
 ## 23. Run an exact set of modules (passive-only, JS beautify)
 
-[Section 9](#9-target-one-vulnerability-class-or-technology)'s `-m/--modules` is a **fuzzy** filter that only narrows the **active** modules (passive modules always stay "all"). When you want to run a **precise** set — including passive modules on their own — reach for `--module-id` (exact match against **both** the active and passive registries, repeatable) and `--passive-only`.
+[Section 9](#9-target-one-vulnerability-class-or-technology)'s `-m/--modules` is a **fuzzy** filter that only narrows the **active** modules (passive modules always stay "all"). To run an **exact** set, including passive modules on their own, use `--module-id` and `--passive-only`. `--module-id` matches exactly against **both** the active and passive registries and is repeatable.
 
 ```bash
 # Run EXACTLY these modules and nothing else (repeatable, or comma-separated)
@@ -1118,14 +1118,14 @@ vigolium scan-url -S -t https://example.com --passive-only --module-id secret-de
 | `--module-id` | **exact** module ID | **both** active **and** passive | yes |
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `--module-id` requires an **exact** id — an unknown value warns (`does not match any known module`) rather than silently matching nothing, so reach for `-m` when you want loose matching. Find exact ids with `vigolium module ls <term>`. `--passive-only` and `--no-passive` are mutually exclusive (nothing would run). Available on `scan`, `scan-url`, and `scan-request`. For fuzzy `-m` / `--module-tag` filtering, see [section 9](#9-target-one-vulnerability-class-or-technology).
+  `--module-id` requires an **exact** id. An unknown value prints a warning (`does not match any known module`), so use `-m` when you want loose matching. Find exact ids with `vigolium module ls <term>`. `--passive-only` and `--no-passive` are mutually exclusive, because nothing would run. Available on `scan`, `scan-url`, and `scan-request`. For fuzzy `-m` / `--module-tag` filtering, see [section 9](#9-target-one-vulnerability-class-or-technology).
 </Callout>
 
 ---
 
 ## 24. Scan a URL and print findings to the console
 
-For a quick single-URL scan where you just want the results on screen, add `--print-finding`. After the scan it renders each finding to stdout as **Markdown** — description, matched evidence, and the raw request/response in fenced `http` blocks — exactly like `vigolium finding --markdown` ([section 21](#21-triage-findings-with-a-coding-agent-claude-codex)), with no follow-up command and nothing persisted. Pair it with `-S` (throwaway database) and `--silent` (drop the banner and progress noise) for clean output.
+To print the results of a quick single-URL scan to the screen, add `--print-finding`. After the scan it prints each finding to stdout as **Markdown**: description, matched evidence, and the raw request/response in fenced `http` blocks. The output matches `vigolium finding --markdown` ([section 21](#21-triage-findings-with-a-coding-agent-claude-codex)). Add `-S` to use a temporary database and `--silent` to drop the banner and progress lines.
 
 ```bash
 # Quick scan → findings printed inline as Markdown, nothing persisted
@@ -1145,14 +1145,14 @@ vigolium scan-url -S -t https://example.com --silent --print-traffic
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `--print-finding` works on `scan`, `scan-url`, `scan-request`, and `run`. It prints **nothing** when the scan finds nothing, so `--silent --print-finding` yields either the findings or an empty screen — ideal for a fast triage loop. The Markdown is identical to `vigolium finding --markdown` ([section 21](#21-triage-findings-with-a-coding-agent-claude-codex)); to save it, redirect stdout (`... --print-finding > findings.md`). Enabling it routes the scan through the full runner so each finding's linked request/response is available to render, which is why it pairs naturally with `-S`. The same commands take **`--print-traffic-tree`** (host/path hierarchy, like `traffic --tree`) and **`--print-traffic`** (raw request/response pairs, like `traffic --raw`) to dump the run's traffic after it finishes — set both to print the tree first, then the raw pairs.
+  `--print-finding` works on `scan`, `scan-url`, `scan-request`, and `run`. It prints **nothing** when the scan finds nothing. The Markdown is identical to `vigolium finding --markdown` ([section 21](#21-triage-findings-with-a-coding-agent-claude-codex)). To save it, redirect stdout (`... --print-finding > findings.md`). The flag routes the scan through the full runner so that each finding's request and response is available to print. The same commands take **`--print-traffic-tree`** (host/path hierarchy, like `traffic --tree`) and **`--print-traffic`** (raw request/response pairs, like `traffic --raw`) to print the run's traffic after it finishes. Set both to print the tree first, then the raw pairs.
 </Callout>
 
 ---
 
 ## 25. View HTTP traffic in the database
 
-Everything Vigolium scans, ingests, or records lands in the database. Browse it with `vigolium traffic` (aliases `tf`, and `vigolium db ls http_records` — `db ls` takes a positional table name; the old `--table` form is deprecated). With no flags it shows the 100 most recent records, newest first; add filters, search, or a display format to narrow and shape the output.
+Vigolium stores everything it scans, ingests, or records in the database. Browse it with `vigolium traffic` (aliases `tf` and `vigolium db ls http_records`). `db ls` takes a positional table name, and the old `--table` form is deprecated. With no flags it shows the 100 most recent records, newest first. Add filters, search, or a display format to narrow the output.
 
 ```bash
 # Browse recent traffic (newest first, capped at 100)
@@ -1216,19 +1216,19 @@ vigolium finding -j -n 500 -o findings.json
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  **`--header` and `--body` each search only their own half of the message** (since v0.4.7) — `--header password` no longer matches a response body. `--search` spans the whole exchange. And every search term is matched **literally**: `%` and `_` are ordinary characters, so `--body 'api_key'` does not also match `api-key`. `--host`/`--path` stay patterns, where `*` is the wildcard. See [What each search flag actually searches](/others/cli-references#what-each-search-flag-actually-searches).
+  **`--header` and `--body` each search only their own half of the message** (since v0.4.7), so `--header password` no longer matches a response body. `--search` covers the whole exchange. Vigolium matches every search term **literally**. `%` and `_` are ordinary characters, so `--body 'api_key'` does not also match `api-key`. `--host`/`--path` stay patterns, where `*` is the wildcard. See [What each search flag actually searches](/others/cli-references#what-each-search-flag-actually-searches).
 </Callout>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  **Pull one message instead of a whole record.** `vigolium traffic body --uuid <uuid> -o resp.json` writes the exact bytes (gzip-decoded by default; `--representation stored` keeps them compressed), and `traffic headers --uuid <uuid> -j` returns an **ordered array** so duplicate `Set-Cookie` headers survive. Neither re-sends anything — that is `replay`. See [Extracting one message](/others/cli-references#extracting-one-message-traffic-body-traffic-headers).
+  **You can read one message without the whole record.** `vigolium traffic body --uuid <uuid> -o resp.json` writes the exact bytes (gzip-decoded by default, and `--representation stored` keeps them compressed). `traffic headers --uuid <uuid> -j` returns an **ordered array** that keeps duplicate `Set-Cookie` headers. Neither re-sends anything. To re-send, use `replay`. See [Extracting one message](/others/cli-references#extracting-one-message-traffic-body-traffic-headers).
 </Callout>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  **Never dump rows just to count them.** `--group-by <field>` runs the same filters the listing would (`host`, `method`, `status_code`, `response_content_type`, `source`, `scan_uuid`, `ip`, `is_authenticated`), so the buckets describe exactly the rows `traffic` would have shown. Under `-j`, `items` is the bucket list (`{value, count}`) and `total_records` / `other_groups` / `other_records` say what was counted and what `--group-limit` left out.
+  **Don't dump rows to count them.** `--group-by <field>` runs the same filters as the listing (`host`, `method`, `status_code`, `response_content_type`, `source`, `scan_uuid`, `ip`, `is_authenticated`), so the groups cover exactly the rows `traffic` would show. Under `-j`, `items` is the group list (`{value, count}`). `total_records` / `other_groups` / `other_records` say what was counted and what `--group-limit` left out.
 </Callout>
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `--from`/`--to` (aliases `--since`/`--until`) work the same on `finding`, `traffic`, `db ls`, `db export`, and `replay`. Bare dates and wall-clock times resolve in your **local** zone, and a bare date on the upper bound snaps to end-of-day — so `--from 2026-08-01 --to 2026-08-01` is the whole of Aug 1, not an empty range. See [Date filtering](/others/cli-references#date-filtering).
+  `--from`/`--to` (aliases `--since`/`--until`) work the same on `finding`, `traffic`, `db ls`, `db export`, and `replay`. Bare dates and wall-clock times resolve in your **local** zone. A bare date on the upper bound means the end of that day, so `--from 2026-08-01 --to 2026-08-01` is the whole of Aug 1. See [Date filtering](/others/cli-references#date-filtering).
 </Callout>
 
 Choose how each record is rendered:
@@ -1255,10 +1255,10 @@ vigolium traffic --glob-db 'scans/*.sqlite'
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  All filter flags (`--host`, `--status`, `--method`, `--path`, `--source`, `--search`, `--header`, `--body`, `--exclude-search`, `--exclude-header`, `--exclude-body`, `--from`/`--to`) stack, and `--sort` + `--asc` control ordering. `--search` spans the **full request/response** — URL, path, headers, and body (for `finding` it also covers module metadata and linked records); repeated `--search` terms AND-narrow, while repeated `--exclude-search` terms drop a row if **any** matches. Add `--replay` to re-send the matched records instead of listing them (see [section 2](#2-replay-all-stored-traffic-through-burp-suite)). The compact `-j/--json` output is the same agent-friendly serializer described in [section 21](#21-triage-findings-with-a-coding-agent-claude-codex).
+  You can combine all filter flags (`--host`, `--status`, `--method`, `--path`, `--source`, `--search`, `--header`, `--body`, `--exclude-search`, `--exclude-header`, `--exclude-body`, `--from`/`--to`). `--sort` and `--asc` control ordering. `--search` covers the **full request/response**: URL, path, headers, and body. For `finding` it also covers module metadata and linked records. Repeated `--search` terms AND-narrow. Repeated `--exclude-search` terms drop a row if **any** matches. Add `--replay` to re-send the matched records (see [section 2](#2-replay-all-stored-traffic-through-burp-suite)). [Section 21](#21-triage-findings-with-a-coding-agent-claude-codex) describes the compact `-j/--json` output.
 </Callout>
 
-Prune the database when you're done — a selector is always required, so a bare `db clean` is rejected:
+Prune the database when you're done. Vigolium always requires a selector, so it rejects a bare `db clean`:
 
 ```bash
 vigolium db clean --scan-uuid my-scan        # delete one scan's records
@@ -1271,9 +1271,9 @@ vigolium db reset --force                    # delete + recreate the DB file (SQ
 
 ## 26. Set up the AI agent (Codex or Claude CLI)
 
-Vigolium's AI features (autopilot, swarm, source-code audit, query) all run through one in-process runtime called **olium**, which talks to a provider. Pick one provider and give it credentials. The two most common setups are below; verify any of them with `vigolium ol -p 'what model are you running'`.
+Vigolium's AI features (autopilot, swarm, source-code audit, query) all run through one in-process runtime called **olium**, which talks to a provider. Pick one provider and give it credentials. The two most common setups are below. Verify either with `vigolium ol -p 'what model are you running'`.
 
-**Method 1 — Codex (cheapest, with a ChatGPT subscription).** If you already use OpenAI's **Codex CLI**, vigolium reuses the same OAuth credential file, no API key, refresh handled automatically. This is the recommended default.
+**Method 1: Codex (cheapest with a ChatGPT subscription).** If you already use OpenAI's **Codex CLI**, vigolium reuses its OAuth credential file. You need no API key, and vigolium refreshes the token for you. This is the recommended default.
 
 ```bash
 # 1. Install the Codex CLI (one-time) and log in.
@@ -1289,7 +1289,7 @@ vigolium config set agent.olium.model gpt-5.5
 vigolium ol -p 'what model are you running'
 ```
 
-**Method 2 — Claude CLI (`claude` shell-out).** Delegate to the `claude` binary on your `$PATH`, so olium uses whatever auth `claude` itself is configured with (plus your personal `CLAUDE.md`, MCP servers, and installed skills).
+**Method 2: Claude CLI (`claude` shell-out).** olium runs the `claude` binary on your `$PATH`. It uses whatever auth `claude` is configured with, plus your personal `CLAUDE.md`, MCP servers, and installed skills.
 
 ```bash
 which claude   # must resolve
@@ -1303,14 +1303,14 @@ vigolium ol -p 'what model are you running'
 Once `vigolium ol` returns a model name, every agent command works: `vigolium agent autopilot`, `vigolium agent swarm`, `vigolium agent query`, and `vigolium agent audit`.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  These are two of several providers, olium also supports the Claude Code Agent SDK bridge, Anthropic OAuth/API-key, and any OpenAI-compatible backend (Ollama, OpenRouter, LM Studio, vLLM). If you already pay for a coding agent (Codex, Claude, Grok, …), the recommended path is to route it through a local OpenAI-compatible proxy instead of buying a new key: [Set up the agent → reuse your subscription](https://docs.vigolium.com/getting-started/setup-agent#recommended-reuse-the-coding-agent-subscription-you-already-have). For the full provider matrix, credential handling, and the source-code audit drivers, see the [setup guide](https://docs.vigolium.com/getting-started/setup-agent).
+  These are two of several providers. olium also supports the Claude Code Agent SDK bridge, Anthropic OAuth/API-key, and any OpenAI-compatible backend (Ollama, OpenRouter, LM Studio, vLLM). If you already pay for a coding agent (Codex, Claude, Grok, …), we recommend routing it through a local OpenAI-compatible proxy so you don't need a new key. See [reuse your subscription](https://docs.vigolium.com/getting-started/setup-agent#recommended-reuse-the-coding-agent-subscription-you-already-have). For the full provider matrix, credential handling, and the source-code audit drivers, see the [setup guide](https://docs.vigolium.com/getting-started/setup-agent).
 </Callout>
 
 ---
 
 ## 27. Export existing SQLite data to a browsable `fs` tree
 
-Already have a scan sitting in a `.sqlite` database (your project DB or a standalone export)? Turn it into the same **flat, browsable filesystem tree** the live mirror produces ([section 1](#1-mirror-ingested-traffic-findings-to-a-live-filesystem-tree)), so a coding agent (or plain `ls`/`grep`/`jq`) can investigate it with no DB. Use `--format fs` on `export` or `db export`, it writes two sibling directories off the `-o` base (defaulting to `vigolium` in the cwd when no `-o` is given, so `-o run` yields `run-traffic/` + `run-findings/`).
+You can turn a scan in a `.sqlite` database (your project DB or a standalone export) into the same **flat filesystem tree** the live mirror writes ([section 1](#1-mirror-ingested-traffic-findings-to-a-live-filesystem-tree)). You or a coding agent can then read it with `ls`/`grep`/`jq` and no DB. Use `--format fs` on `export` or `db export`. It writes two sibling directories off the `-o` base (default `vigolium` in the current directory), so `-o run` gives `run-traffic/` and `run-findings/`.
 
 ```bash
 # Whole project DB → run-traffic/ + run-findings/
@@ -1333,21 +1333,21 @@ What you get under each `<base>-traffic/<host>/` and `<base>-findings/<host>/`:
 
 | Path | Contents |
 |------|----------|
-| `<base>-traffic/<host>/<id>.req` | Raw request (leading `@target <scheme>://<authority>` line, then the request verbatim, replayable by stripping line 1) |
+| `<base>-traffic/<host>/<id>.req` | Raw request: a leading `@target <scheme>://<authority>` line, then the request verbatim. Strip line 1 to replay it |
 | `<base>-traffic/<host>/<id>.resp.headers` | Status line + response headers |
-| `<base>-traffic/<host>/<id>.resp.body` | Response body (gzip-decoded so it greps clean) |
-| `<base>-traffic/<host>/index.json` | Flat, jq-friendly array of ids → method/url/status/content-type (+ top severity) |
+| `<base>-traffic/<host>/<id>.resp.body` | Response body, gzip-decoded so you can grep it |
+| `<base>-traffic/<host>/index.json` | Flat array that maps id to method/url/status/content-type and top severity, readable with `jq` |
 | `<base>-findings/<host>/<id>.md` | Each finding, cross-linked to its `.req` file |
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Ids are zero-padded and assigned in `sent_at` order, so re-exports are reproducible. This is the one-shot counterpart to the server's live `--mirror-fs` ([section 1](#1-mirror-ingested-traffic-findings-to-a-live-filesystem-tree)): `export` writes a one-shot `index.json` array, the mirror appends to `index.jsonl`. `export` honors `--search`/`--severity`/`--limit`; `db export` adds the full `--host`/`--status`/`--method`/`--path`/`--scan-uuid`/`--from`/`--to` filter set (scoped to the active project). `--split-by-host` is a no-op here, `fs` already splits by host. To read a colleague's export without merging it into your DB first, see [section 4](#4-import-external-scan-data-into-the-database).
+  Ids are zero-padded and assigned in `sent_at` order, so re-exports give the same ids. This is the one-shot version of the server's live `--mirror-fs` ([section 1](#1-mirror-ingested-traffic-findings-to-a-live-filesystem-tree)). `export` writes one `index.json` array, and the mirror appends to `index.jsonl`. `export` honors `--search`/`--severity`/`--limit`. `db export` adds the full `--host`/`--status`/`--method`/`--path`/`--scan-uuid`/`--from`/`--to` filter set (scoped to the active project). `--split-by-host` has no effect here, because `fs` already splits by host. To read a colleague's export without merging it into your DB first, see [section 4](#4-import-external-scan-data-into-the-database).
 </Callout>
 
 ---
 
 ## 28. "Where did my missing-security-header findings go?"
 
-As of **v0.5.0** the 14 modules tagged `hygiene` do not run below `--intensity deep`. They report a *missing best-practice control* rather than an exploitable condition — absent security headers, weak TLS protocol and cipher policy, cookie and session-cookie attributes, the CSP / HSTS / SRI / Permissions-Policy / COOP audits — and they fire on nearly every response, so on a crawl of any size they contributed one near-identical Info/Low row per URL and buried the findings worth triaging.
+As of **v0.5.0** the 14 modules tagged `hygiene` do not run below `--intensity deep`. They report a *missing best-practice control*, not an exploitable condition. They cover absent security headers, weak TLS protocol and cipher policy, cookie and session-cookie attributes, and the CSP / HSTS / SRI / Permissions-Policy / COOP audits. They fire on nearly every response, so a crawl got one near-identical Info/Low row per URL, and those rows hid the findings worth triaging.
 
 ```bash
 # Turn them back on, three ways
@@ -1360,14 +1360,14 @@ vigolium scan -t https://example.com --module-id security-headers-missing
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `--module-tag hygiene` is usually what you want for a compliance-shaped report: it turns this family back on **without** also raising every other module's aggressiveness tier the way `--intensity deep` does. `dynamic-assessment.hygiene_modules: false` suppresses them even at `deep`. The scan banner reports how many were suppressed, and the [full list](/native-scan/modules-reference#hardening-advisories-hygiene) is in the module reference. The Info-tier fingerprints, endpoint/param observers, `surface-scoring` and `clickjacking-detect` are **not** in this set and still run at every intensity.
+  For a compliance report, use `--module-tag hygiene`. It turns these modules back on **without** raising every other module's aggressiveness tier as `--intensity deep` does. `dynamic-assessment.hygiene_modules: false` suppresses them even at `deep`. The scan banner reports how many were suppressed, and the module reference has the [full list](/native-scan/modules-reference#hardening-advisories-hygiene). The Info-tier fingerprints, endpoint/param observers, `surface-scoring` and `clickjacking-detect` are **not** in this set and still run at every intensity.
 </Callout>
 
 ---
 
 ## 29. Reclaim disk from interrupted scans
 
-Every scan allocates its scratch under one root and removes the whole thing on exit, so a run that finishes — or is interrupted — cleans up after itself. `vigolium kit tmp-clean` (**v0.5.0**) collects what is *already* there: scratch from runs that were killed, and the loose per-store directories earlier versions wrote straight into the system temp directory.
+Every scan puts its temporary files under one root and removes the root on exit, including when you interrupt it. `vigolium kit tmp-clean` (**v0.5.0**) collects what is *already* there: temporary files from runs that were killed, and the per-store directories that earlier versions wrote straight into the system temp directory.
 
 ```bash
 vigolium kit tmp-clean                   # collect scratch idle for 6h or more
@@ -1376,17 +1376,17 @@ vigolium kit tmp-clean -j                # the same, as JSON
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  The backlog gets large: one workstation had 71,614 leftover dedup directories totalling 108 GB, plus 3,384 stranded Chromium profiles worth 104 GB from the spidering browser. It was also a **startup cost** — Vigolium's dependencies used to sweep the whole temp directory on every invocation, so the litter slowed down every command in proportion to how much of it there was. Only names Vigolium itself allocates are touched, and only entries untouched for `--max-age`, so a scan running right now never loses its scratch. See [the toolbox](/others/kit#tmp-clean).
+  The leftovers can get large. One workstation had 71,614 dedup directories totalling 108 GB, plus 3,384 Chromium profiles worth 104 GB from the spidering browser. They also **slowed startup**, because Vigolium's dependencies used to sweep the whole temp directory on every command. `tmp-clean` only touches names that Vigolium allocates, and only entries untouched for `--max-age`, so a running scan never loses its files. See [the toolbox](/others/kit#tmp-clean).
 </Callout>
 
 ---
 
 <Callout icon="key" color="#8B5CF6" iconType="regular">
-  **Oh dear, you actually read to the end.** Here's the secret the config file
-  kept nudging you toward: by default every Vigolium request announces itself
-  with a `Vigolium/<version>` User-Agent, so a friendly blue team can spot your
-  authorized scan in their logs in seconds. Go full ninja only when you *mean*
-  to be sneaky:
+  **By default, every Vigolium request identifies itself.** It sends a
+  `Vigolium/<version>` User-Agent, so a blue team can find your authorized
+  scan in their logs.
+  Change the User-Agent only when the engagement
+  calls for it:
 
   ```bash
   # Persist it in your config

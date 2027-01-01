@@ -1,10 +1,10 @@
 ---
-title: "Web UI & Vigolium Server"
-description: "Start Vigolium's server with vigolium server to run the built-in Web UI, back the Burp Suite extension, and expose a REST API for viewing results and triggering scans."
+title: "Web UI & Vigolium server"
+description: "Run vigolium server for the built-in Web UI, the Burp Suite extension, and a REST API for viewing results and starting scans."
 icon: "desktop"
 ---
 
-`vigolium server` starts the Vigolium server: one process that serves the built-in **Web UI**, backs the **Burp Suite extension**, and exposes a full **REST API**. It's the hub every non-CLI surface talks to — the UI, Burp, and any script you write all read and write the same local database.
+`vigolium server` starts one process. It serves the built-in **Web UI**, backs the **Burp Suite extension**, and exposes a **REST API**. The UI, Burp, and any script you write all read and write the same local database through it.
 
 ```bash
 vigolium server
@@ -42,10 +42,10 @@ vigolium server -A
 ```
 
 <Callout icon="triangle-exclamation" color="#dc2626">
-  **`-A` / `--no-auth` runs the server with no authentication.** Every `/api/*` route — including endpoints that trigger scans and read stored findings and traffic — becomes callable by anyone who can reach the port. Only use `-A` on `localhost` for local development, and **never expose an `-A` server to the internet or an untrusted network.** For shared, remote, or production use, always start with `VIGOLIUM_API_KEY` (or `server.auth_api_key` in config) set and bind to a trusted interface.
+  **`-A` / `--no-auth` runs the server with no authentication.** Anyone who can reach the port can call every `/api/*` route, including endpoints that start scans and read stored findings and traffic. Only use `-A` on `localhost` for local development. **Never expose an `-A` server to the internet or an untrusted network.** For shared, remote, or production use, set `VIGOLIUM_API_KEY` (or `server.auth_api_key` in config) and bind to a trusted interface.
 </Callout>
 
-The default bind address is `0.0.0.0`, so if you must reach the server from another machine, keep authentication on and prefer restricting the bind with `--host` plus a firewall or reverse proxy. Retrieve the active key at any time:
+The default bind address is `127.0.0.1` (since v0.5.3). To reach the server from another machine, pass `--host`, keep authentication on, and put a firewall or reverse proxy in front. Retrieve the active key at any time:
 
 ```bash
 vigolium config ls server.auth_api_key --force
@@ -53,15 +53,15 @@ vigolium config ls server.auth_api_key --force
 
 ## What you can do in the Web UI
 
-The Web UI gives you a visual workspace for the data Vigolium stores in its local database. Use it when you want to explore results, tune scans, or work across projects without staying in the terminal.
+The Web UI shows the data Vigolium stores in its local database. Use it to read results, tune scans, and work across projects outside the terminal.
 
 - View project-level scan summaries and severity breakdowns.
 - Browse, search, and filter findings.
-- Open finding details with request, response, payload, and evidence context.
-- Review HTTP records collected from CLI scans, API ingestion, or proxy ingestion — filter them by source (scan, ingestion, proxy) with the records source dropdown, and copy any request as a ready-to-run `curl` command.
+- Open a finding to see its request, response, payload, and evidence.
+- Review HTTP records collected from CLI scans, API ingestion, or proxy ingestion. Filter them by source (scan, ingestion, proxy) with the records source dropdown, and copy any request as a `curl` command.
 - See available scanner modules, including active and passive modules.
 - Start new scans and monitor scan progress.
-- Modify scope and scanner configuration from the server-backed config surface.
+- Change scope and scanner configuration.
 
 <Columns cols={2}>
   <Frame caption="Findings list with filtering">
@@ -74,9 +74,9 @@ The Web UI gives you a visual workspace for the data Vigolium stores in its loca
 
 ## Start scans from the dashboard
 
-Use the scan controls to launch a background scan against a URL, imported traffic, or records already stored in the project. The Web UI sends the request to the same server API that powers `vigolium scan`, so the scan output lands in the same database and appears in the findings views as soon as results are written.
+Use the scan controls to start a background scan against a URL, imported traffic, or records already stored in the project. The Web UI calls the same server API that the CLI and your scripts can use. The output goes to the same database and appears in the findings views as Vigolium writes it.
 
-When starting a scan, you can tune common options such as:
+When you start a scan, you can set common options such as:
 
 - Target URL or stored HTTP records.
 - Scan strategy and intensity.
@@ -90,7 +90,7 @@ When starting a scan, you can tune common options such as:
 
 ## Use it with the Burp Suite extension
 
-`vigolium server` is also the local backend for the **Vigolium Burp extension** — running the server is the setup step for using Burp with Vigolium. The extension connects to your running server, forwards traffic through `/api/ingest-http`, and launches native and agentic scans from Burp's context menus, so findings appear in both Burp and the Web UI because everything is stored in the same database.
+`vigolium server` is also the local backend for the **Vigolium Burp extension**, so start the server before you use Burp with Vigolium. The extension connects to your running server, forwards traffic through `/api/ingest-http`, and starts native and agentic scans from Burp's context menus. Findings appear in both Burp and the Web UI because they share one database.
 
 ```bash
 # Start a server for the Burp extension to connect to
@@ -98,19 +98,19 @@ export VIGOLIUM_API_KEY=my-secret-key
 vigolium server
 ```
 
-Point the extension at the **Server URL** (`http://127.0.0.1:9002`) and paste in the API key — then browse, forward proxy traffic, and dispatch scans straight from Burp.
+Point the extension at the **Server URL** (`http://127.0.0.1:9002`) and paste in the API key. Then browse, forward proxy traffic, and start scans from Burp.
 
 <Card title="Using Vigolium with Burp Suite" icon="puzzle-piece" href="/getting-started/burp-suite" horizontal>
-  Install the extension, forward proxy traffic, dispatch native and agentic scans, and use the bidirectional live bridge — see the dedicated guide.
+  Install the extension, forward proxy traffic, start native and agentic scans, and use the bidirectional live bridge. See the dedicated guide.
 </Card>
 
 <Card title="Using Vigolium with Caido" icon="plug" href="/getting-started/caido-plugin" horizontal>
-  The same workflows from Caido: install `caido-vigolium.zip`, forward proxied traffic, dispatch scans from the palette, and drive the same live bridge with `--caido-bridge-url`.
+  Caido has the same workflows. Install `caido-vigolium.zip`, forward proxied traffic, start scans from the palette, and use the same live bridge with `--caido-bridge-url`.
 </Card>
 
 ## REST API for results and scans
 
-Everything the Web UI and the Burp extension do is backed by a documented REST API, so you can drive Vigolium from scripts, CI, or a coding agent. All `/api/*` routes require `Authorization: Bearer <API_KEY>` unless the server was started with `-A`.
+A documented REST API backs everything the Web UI and the Burp extension do, so you can run Vigolium from scripts, CI, or a coding agent. All `/api/*` routes require `Authorization: Bearer <API_KEY>` unless you started the server with `-A`.
 
 **View results:**
 
@@ -150,13 +150,13 @@ curl -s -X POST http://localhost:9002/api/agent/run/swarm \
   -d '{ "target": "https://example.com" }'
 ```
 
-The API also covers ingestion, scope, projects, modules, config, OAST interactions, and scan status/history. See the [API overview](/api-references/overview) for the full surface, and the [Scan](/api-references/scan), [Findings](/api-references/findings), and [HTTP Records](/api-references/http-records) references for request/response fields. A live Swagger UI is served at `http://localhost:9002/swagger/` while the server runs.
+The API also covers ingestion, scope, projects, modules, config, OAST interactions, and scan status and history. See the [API overview](/api-references/overview) for every endpoint, and the [Scan](/api-references/scan), [Findings](/api-references/findings), and [HTTP records](/api-references/http-records) references for request and response fields. The running server has a live Swagger UI at `http://localhost:9002/swagger/`.
 
 ## Review available modules
 
-The dashboard exposes the module registry so you can see what Vigolium can test before launching a scan. Use module search and filters to find checks by vulnerability class, technology, resource cost, or module type.
+The dashboard lists the modules, so you can see what Vigolium tests before you start a scan. Search and filter to find checks by vulnerability class, technology, resource cost, or module type.
 
-For CLI parity, you can list modules from the terminal too:
+You can list modules from the terminal too:
 
 ```bash
 vigolium module ls
@@ -171,11 +171,11 @@ curl -s http://localhost:9002/api/modules \
   -H "Authorization: Bearer my-secret-key" | jq .
 ```
 
-See [Modules reference](/native-scan/modules-reference) for scanner module concepts and [Modules API](/api-references/modules) for API fields.
+See [Modules reference](/native-scan/modules-reference) for how scanner modules work and [Modules API](/api-references/modules) for API fields.
 
 ## Adjust configuration
 
-Configuration changes made through the Web UI use the same server configuration model described in the CLI docs. Use the UI when you want to adjust scan behavior interactively, then keep durable settings in `~/.vigolium/vigolium-configs.yaml`.
+The Web UI changes the same server configuration that the CLI docs describe. Use the UI to adjust scan behavior interactively, and keep long-term settings in `~/.vigolium/vigolium-configs.yaml`.
 
 Common configuration tasks include:
 
@@ -185,4 +185,4 @@ Common configuration tasks include:
 - Adjusting CORS or server behavior.
 - Reviewing project-level data separation.
 
-For complete configuration details, see [Configuration](/getting-started/configuration) and [Running the Server](/server-mode/running-the-server).
+For complete configuration details, see [Configuration](/getting-started/configuration) and [Running the server](/server-mode/running-the-server).

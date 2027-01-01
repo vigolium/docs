@@ -1,14 +1,14 @@
 ---
-title: "Running the Server"
-description: "Run Vigolium as a persistent REST API server for traffic ingestion, scan triggers, and agent runs."
+title: "Running the server"
+description: "Run Vigolium as a REST API server for traffic ingestion, scans, and agent runs."
 icon: "server"
 ---
 
-## What is Server Mode
+## What is server mode
 
-Vigolium can run as a persistent REST API server, accepting traffic ingestion, scan triggers, and agent runs via HTTP endpoints. Server mode is useful for team workflows where multiple users share a scanning backend, CI/CD integration where automated pipelines submit traffic and retrieve findings, and building custom tooling on top of Vigolium's API.
+Vigolium can run as a REST API server that accepts traffic, starts scans, and runs agents over HTTP. Use server mode when a team shares one scanner, when CI/CD pipelines submit traffic and fetch findings, or when you build your own tools on the API.
 
-## Starting the Server
+## Starting the server
 
 ```bash
 # Start with an API key
@@ -39,16 +39,16 @@ vigolium server --burp-bridge-url http://127.0.0.1:9009
 The server listens on `127.0.0.1:9002` by default.
 
 <Warning>
-  **The default bind changed in v0.5.3: `0.0.0.0` → `127.0.0.1`.** A server started with no `--host` is now reachable only from the machine it runs on. Pass `--host 0.0.0.0`, or set `$VIGOLIUM_SERVER_HOST`, to expose it on purpose.
+  **The default bind changed in v0.5.3 from `0.0.0.0` to `127.0.0.1`.** You can reach a server started with no `--host` only from the machine it runs on. To expose it, pass `--host 0.0.0.0` or set `$VIGOLIUM_SERVER_HOST`.
 
-  A deployment that relied on the old default — a container whose port was published, a VM reached over a VPN — will look like the server never started. It did; it is just not listening where you are looking.
+  If you relied on the old default, for example in a container with a published port or a VM behind a VPN, the server will look like it never started. It is running, but it listens only on loopback.
 </Warning>
 
-**The scan-on-receive spill queue** lives at `~/.vigolium/server-queue/` and **resumes on restart**, so work queued while the server was down is not lost. `--discard-queued` drops what a previous run left behind; tasks older than 24 h are always dropped. The server also prunes stale `status.json` files at start, the same pass `vigolium log ls --reap` runs.
+**The scan-on-receive queue** is stored at `~/.vigolium/server-queue/` and **resumes on restart**, so you do not lose queued work. `--discard-queued` drops what a previous run left behind. Vigolium always drops tasks older than 24 h. The server also prunes stale `status.json` files at start, as `vigolium log ls --reap` does.
 
-## Narrowing the Exposed Surface
+## Limiting what the server exposes
 
-For shared, public, or demo deployments, these flags remove whole classes of endpoint rather than relying on auth alone:
+For shared, public, or demo deployments, these flags remove whole groups of endpoints, so you don't rely on auth alone:
 
 ```bash
 vigolium server --view-only          # reads only — no scanning, ingestion, agent, or write endpoints
@@ -59,44 +59,44 @@ vigolium server --demo-only          # expose only the demo read allowlist
 
 | Flag | Effect |
 |---|---|
-| `--view-only` | Read-only mode: scanning, ingestion, agent runs, and every write endpoint are disabled |
-| `--no-agent` | Disables all agent endpoints **and** agent subprocess warm-session pooling |
+| `--view-only` | Read-only mode. Turns off scanning, ingestion, agent runs, and every write endpoint |
+| `--no-agent` | Turns off all agent endpoints **and** agent subprocess warm-session pooling |
 | `--disable-warm-session` | Keeps agent endpoints but turns off warm-session pooling only |
 | `--no-swagger` | Disables the Swagger UI and the API spec endpoint (config: `server.disable_swagger`) |
 | `--demo-only` | Exposes only `GET /api/findings[/:id]`, `/api/http-records[/:uuid]`, `/api/modules`, `/api/stats`, `/api/extensions[/:name\|/docs]` |
 | `--alternative-ingest-key <key>` | Extra API key accepted **only** on the ingestion endpoints (repeatable) |
 
-`--alternative-ingest-key` is how a collector (a Burp extension, a CI job, a proxy sidecar) pushes traffic without holding the main API key — issue it a dedicated ingest-only key and rotate it independently:
+`--alternative-ingest-key` lets a collector (a Burp extension, a CI job, a proxy sidecar) send traffic without holding the main API key. Give it an ingest-only key that you can rotate separately:
 
 ```bash
 vigolium server --alternative-ingest-key collector-key-1 --alternative-ingest-key ci-key-2
 ```
 
 <Note>
-  `--catchup-threads` and `--disable-catchup` still appear in `--help` but are deprecated no-ops — catch-up scanning is disabled.
+  `--catchup-threads` and `--disable-catchup` still appear in `--help` but are deprecated and do nothing. Catch-up scanning is off.
 </Note>
 
-## Live Filesystem Mirror
+## Live filesystem mirror
 
-`vigolium server --mirror-fs <dir>` (config `server.mirror_fs_path`) mirrors every saved HTTP record and finding to a flat filesystem tree **as it is persisted**, in addition to the database. This lets an external tool or coding agent read ingested Burp/proxy traffic as plain files in real time:
+`vigolium server --mirror-fs <dir>` (config `server.mirror_fs_path`) writes every saved HTTP record and finding to a flat directory tree **as it saves them**, as well as to the database. An external tool or coding agent can then read ingested Burp/proxy traffic as plain files in real time:
 
 ```bash
 vigolium server --mirror-fs ./mirror
 ```
 
-Every record and finding lands under `./mirror/traffic/<host>/…` and `./mirror/findings/<host>/…` using the same layout as the [`fs` export format](/getting-started/output-and-reporting#filesystem-fs) — per-host `<id>.req`, `<id>.resp.headers`, `<id>.resp.body`, and finding `<id>.md` files cross-linked to the request that produced them.
+The server writes every record and finding under `./mirror/traffic/<host>/…` and `./mirror/findings/<host>/…`. The layout is the same as the [`fs` export format](/getting-started/output-and-reporting#filesystem-fs): per-host `<id>.req`, `<id>.resp.headers`, `<id>.resp.body`, and finding `<id>.md` files that link to the request that produced them.
 
-- The mirror's indexes are append-only `index.jsonl` (one JSON object per line — `tail -f`/`grep` it live), as opposed to the one-shot export's `index.json` array.
-- Per-host id numbering resumes from the existing tree across server restarts.
-- The writer runs on a background goroutine and never blocks the database save path, so mirroring adds no latency to ingestion.
+- The mirror's indexes are append-only `index.jsonl` files with one JSON object per line, so you can `tail -f` or `grep` them live. The one-shot export writes an `index.json` array instead.
+- After a restart, the server continues the per-host id numbering from the existing tree.
+- The writer runs on a background goroutine and never blocks the database save, so mirroring adds no latency to ingestion.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  The mirror is opt-in and server-only — CLI scans are unaffected. To produce the same tree as a one-shot export from a finished scan or the database, use `--format fs` (see [Output and Reporting](/getting-started/output-and-reporting#filesystem-fs)).
+  The mirror is opt-in and works only in the server, not in CLI scans. To write the same tree once from a finished scan or the database, use `--format fs` (see [Output and reporting](/getting-started/output-and-reporting#filesystem-fs)).
 </Callout>
 
-## Scan on Receive
+## Scan on receive
 
-`--scan-on-receive` runs the scanner against every ingested request as it is persisted, so forwarded Burp/proxy traffic is analyzed in place without a separate scan command:
+`--scan-on-receive` scans every ingested request as the server saves it, so forwarded Burp/proxy traffic needs no separate scan command:
 
 ```bash
 # Full active + passive assessment on every ingested request
@@ -107,29 +107,29 @@ vigolium server --scan-on-receive --passive-only
 ```
 
 <Warning>
-  **Spell it `--scan-on-receive`, not `-S`.** As of v0.4.5, `-S` means `--stateless` on every other Vigolium command; on `server` and `ingest` it survives only as a **deprecated alias** for `--scan-on-receive`, and warns when used.
+  **Write `--scan-on-receive`, not `-S`.** As of v0.4.5, `-S` means `--stateless` on every other Vigolium command. On `server` and `ingest` it is a **usage error** as of v0.5.3.
 </Warning>
 
-- `--passive-only` restricts scan-on-receive to **passive modules only** — the safest way to analyze forwarded traffic in place.
-- Combining `--passive-only` with `--full-native-scan-on-receive` still crawls (discovery + spidering send requests); for zero active traffic, use `--scan-on-receive` without the full-native flag.
+- `--passive-only` limits scan-on-receive to **passive modules**. This is the safest way to analyze forwarded traffic.
+- `--passive-only` with `--full-native-scan-on-receive` still crawls, because discovery and spidering send requests. For no active traffic at all, use `--scan-on-receive` without the full-native flag.
 
-## Live Proxy Bridge
+## Live proxy bridge
 
-`--burp-bridge-url <url>` connects the server to a running proxy through its loopback live-bridge listener — either the [`burp-vigolium`](https://github.com/vigolium/burp-vigolium) Burp extension or the [`caido-vigolium`](https://github.com/vigolium/caido-vigolium) Caido plugin. Live **proxy history** rows are merged into `GET /api/http-records` on the fly, so the Web UI and API see current proxy traffic alongside the database without a separate ingest step:
+`--burp-bridge-url <url>` connects the server to a running proxy through its loopback bridge listener. The proxy is either the [`burp-vigolium`](https://github.com/vigolium/burp-vigolium) Burp extension or the [`caido-vigolium`](https://github.com/vigolium/caido-vigolium) Caido plugin. The server merges live **proxy history** rows into `GET /api/http-records`, so the Web UI and API show current proxy traffic next to the database, with no separate ingest step:
 
 ```bash
 vigolium server --burp-bridge-url http://127.0.0.1:9009
 vigolium server --caido-bridge-url http://127.0.0.1:9009   # alias for the same flag
 ```
 
-- The listener is a loopback-only address the extension/plugin exposes; `http://127.0.0.1:9009` is the default. Enable it under **Vigolium → Bridge** in either tool.
-- `--caido-bridge-url` is an **alias**, not a second flag: both integrations serve one protocol on one port, so which vendor is listening is discovered from the reply rather than declared on the command line.
-- Live rows are labelled `source: burp` or `source: caido` — taken from the `implementation` the listener reports on every reply — and the usual `/api/http-records` filters, sorting, and pagination continue to apply (`?source=caido` selects just those rows). A listener too old to report an implementation is read as `burp`, which is what every bridge record was labelled as before vendor detection existed.
-- Live records carry temporary UUIDs beginning with `burp:` regardless of vendor: that prefix is a routing token meaning "this record lives behind the bridge, not in the database", not a provenance label. `GET /api/http-records/:uuid` resolves them.
-- On a successful merge the response sets `X-Vigolium-Bridge-Source` to the vendor that answered; if the proxy is closed or the listener is unavailable, the server keeps returning database records and sets `X-Vigolium-Burp-Bridge: unavailable`.
-- The `VIGOLIUM_BURP_BRIDGE_URL` env var supplies the same URL as a fallback; the flag overrides it.
+- The listener is a loopback-only address that the extension or plugin opens. The default is `http://127.0.0.1:9009`. Turn it on under **Vigolium > Bridge** in either tool.
+- `--caido-bridge-url` is an **alias**, not a second flag. Both tools use one protocol on one port, and the server learns which one is listening from its reply.
+- Live rows carry `source: burp` or `source: caido`, from the `implementation` that the listener reports on every reply. The usual `/api/http-records` filters, sorting, and pagination still apply (`?source=caido` selects just those rows). If a listener is too old to report an implementation, the server labels its rows `burp`.
+- Live records carry temporary UUIDs beginning with `burp:` for both tools. The prefix means "this record is behind the bridge, not in the database". It does not say which tool the record came from. `GET /api/http-records/:uuid` resolves them.
+- On a successful merge the response sets `X-Vigolium-Bridge-Source` to the tool that answered. If the proxy is closed or the listener is unavailable, the server keeps returning database records and sets `X-Vigolium-Burp-Bridge: unavailable`.
+- The `VIGOLIUM_BURP_BRIDGE_URL` env var supplies the same URL as a fallback. The flag overrides it.
 
-See the [Burp Suite guide](/getting-started/burp-suite) or the [Caido guide](/getting-started/caido-plugin) for the full bidirectional bridge workflow.
+See the [Burp Suite guide](/getting-started/burp-suite) or the [Caido guide](/getting-started/caido-plugin) for the full bridge workflow in both directions.
 
 ## Authentication
 
@@ -141,7 +141,7 @@ Authorization: Bearer my-secret-key
 
 API key resolution order: `VIGOLIUM_API_KEY` env var > `server.auth_api_key` in config file (`~/.vigolium/vigolium-configs.yaml`).
 
-## CORS Configuration
+## CORS configuration
 
 The server's CORS behavior is controlled by `cors_allowed_origins` in `~/.vigolium/vigolium-configs.yaml`:
 
@@ -157,7 +157,7 @@ server:
 | _(empty string)_ | Disables CORS middleware entirely. |
 | `https://app.example.com, https://admin.example.com` | Comma-separated allowlist. Allows credentials. |
 
-## Project Scoping
+## Project scoping
 
 All server operations are scoped to a project via the `X-Project-UUID` request header. If omitted, the default project is used.
 
@@ -171,19 +171,19 @@ curl -X POST http://localhost:9002/api/ingest-http \
 
 All queries (findings, HTTP records, stats, scans) return data scoped to the project specified in the header. See [Projects](/others/projects) for the full multi-tenancy reference.
 
-## API Endpoint Overview
+## API endpoint overview
 
-A condensed view — see the [API References](/others/api-references) index for the full surface.
+This is a short list. See the [API references](/others/api-references) index for every endpoint.
 
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/` | Static UI (no auth required) |
 | GET | `/health` | Health check (no auth required) |
-| GET | `/ready` | Readiness check, pings the database (no auth required) |
+| GET | `/ready` | Readiness check. Pings the database (no auth required) |
 | GET | `/metrics` | Prometheus metrics (no auth required) |
 | GET | `/swagger/*` | Swagger UI and OpenAPI spec (no auth required) |
 | GET | `/server-info` | Server status |
-| POST | `/api/auth/login` | File-based login → bearer token |
+| POST | `/api/auth/login` | File-based login that returns a bearer token |
 | GET | `/api/info` | App info / build metadata |
 | GET | `/api/user/info` | Current user |
 | GET | `/api/projects` | List projects |
@@ -214,7 +214,7 @@ A condensed view — see the [API References](/others/api-references) index for 
 | POST | `/api/agent/run/query` | Single-shot agent prompt execution |
 | POST | `/api/agent/run/autopilot` | Autonomous AI-driven scanning session |
 | POST | `/api/agent/run/swarm` | AI-guided multi-phase vulnerability scan |
-| POST | `/api/agent/run/audit` | Audit/piolium driver dispatcher (`driver: auto\|both\|audit\|piolium`) |
+| POST | `/api/agent/run/audit` | Source-code audit (`driver: auto\|both\|audit\|piolium`) |
 | GET | `/api/agent/status/list` | List agent runs |
 | GET | `/api/agent/status/:id` | Get agent run status (includes full result when completed) |
 | GET | `/api/agent/sessions` | Paginated session history |
@@ -230,11 +230,11 @@ A condensed view — see the [API References](/others/api-references) index for 
 | GET | `/api/extensions` | List loaded extensions |
 | GET, PUT | `/api/extensions/:name` | Read / edit an extension |
 
-## Scan Management via API
+## Scan management via API
 
-After ingesting HTTP records, trigger a vulnerability scan via the API.
+After you ingest HTTP records, start a vulnerability scan through the API.
 
-### Trigger a Scan
+### Trigger a scan
 
 ```bash
 curl -s -X POST http://localhost:9002/api/scans/run \
@@ -255,9 +255,9 @@ curl -s -X POST http://localhost:9002/api/scans/run \
   }' | jq .
 ```
 
-Returns `202 Accepted` with a `scan_uuid` on success, `409 Conflict` if a scan is already running.
+Returns `202 Accepted` with a `scan_uuid` on success, or `409 Conflict` if a scan is already running.
 
-### Check Scan Status
+### Check scan status
 
 ```bash
 # Latest scan, legacy/global endpoint
@@ -269,17 +269,17 @@ curl -s http://localhost:9002/api/scans/SCAN-UUID \
   -H "Authorization: Bearer my-secret-key" | jq .
 ```
 
-### Cancel a Running Scan
+### Cancel a running scan
 
 ```bash
 curl -s -X POST http://localhost:9002/api/scans/SCAN-UUID/stop \
   -H "Authorization: Bearer my-secret-key" | jq .
 ```
 
-See the [API Reference](/api-references/scan) for full request/response details.
+See the [API reference](/api-references/scan) for full request/response details.
 
-## Running AI Agents via API
+## Running AI agents via API
 
-The server exposes agent endpoints that mirror the `vigolium agent` CLI subcommands (query, autopilot, swarm, audit). The audit dispatcher accepts `driver: "auto"|"both"|"audit"|"piolium"` to drive the vigolium-audit harness and/or piolium. Concurrency is bounded by a global heavy/light semaphore plus a per-project heavy cap; new heavy runs return `409 Conflict` when the cap is reached. Set `"stream": true` for real-time SSE output (multi-driver audit streams add a `driver` field per chunk).
+The server has agent endpoints that match the `vigolium agent` CLI subcommands (query, autopilot, swarm, audit). The audit endpoint accepts `driver: "auto"|"both"|"audit"|"piolium"` to run vigolium-audit, piolium, or both. A global heavy/light semaphore and a per-project heavy cap limit concurrency. New heavy runs return `409 Conflict` when the cap is reached. Set `"stream": true` for real-time SSE output (multi-driver audit streams add a `driver` field per chunk).
 
-For full details on agent modes, prompt templates, and API request/response schemas, see the [Agent Mode](/agentic-scan/agent-mode) documentation and the [Agent API Reference](/api-references/agent).
+For details on agent modes, prompt templates, and API request/response schemas, see [Agent mode](/agentic-scan/agent-mode) and the [Agent API reference](/api-references/agent).

@@ -1,50 +1,50 @@
 ---
-title: "Writing Extensions"
-description: "Guide to writing custom scanning extensions for Vigolium in JavaScript, YAML, quick checks, and snippets."
+title: "Writing extensions"
+description: "How to write scanning extensions for Vigolium in JavaScript or YAML, or as quick checks and snippets."
 icon: "code"
 ---
 
-Extensions let you add custom scanning logic to Vigolium without modifying the core scanner. You can write them in **JavaScript** for full flexibility, in **YAML** for declarative pattern matching, or use lightweight **quick checks** and **snippets** for fast iteration.
+Extensions add scanning logic to Vigolium without changing the core scanner. Write them in **JavaScript** for full control or in **YAML** for declarative pattern matching. For small checks, use **quick checks** and **snippets**.
 
 ---
 
-## Table of Contents
+## Table of contents
 
 - [Overview](#overview)
 - [Setup](#setup)
-- [Extension Types](#extension-types)
-- [Writing a JavaScript Extension](#writing-a-javascript-extension)
-  - [Active Module](#active-module-js)
-  - [Passive Module](#passive-module-js)
-  - [Pre-Hook](#pre-hook-js)
-  - [Post-Hook](#post-hook-js)
-- [Writing a YAML Extension](#writing-a-yaml-extension)
-  - [Active Module](#active-module-yaml)
-  - [Passive Module](#passive-module-yaml)
-  - [Pre-Hook](#pre-hook-yaml)
-  - [Post-Hook](#post-hook-yaml)
-- [Quick Checks](#quick-checks)
+- [Extension types](#extension-types)
+- [Writing a JavaScript extension](#writing-a-javascript-extension)
+  - [Active module (JS)](#active-module-js)
+  - [Passive module (JS)](#passive-module-js)
+  - [Pre-hook (JS)](#pre-hook-js)
+  - [Post-hook (JS)](#post-hook-js)
+- [Writing a YAML extension](#writing-a-yaml-extension)
+  - [Active module (YAML)](#active-module-yaml)
+  - [Passive module (YAML)](#passive-module-yaml)
+  - [Pre-hook (YAML)](#pre-hook-yaml)
+  - [Post-hook (YAML)](#post-hook-yaml)
+- [Quick checks](#quick-checks)
 - [Snippets](#snippets)
-- [Context Objects Reference](#context-objects-reference)
-- [API Reference](#api-reference)
-- [Testing Your Extension](#testing-your-extension)
-- [Configuration Reference](#configuration-reference)
-- [Tips and Best Practices](#tips-and-best-practices)
+- [Context objects reference](#context-objects-reference)
+- [API reference](#api-reference)
+- [Testing your extension](#testing-your-extension)
+- [Configuration reference](#configuration-reference)
+- [Tips and best practices](#tips-and-best-practices)
 
 ---
 
 ## Overview
 
-Extensions plug into the scanner pipeline at four points:
+Extensions run at four points of the scanner pipeline:
 
 | Type | Runs when | Use for |
 |---|---|---|
 | `active` | During audit phase | Send payloads, detect vulnerabilities |
 | `passive` | Analyzing captured traffic | Inspect request/response without new traffic |
-| `pre_hook` | Before each request is sent | Modify requests, skip assets, inject headers |
+| `pre_hook` | Before Vigolium sends each request | Modify requests, skip assets, inject headers |
 | `post_hook` | After a finding is emitted | Escalate severity, drop false positives |
 
-All four types are supported in JS, YAML, and (for active/passive) as quick checks or snippets. YAML is simpler for straightforward pattern matching. JS gives you full access to HTTP requests, regex, encoding utilities, the database API, OAST (out-of-band) testing, and optional AI-augmented analysis. Quick checks and snippets are even lighter, ideal for agent-generated or ad-hoc checks.
+JS and YAML support all four types. Quick checks and snippets support active and passive. YAML is simpler for plain pattern matching. JS gives you HTTP requests, regex, encoding utilities, the database API, OAST (out-of-band) testing, and optional AI analysis. Quick checks and snippets are the shortest to write, and suit checks that an agent generates or that you need once.
 
 ---
 
@@ -69,7 +69,7 @@ dynamic-assessment:
 
 ### 2. Place your extension file
 
-Drop any `.js` or `.vgm.yaml` file into your `extension_dir`. Vigolium discovers them automatically on the next scan.
+Put any `.js` or `.vgm.yaml` file into your `extension_dir`. Vigolium finds it on the next scan.
 
 ### 3. Verify it loaded
 
@@ -81,7 +81,7 @@ vigolium ext lint --strict my-ext.js
 
 ### 4. Prove it works before a scan depends on it
 
-Two commands added in v0.5.3 close the loop without pointing anything at a live target.
+Two commands added in v0.5.3 let you test an extension without a live target.
 
 ```bash
 # Run it against one stored record, offline
@@ -95,9 +95,9 @@ vigolium ext test ./my-extensions
 vigolium ext test my-ext.js -j
 ```
 
-**`ext run`** (equivalently `ext eval --record-uuid`) loads one extension exactly as a scan does and calls its handlers against a stored record. The record is **read-only**: `vigolium.db` reads work, while `record.annotate` / `addRemarks` and `vigolium.ingest` return `false`. Every outbound request fails with `network disabled in ext eval; pass --allow-network` and is counted in `network_calls_blocked`. `vigolium.oast` and `vigolium.agent` are unavailable. With no `--handler`, every handler the module's `scanTypes` declare runs. Exit `1` when a handler threw.
+**`ext run`** (or `ext eval --record-uuid`) loads one extension as a scan does and calls its handlers against a stored record. The record is **read-only**. `vigolium.db` reads work, but `record.annotate` / `addRemarks` and `vigolium.ingest` return `false`. Every outbound request fails with `network disabled in ext eval; pass --allow-network`, and `network_calls_blocked` counts them. `vigolium.oast` and `vigolium.agent` are unavailable. Without `--handler`, every handler that the module's `scanTypes` declare runs. It exits `1` if a handler threw.
 
-**`ext test`** runs fixture cases that live beside the extension:
+**`ext test`** runs fixture cases stored next to the extension:
 
 ```
 my-ext.js
@@ -106,25 +106,25 @@ my-ext.fixtures/basic.expect.json        # {"findings": 1, "errors": 0}
 my-ext.fixtures/basic.responses/*.http   # canned responses for an active extension's requests
 ```
 
-`findings` is either a count or a list of matchers that must all match distinct results, in any order: `{"findings": [{"name~": "exposed", "severity": "info", "confidence": "certain"}], "errors": 0}`. Matcher keys are `name~` (substring), `name` (whole), `severity` and `confidence`, all case-insensitive; `errors` defaults to `0`; an unknown key fails the case.
+`findings` is either a count or a list of matchers that must all match distinct results, in any order: `{"findings": [{"name~": "exposed", "severity": "info", "confidence": "certain"}], "errors": 0}`. Matcher keys are `name~` (substring), `name` (whole), `severity` and `confidence`, all case-insensitive. `errors` defaults to `0`. An unknown key fails the case.
 
-A case can carry its expectation inline instead, as a leading `// expect: {...}` comment, alongside `// handler:`, `// insertion:` and `// url:` directives. In a response file, `// match: <text>` serves that response only to a request whose target or body contains the text.
+A case can instead carry its expectation inline, as a leading `// expect: {...}` comment next to the `// handler:`, `// insertion:` and `// url:` directives. In a response file, `// match: <text>` serves that response only to a request whose target or body contains the text.
 
 <Warning>
-  **An `--ext` extension that fails to load now stops the scan (v0.5.3).** The run exits `2` with `error.code: "extension_load_failed"` **before any request is sent**, rather than scanning on without it and producing a clean-looking result that silently skipped your check. `--ext-allow-failures` restores the old behavior.
+  **An `--ext` extension that fails to load now stops the scan (v0.5.3).** The run exits `2` with `error.code: "extension_load_failed"` **before it sends any request**. Before, the scan ran without your check and the result looked clean. `--ext-allow-failures` restores the old behavior.
 
-  Extensions discovered from `extension_dir` are unaffected — only the ones you named explicitly abort the run.
+  This applies only to extensions you name with `--ext`. Extensions found in `extension_dir` don't stop the run.
 
-  `ext lint` tightened at the same time: it loads the file in a side-effect-free full VM, **errors** on missing handlers and exports, and flags unknown YAML keys with suggestions (`extensions.yaml_strict` in config). Top-level extension code is capped at **10 s** at load, so a module that does real work outside its handlers now fails fast instead of stalling every scan that loads it.
+  `ext lint` became stricter in the same release. It loads the file in a full VM without side effects, **errors** on missing handlers and exports, and flags unknown YAML keys with suggestions (`extensions.yaml_strict` in config). Top-level extension code may take at most **10 s** to load, so a module that does real work outside its handlers now fails fast and no longer stalls every scan that loads it.
 </Warning>
 
 <Note>
-  **Module selection reaches extensions now.** `-m` / `--module-id` / `--module-tag` apply to JS and YAML extensions as well as built-in modules, on the CLI and over REST — so `--module-tag custom` runs only your extensions, and a failing one announces itself on the event stream as `extension.failed`.
+  **Module selection now covers extensions.** `-m` / `--module-id` / `--module-tag` apply to JS and YAML extensions as well as built-in modules, on the CLI and over REST. For example, `--module-tag custom` runs only your extensions. If one fails, the event stream reports it as `extension.failed`.
 </Note>
 
 ---
 
-## Extension Types
+## Extension types
 
 ### Module export contract (JS)
 
@@ -143,13 +143,13 @@ Every JS extension must export a `module.exports` object. Required fields:
 
 ---
 
-## Writing a JavaScript Extension
+## Writing a JavaScript extension
 
 JS extensions run inside an embedded Sobek (ES2015+) VM. The global `vigolium` object provides all APIs.
 
-### Active Module (JS)
+### Active module (JS)
 
-Active modules send modified requests to probe for vulnerabilities. Declare which scan granularity you need in `scanTypes`:
+Active modules send modified requests to probe for vulnerabilities. Use `scanTypes` to declare whether the module runs per insertion point, per request, or per host:
 
 - `per_insertion_point`: called once per parameter (query, body, header, cookie)
 - `per_request`: called once per request/response pair
@@ -233,7 +233,7 @@ module.exports = {
 };
 ```
 
-**Return value for active/passive:** an array of finding objects, or `null` if nothing found.
+**Return value for active/passive:** an array of finding objects, or `null` if nothing was found.
 
 Each finding object:
 
@@ -249,9 +249,9 @@ Each finding object:
 
 ---
 
-### Passive Module (JS)
+### Passive module (JS)
 
-Passive modules analyze existing request/response pairs without making new requests. Add a `scope` field to limit to `"request"`, `"response"`, or `"both"` (default).
+Passive modules analyze existing request/response pairs and send no requests. Add a `scope` field to limit them to `"request"`, `"response"`, or `"both"` (default).
 
 ```javascript
 // File: ~/.vigolium/extensions/sensitive_header_leak.js
@@ -288,7 +288,7 @@ module.exports = {
 
 ---
 
-### Pre-Hook (JS)
+### Pre-hook (JS)
 
 Pre-hooks run before each request is sent to a module. Return the modified request, a headers-only patch, or `null` to skip the request entirely.
 
@@ -320,7 +320,7 @@ Return value options:
 
 | Return | Effect |
 |---|---|
-| `request` (unchanged) | Pass through as-is |
+| `request` (unchanged) | Pass through as is |
 | `{ headers: {...} }` | Merge these headers into the request |
 | `{ raw: "GET /..." }` | Replace the entire raw request |
 | `null` | Skip this request (module won't see it) |
@@ -347,7 +347,7 @@ module.exports = {
 
 ---
 
-### Post-Hook (JS)
+### Post-hook (JS)
 
 Post-hooks receive each emitted finding. Return the (possibly modified) result, or `null` to suppress the finding.
 
@@ -387,11 +387,11 @@ module.exports = {
 
 ---
 
-## Writing a YAML Extension
+## Writing a YAML extension
 
-YAML extensions (`.vgm.yaml`) are a declarative alternative for common patterns. They require no programming knowledge and are compiled to the same internal module interface as JS extensions.
+YAML extensions (`.vgm.yaml`) are a declarative alternative for common patterns. They need no programming, and Vigolium compiles them to the same internal module interface as JS extensions.
 
-### Active Module (YAML)
+### Active module (YAML)
 
 Use `rules` to define match-then-emit pairs. Each rule specifies a match condition and the finding to emit when it matches.
 
@@ -437,8 +437,8 @@ rules:
 | `tags` | Classification tags for `--module-tag` filtering |
 | `scan_types` | `per_insertion_point`, `per_request`, `per_host` |
 | `payloads` | List of strings to inject (used with `per_insertion_point`) |
-| `matchers` | List of `MatcherDef`, all applied to the same finding |
-| `matchers_condition` | `or` (default) or `and`, how matchers combine |
+| `matchers` | List of `MatcherDef` entries, all applied to the same finding |
+| `matchers_condition` | `or` (default) or `and`. Sets how matchers combine |
 | `finding` | Single finding emitted when matchers pass |
 | `rules` | List of `{match, finding}` pairs, evaluated independently |
 
@@ -469,9 +469,9 @@ matchers:
 
 ---
 
-### Passive Module (YAML)
+### Passive module (YAML)
 
-Passive YAML modules use the same `rules` structure but do not send new requests:
+Passive YAML modules use the same `rules` structure but send no requests:
 
 ```yaml
 # File: ~/.vigolium/extensions/sensitive_headers.vgm.yaml
@@ -516,9 +516,9 @@ rules:
 
 ---
 
-### Pre-Hook (YAML)
+### Pre-hook (YAML)
 
-Pre-hooks in YAML support header injection, extension skipping, and conditional skipping.
+Pre-hooks in YAML support header injection, skipping by extension, and conditional skipping.
 
 **Inject headers:**
 
@@ -563,12 +563,12 @@ skip_extensions:
 
 | Field | Description |
 |---|---|
-| `add_headers` | Map of header name → value to inject |
-| `skip_extensions` | URL path suffixes that cause the request to be skipped |
+| `add_headers` | Map of header names to the values to inject |
+| `skip_extensions` | URL path suffixes that make Vigolium skip the request |
 | `skip_when.config_empty` | Skip if this config variable is empty |
 | `skip_when.url_contains` | Skip if URL contains any of these strings |
 
-**Template functions available in header values:**
+**Template functions you can use in header values:**
 
 | Template | Expands to |
 |---|---|
@@ -577,7 +577,7 @@ skip_extensions:
 
 ---
 
-### Post-Hook (YAML)
+### Post-hook (YAML)
 
 Post-hooks in YAML can escalate severity or drop findings based on URL patterns.
 
@@ -616,11 +616,11 @@ drop_when:
 
 ---
 
-## Quick Checks
+## Quick checks
 
-Quick checks are the lightest extension format, declarative JSON objects that define "send payload, check response" patterns with zero JavaScript. They're ideal for agent-generated checks and rapid iteration.
+Quick checks are the shortest extension format. They are JSON objects that say "send this payload, check the response", with no JavaScript. They suit checks that an agent generates or that you want to change quickly.
 
-### Per Insertion Point
+### Per insertion point
 
 Inject payloads into each parameter and check the response:
 
@@ -634,7 +634,7 @@ Inject payloads into each parameter and check the response:
 }
 ```
 
-### Per Request / Per Host
+### Per request / per host
 
 Send specific requests and check responses:
 
@@ -651,7 +651,7 @@ Send specific requests and check responses:
 }
 ```
 
-### Match Fields
+### Match fields
 
 Match conditions use OR logic:
 
@@ -667,13 +667,13 @@ Match conditions use OR logic:
 - `id` must be lowercase with hyphens (e.g. `"ssti-jinja2"`)
 - `scan` is one of: `per_insertion_point`, `per_request`, `per_host`
 - `severity` is one of: `critical`, `high`, `medium`, `low`, `info`
-- Quick checks are automatically wrapped into full extension modules at runtime
+- Vigolium wraps quick checks into full extension modules at runtime
 
 ---
 
 ## Snippets
 
-Snippets are a middle ground between quick checks and full extensions, you write just the **function body** (no boilerplate), and it gets wrapped in a module scaffold automatically. Use snippets when you need custom logic or `vigolium.*` API access.
+Snippets sit between quick checks and full extensions. You write just the **function body**, and Vigolium wraps it in a module. Use snippets when you need custom logic or `vigolium.*` API access.
 
 ### Format
 
@@ -686,9 +686,9 @@ Snippets are a middle ground between quick checks and full extensions, you write
 }
 ```
 
-### Available Variables
+### Available variables
 
-Inside the snippet body, you have access to:
+Inside the snippet body, you can use:
 
 | Variable | Description |
 |---|---|
@@ -700,7 +700,7 @@ Inside the snippet body, you have access to:
 | `vigolium.parse` | URL, request, response, HTML parsing |
 | `vigolium.scan` | Module listing, scope, finding creation |
 | `vigolium.source` | Source code access and search |
-| `vigolium.agent` | AI-augmented analysis |
+| `vigolium.agent` | AI analysis |
 | `vigolium.oast` | Out-of-band testing |
 | `vigolium.ingest` | Data ingestion |
 | `vigolium.payloads()` | Built-in payload wordlists |
@@ -710,11 +710,11 @@ Inside the snippet body, you have access to:
 - `id` must be lowercase with hyphens
 - `scan` is one of: `per_insertion_point`, `per_request`, `per_host`
 - `body` contains the function body as a string (newlines escaped as `\n`)
-- The return value follows the same convention as full extensions: array of findings or `null`
+- The return value follows the same rule as full extensions: array of findings or `null`
 
 ---
 
-## Context Objects Reference
+## Context objects reference
 
 ### `ctx`: passed to all active/passive module functions
 
@@ -735,7 +735,7 @@ ctx.response.title     // HTML page title (if applicable)
 
 ### Header objects
 
-`ctx.request.headers`, `ctx.response.headers`, the pre-hook's `request.headers`, the `headers` of every `vigolium.http.*` / session / MCP response, and the YAML `js` matcher's `response.headers` **all behave the same way**, and as of v0.5.3 that behaviour is **case-insensitive**:
+These all behave the same way: `ctx.request.headers`, `ctx.response.headers`, the pre-hook's `request.headers`, the `headers` of every `vigolium.http.*` / session / MCP response, and the YAML `js` matcher's `response.headers`. As of v0.5.3 they are **case-insensitive**:
 
 ```javascript
 headers.get("x-powered-by")      // "PHP/8.1": case-insensitive, null when absent
@@ -752,12 +752,12 @@ headers.raw()                    // { "Set-Cookie": "b=2; Path=/", ... }: the or
 Assigning or deleting a property changes only the JS view. In a pre-hook, returning `{headers: request.headers}` applies just the headers you assigned or deleted.
 
 <Warning>
-  **This replaces the `headers["X-Powered-By"] || headers["x-powered-by"]` dance**, which was the standard workaround and silently missed any third spelling the server chose. If an extension of yours still does it, the fallback is now dead code — but harmless, because both arms hit the same value.
+  **You no longer need `headers["X-Powered-By"] || headers["x-powered-by"]`.** That was the usual workaround, and it missed any third spelling the server used. If your extension still does it, it still works, because both sides return the same value.
 
-  A header whose name collides with a method (`get`, `getAll`, `has`, `entries`, `raw`) or an `Object.prototype` member is **not** exposed as a property, so a hostile server cannot shadow `headers.get`. Read those with `headers.get(name)` or `headers.entries()`.
+  Vigolium does **not** expose a header as a property if its name matches a method (`get`, `getAll`, `has`, `entries`, `raw`) or an `Object.prototype` member. A hostile server therefore cannot shadow `headers.get`. Read those headers with `headers.get(name)` or `headers.entries()`.
 </Warning>
 
-### `insertion`: second arg to `scanPerInsertionPoint`
+### `insertion`: second argument to `scanPerInsertionPoint`
 
 ```javascript
 insertion.name              // "id" (parameter name)
@@ -777,7 +777,7 @@ ctx.record.addRemarks(remarks) // append remarks with deduplication
 
 ---
 
-## API Reference
+## API reference
 
 ### vigolium.log
 
@@ -848,15 +848,15 @@ ctx.record.addRemarks(remarks) // append remarks with deduplication
 
 | Function | Description |
 |---|---|
-| `diff(a, b)` | Line-by-line comparison → `{added, removed, similarity}` |
+| `diff(a, b)` | Line-by-line comparison. Returns `{added, removed, similarity}` |
 | `similarity(a, b)` | Jaccard similarity (0.0-1.0) on word tokens |
-| `diffResponses(a, b)` | Structural HTTP response comparison → `{status_match, body_similarity, header_diff, body_diff, length_diff, likely_same_content}` |
+| `diffResponses(a, b)` | Structural HTTP response comparison. Returns `{status_match, body_similarity, header_diff, body_diff, length_diff, likely_same_content}` |
 
 **HTML:**
 
 | Function | Description |
 |---|---|
-| `cssSelect(html, selector)` | CSS selector query → `[{text, attrs, html}]` |
+| `cssSelect(html, selector)` | CSS selector query. Returns `[{text, attrs, html}]` |
 
 **Token extraction:**
 
@@ -868,7 +868,7 @@ ctx.record.addRemarks(remarks) // append remarks with deduplication
 
 | Function | Description |
 |---|---|
-| `jwtDecode(token)` | Decode JWT without verification → `{header, payload, signature}` |
+| `jwtDecode(token)` | Decode JWT without verification. Returns `{header, payload, signature}` |
 | `jwtEncode(payload, opts?)` | Forge JWT (HS256/HS384/HS512/none) |
 | `jwtExpired(token)` | Check if JWT is expired |
 
@@ -876,20 +876,20 @@ ctx.record.addRemarks(remarks) // append remarks with deduplication
 
 | Function | Description |
 |---|---|
-| `multipart(fields)` | Build multipart/form-data body → `{body, contentType}` |
+| `multipart(fields)` | Build multipart/form-data body. Returns `{body, contentType}` |
 
 **Anomaly detection:**
 
 | Function | Description |
 |---|---|
-| `detectAnomaly(responses)` | Score responses by divergence → `[{index, score}]` |
+| `detectAnomaly(responses)` | Score responses by divergence. Returns `[{index, score}]` |
 
 **Other:**
 
 | Function | Description |
 |---|---|
 | `sleep(ms)` | Sleep for milliseconds |
-| `exec(cmd)` | Execute shell command (requires `allow_exec`) → `{stdout, stderr, exitCode}` |
+| `exec(cmd)` | Execute shell command (requires `allow_exec`). Returns `{stdout, stderr, exitCode}` |
 | `getEnv(name)` / `setEnv(name, value)` | Environment variables |
 | `jsonExtract(json, path)` | Extract value from JSON by path |
 
@@ -897,15 +897,15 @@ ctx.record.addRemarks(remarks) // append remarks with deduplication
 
 | Function | Description |
 |---|---|
-| `url(str)` | Parse URL → `{scheme, host, hostname, port, path, query, fragment, params, segments, template}` |
-| `request(raw)` | Parse raw HTTP request → `{method, path, query, version, headers, body, host, params, cookies}` |
-| `response(raw)` | Parse raw HTTP response → `{status, statusText, version, headers, body, cookies, contentType}` |
-| `headers(str)` | Parse header block → `{name: value}` |
-| `cookies(str)` | Parse Cookie header → `{name: value}` |
-| `query(str)` | Parse query string → `{name: value}` |
-| `json(str)` | Parse JSON string → native value |
-| `form(body)` | Parse URL-encoded form → `{name: value}` |
-| `html(str)` | Parse HTML → `{forms, links, scripts, meta}` |
+| `url(str)` | Parse URL. Returns `{scheme, host, hostname, port, path, query, fragment, params, segments, template}` |
+| `request(raw)` | Parse raw HTTP request. Returns `{method, path, query, version, headers, body, host, params, cookies}` |
+| `response(raw)` | Parse raw HTTP response. Returns `{status, statusText, version, headers, body, cookies, contentType}` |
+| `headers(str)` | Parse header block. Returns `{name: value}` |
+| `cookies(str)` | Parse Cookie header. Returns `{name: value}` |
+| `query(str)` | Parse query string. Returns `{name: value}` |
+| `json(str)` | Parse JSON string. Returns a native value |
+| `form(body)` | Parse URL-encoded form. Returns `{name: value}` |
+| `html(str)` | Parse HTML. Returns `{forms, links, scripts, meta}` |
 
 ### vigolium.http
 
@@ -928,7 +928,7 @@ ctx.record.addRemarks(remarks) // append remarks with deduplication
 | `sessionPool(configs)` | Create named session pool from config map |
 | `followAuth(opts)` | Execute OAuth2 flow (client_credentials, password, code grants) |
 
-Session objects expose: `get()`, `post()`, `request()`, `send()`, `setHeader()`, `removeHeader()`, `getHeaders()`, `getCookies()`, `setCookie()`, `cloneAs()`, `onRequest()`, `onResponse()`, `setAutoRefresh()`.
+Session objects have these methods: `get()`, `post()`, `request()`, `send()`, `setHeader()`, `removeHeader()`, `getHeaders()`, `getCookies()`, `setCookie()`, `cloneAs()`, `onRequest()`, `onResponse()`, `setAutoRefresh()`.
 
 **Batch and replay:**
 
@@ -964,7 +964,7 @@ Session objects expose: `get()`, `post()`, `request()`, `send()`, `setHeader()`,
 
 | Function | Description |
 |---|---|
-| `graphql(url, opts)` | Send GraphQL query/mutation → `{data, errors, raw}` |
+| `graphql(url, opts)` | Send GraphQL query/mutation. Returns `{data, errors, raw}` |
 | `graphqlSchema(url, opts?)` | Fetch introspection schema |
 
 ### vigolium.scan
@@ -1007,21 +1007,21 @@ Session objects expose: `get()`, `post()`, `request()`, `send()`, `setHeader()`,
 
 | Function | Description |
 |---|---|
-| `complete(opts)` | Full control: model, messages, schema, temperature → `{content, model, tokens_in, tokens_out}` |
-| `ask(prompt, opts?)` | Single prompt → text response |
-| `chat(messages, opts?)` | Conversation → text response |
+| `complete(opts)` | Full control: model, messages, schema, temperature. Returns `{content, model, tokens_in, tokens_out}` |
+| `ask(prompt, opts?)` | Send a single prompt. Returns text |
+| `chat(messages, opts?)` | Hold a conversation. Returns text |
 | `generatePayloads(opts)` | Generate context-aware security payloads by type, context, technology, WAF |
-| `analyzeResponse(opts)` | Analyze HTTP exchange for vulnerability → `{vulnerable, confidence, evidence, details}` |
-| `confirmFinding(opts)` | Verify true positive → `{confirmed, confidence, reasoning, false_positive_indicators}` |
-| `run(opts)` | Run an inline olium agent turn (in-process; uses the same provider as `vigolium agent olium`) |
+| `analyzeResponse(opts)` | Analyze HTTP exchange for vulnerability. Returns `{vulnerable, confidence, evidence, details}` |
+| `confirmFinding(opts)` | Verify true positive. Returns `{confirmed, confidence, reasoning, false_positive_indicators}` |
+| `run(opts)` | Run an inline olium agent turn (in-process, with the same provider as `vigolium agent olium`) |
 
-### vigolium.oast (Out-of-Band Testing)
+### vigolium.oast (out-of-band testing)
 
 | Function | Description |
 |---|---|
 | `enabled()` | Check if OAST service is active |
-| `payload(targetURL?, paramName?, injectionType?)` | Generate unique OAST callback URL → `{url}` |
-| `poll(timeoutMs?)` | Wait then return all OAST interactions → `[{protocol, unique_id, remote_address, target_url, parameter_name, module_id, interacted_at}]` |
+| `payload(targetURL?, paramName?, injectionType?)` | Generate unique OAST callback URL. Returns `{url}` |
+| `poll(timeoutMs?)` | Wait then return all OAST interactions. Returns `[{protocol, unique_id, remote_address, target_url, parameter_name, module_id, interacted_at}]` |
 
 ### vigolium.db
 
@@ -1033,7 +1033,7 @@ Session objects expose: `get()`, `post()`, `request()`, `send()`, `setHeader()`,
 | `records.get(uuid)` | Get single record by UUID |
 | `records.getRelated(uuid, opts?)` | Get records with same path template/hostname |
 | `records.annotate(uuid, patch)` | Update risk_score/remarks |
-| `records.grouped(opts?)` | Group by path template for IDOR detection → `[{template, method, records, param_values}]` |
+| `records.grouped(opts?)` | Group by path template for IDOR detection. Returns `[{template, method, records, param_values}]` |
 
 **Findings:**
 
@@ -1048,7 +1048,7 @@ Session objects expose: `get()`, `post()`, `request()`, `send()`, `setHeader()`,
 
 | Function | Description |
 |---|---|
-| `compareResponses(records)` | Anomaly detection across record set → `{all_similar, scores, variant_count, summary}` |
+| `compareResponses(records)` | Anomaly detection across record set. Returns `{all_similar, scores, variant_count, summary}` |
 
 ### vigolium.payloads(type)
 
@@ -1070,11 +1070,11 @@ var domain = vigolium.config.collaborator_domain || "oast.pro";
 
 ---
 
-## Testing Your Extension
+## Testing your extension
 
 ### Run only the extension phase
 
-The fastest way to test your extension against already-ingested traffic without running a full scan:
+The fastest way to test your extension is against traffic you already ingested, without a full scan:
 
 ```bash
 # Run only extensions against existing scan data
@@ -1084,7 +1084,7 @@ vigolium scan --config vigolium-configs.yaml --only extension
 vigolium scan --config vigolium-configs.yaml --only ext
 ```
 
-This skips discovery, spidering, and standard audit modules, only your extensions run against traffic already in the database.
+This skips discovery, spidering, and the built-in audit modules. Only your extensions run, against traffic already in the database.
 
 ### Test against a live target
 
@@ -1100,7 +1100,7 @@ vigolium scan -t https://example.com --only extension --config vigolium-configs.
 
 ### Use a one-off config with a custom extension path
 
-You don't need to copy files to `~/.vigolium/extensions/`. Use `custom_dir` to point directly at your file:
+You don't need to copy files to `~/.vigolium/extensions/`. Point `custom_dir` at your file:
 
 ```bash
 # Point to your extension file via config or inline
@@ -1122,7 +1122,7 @@ dynamic-assessment:
 
 ### Verify your extension loads
 
-Before running a scan, check your extension is discovered and parsed correctly:
+Before you run a scan, check that Vigolium finds and parses your extension:
 
 ```bash
 # List all loaded extensions
@@ -1165,7 +1165,7 @@ vigolium extensions preset reflected_param_scanner
 
 ---
 
-## Configuration Reference
+## Configuration reference
 
 Full `extensions` block options in `vigolium-configs.yaml`:
 
@@ -1206,50 +1206,50 @@ dynamic-assessment:
 
 ---
 
-## Tips and Best Practices
+## Tips and best practices
 
-**Return `null`, not `[]`**: returning an empty array is treated the same as `null`, but `null` is the conventional no-finding signal.
+**Return `null`, not `[]`.** Vigolium treats an empty array the same as `null`, but `null` is the usual way to say "no finding".
 
-**Check for nil before accessing properties:**
+**Check for null before you access properties:**
 ```javascript
 if (!ctx.response || !ctx.response.body) return null;
 ```
 
 **Use `vigolium.utils.randomString` for canaries** to avoid collisions between concurrent extension invocations.
 
-**Keep pre-hooks fast**: they run on every request before any module sees it. Avoid HTTP calls inside pre-hooks.
+**Keep pre-hooks fast.** They run on every request before any module sees it. Avoid HTTP calls inside pre-hooks.
 
-**YAML vs JS vs quick check decision guide:**
-- Use **quick checks** when you need simple payload-and-match patterns with no logic
-- Use **snippets** when you need `vigolium.*` API access but don't want full boilerplate
-- Use **YAML** when you need regex/header/status matching with a fixed finding output
-- Use **JS** when you need: conditional logic, multiple HTTP requests, encoding/decoding, database lookups, session management, or AI-augmented analysis
+**Choosing between YAML, JS, quick checks and snippets:**
+- Use **quick checks** for simple payload-and-match patterns with no logic
+- Use **snippets** when you need the `vigolium.*` API but not a full module
+- Use **YAML** for regex/header/status matching with a fixed finding
+- Use **JS** for conditional logic, multiple HTTP requests, encoding/decoding, database lookups, session management, or AI analysis
 
-**Scope your passive module**: set `scope: "response"` if you only need response data. This avoids unnecessary invocations.
+**Scope your passive module.** Set `scope: "response"` if you need only response data. Vigolium then calls it less often.
 
-**Use `vigolium.config.*`** for secrets and environment-specific values instead of hardcoding them:
+**Use `vigolium.config.*`** for secrets and environment-specific values, and don't hardcode them:
 ```javascript
 var target = vigolium.config.collaborator_domain || "oast.pro";
 ```
 
-**Use built-in payloads** instead of hardcoding wordlists:
+**Use the built-in payloads** before you write your own wordlists:
 ```javascript
 var payloads = vigolium.payloads("xss");
 ```
 
-**Enable response caching** for extensions that make repeated baseline requests:
+**Turn on response caching** for extensions that repeat baseline requests:
 ```javascript
 vigolium.http.cache({ ttl_ms: 30000 });
 var baseline = vigolium.http.cachedGet(url);
 ```
 
-**Use sessions for multi-request flows**: sessions persist cookies and headers:
+**Use sessions for flows with several requests.** Sessions keep cookies and headers:
 ```javascript
 var session = vigolium.http.session({ headers: { "Authorization": "Bearer " + token } });
 session.get(url1);
 session.post(url2, body); // cookies from url1 are sent automatically
 ```
 
-**Avoid hardcoding the extension id** if you plan to distribute extensions, the filename without extension is used as the default ID, which is usually fine.
+**Avoid hardcoding the extension id** if you plan to share extensions. Vigolium uses the filename without its extension as the default ID, which is usually fine.
 
-**Test incrementally**: start with `--only extension` and a small known dataset so your module's `console.log` output is easy to read.
+**Test in small steps.** Start with `--only extension` and a small known dataset, so your module's `console.log` output is easy to read.

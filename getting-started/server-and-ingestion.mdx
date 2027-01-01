@@ -1,10 +1,10 @@
 ---
-title: "Server Mode: Ingesting Data via the API"
-description: "This guide covers how to start Vigolium in server mode and ingest HTTP traffic into the database using the REST API and CLI."
+title: "Server mode: ingesting data via the API"
+description: "Start Vigolium in server mode and ingest HTTP traffic into the database with the REST API and CLI."
 icon: "server"
 ---
 
-## Starting the Server
+## Starting the server
 
 ```bash
 # Start with an API key
@@ -26,12 +26,12 @@ vigolium server -A
 The server listens on `127.0.0.1:9002` by default.
 
 <Warning>
-  **The default bind changed in v0.5.3: `0.0.0.0` → `127.0.0.1`.** Pass `--host 0.0.0.0` (or set `$VIGOLIUM_SERVER_HOST`) to expose it on purpose. A deployment that relied on the old default will look like the server never started — it did, it is just not listening where you are looking.
+  **The default bind changed in v0.5.3 from `0.0.0.0` to `127.0.0.1`.** Pass `--host 0.0.0.0` (or set `$VIGOLIUM_SERVER_HOST`) to expose the server on purpose. If your deployment relied on the old default, the server still starts but answers only on loopback.
 
-  **A non-loopback ingest proxy needs access control.** Bound anywhere but loopback, `--ingest-proxy-port` requires `--proxy-token <secret>` (sent as `Proxy-Authorization`: Basic with any username, or Bearer) or `--proxy-allow <cidr|ip>` (repeatable). An open MITM proxy on a routable address is an open relay that also decrypts TLS.
+  **A non-loopback ingest proxy needs access control.** Bound anywhere but loopback, `--ingest-proxy-port` requires `--proxy-token <secret>` (sent as `Proxy-Authorization`: Basic with any username, or Bearer) or `--proxy-allow <cidr|ip>` (repeatable). Without one, anyone who can reach the address could relay traffic through the proxy, and the proxy also decrypts TLS.
 </Warning>
 
-## CORS Configuration
+## CORS configuration
 
 The server's CORS behavior is controlled by `cors_allowed_origins` in `~/.vigolium/vigolium-configs.yaml`:
 
@@ -47,7 +47,7 @@ server:
 | _(empty string)_ | Disables CORS middleware entirely. |
 | `https://app.example.com, https://admin.example.com` | Comma-separated allowlist. Allows credentials. |
 
-## Project Scoping
+## Project scoping
 
 All server operations are scoped to a project via the `X-Project-UUID` request header. If omitted, the default project is used.
 
@@ -72,13 +72,13 @@ Authorization: Bearer my-secret-key
 
 API key resolution order: `VIGOLIUM_API_KEY` env var > `server.auth_api_key` in config file.
 
-## API Endpoints
+## API endpoints
 
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/` | App info (no auth required) |
 | GET | `/health` | Health check (no auth required) |
-| GET | `/ready` | Readiness check, pings the database (no auth required) |
+| GET | `/ready` | Readiness check. Pings the database (no auth required) |
 | GET | `/metrics` | Prometheus metrics (no auth required) |
 | GET | `/swagger/*` | Swagger UI and OpenAPI spec (no auth required) |
 | GET | `/server-info` | Server status, queue depth, record/finding counts |
@@ -97,7 +97,7 @@ API key resolution order: `VIGOLIUM_API_KEY` env var > `server.auth_api_key` in 
 | POST | `/api/agent/run/query` | Single-shot agent prompt execution |
 | POST | `/api/agent/run/autopilot` | Autonomous AI-driven scanning session |
 | POST | `/api/agent/run/swarm` | AI-guided multi-phase vulnerability scan |
-| POST | `/api/agent/run/audit` | Unified whitebox audit (audit and/or piolium) with `driver: auto\|both\|audit\|piolium` |
+| POST | `/api/agent/run/audit` | White-box audit (audit and/or piolium) with `driver: auto\|both\|audit\|piolium` |
 | POST | `/api/agent/chat/completions` | OpenAI-compatible chat completions (synchronous) |
 | GET | `/api/agent/status/list` | List agent runs |
 | GET | `/api/agent/status/:id` | Get agent run status (includes full result when completed) |
@@ -107,13 +107,13 @@ API key resolution order: `VIGOLIUM_API_KEY` env var > `server.auth_api_key` in 
 | GET | `/api/agent/sessions/:id/artifacts` | List session artifact files |
 | GET | `/api/agent/sessions/:id/artifacts/{name}` | Read a specific artifact |
 
-## Ingesting Data via API
+## Ingesting data via API
 
 The `/api/ingest-http` endpoint accepts multiple input modes. All requests use `POST` with a JSON body.
 
-### Declaring the Pushing Tool
+### Declaring the pushing tool
 
-Records ingested through this endpoint are stored with `source: "ingest-server"` by default — the same label every HTTP client shares. A client can name itself instead, so its traffic stays distinguishable later:
+By default Vigolium stores records from this endpoint with `source: "ingest-server"`, whatever the HTTP client. A client can name itself so you can tell its traffic apart later:
 
 ```bash
 curl -X POST http://localhost:9002/api/ingest-http \
@@ -123,11 +123,11 @@ curl -X POST http://localhost:9002/api/ingest-http \
   -d '{"input_mode": "url", "content": "https://example.com/api/users?id=1"}'
 ```
 
-Accepted values are `burp` and `caido` — the same labels the bridge path writes, so one `--source caido` filter covers traffic that arrived either by Vigolium pulling over the bridge or by the plugin pushing here. The Vigolium [Burp extension](/getting-started/burp-suite) and [Caido plugin](/getting-started/caido-plugin) set it automatically.
+Accepted values are `burp` and `caido`. The bridge writes the same labels, so one `--source caido` filter covers traffic that Vigolium pulled over the bridge and traffic the plugin pushed here. The Vigolium [Burp extension](/getting-started/burp-suite) and [Caido plugin](/getting-started/caido-plugin) set it for you.
 
-The list is a closed allowlist rather than a passthrough, and anything else falls back to `ingest-server`. `source` is not only a display label: it decides which rows scan-on-receive feeds back into a running scan, so a client free to claim `scanner` could silently exclude its own traffic from the scan it just asked for.
+The list is a closed allowlist, and anything else falls back to `ingest-server`. `source` also decides which rows scan-on-receive feeds back into a running scan. A client that could claim `scanner` would exclude its own traffic from the scan it asked for.
 
-### Ingest a Single URL
+### Ingest a single URL
 
 ```bash
 curl -X POST http://localhost:9002/api/ingest-http \
@@ -139,7 +139,7 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }'
 ```
 
-### Ingest Multiple URLs (url_file mode)
+### Ingest multiple URLs (url_file mode)
 
 Pass a newline-separated list of URLs. Lines starting with `#` are treated as comments.
 
@@ -153,7 +153,7 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }'
 ```
 
-### Ingest a curl Command
+### Ingest a curl command
 
 ```bash
 curl -X POST http://localhost:9002/api/ingest-http \
@@ -180,7 +180,7 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }"
 ```
 
-### Ingest a Raw HTTP Request (Burp-style)
+### Ingest a raw HTTP request (Burp-style)
 
 Send a base64-encoded raw HTTP request, optionally with its response:
 
@@ -213,7 +213,7 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }"
 ```
 
-### Ingest a Raw HTTP Request with a URL Hint
+### Ingest a raw HTTP request with a URL hint
 
 Raw HTTP requests don't contain the scheme (`https` vs `http`), and the `Host` header may not match the public hostname (e.g. behind a load balancer). Use the `url` field to provide the correct scheme and host:
 
@@ -230,7 +230,7 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }"
 ```
 
-### Ingest an OpenAPI / Swagger Spec
+### Ingest an OpenAPI / Swagger spec
 
 ```bash
 curl -X POST http://localhost:9002/api/ingest-http \
@@ -256,7 +256,7 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }"
 ```
 
-### Ingest a Postman Collection
+### Ingest a Postman collection
 
 ```bash
 COLLECTION=$(base64 < collection.json)
@@ -270,11 +270,11 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }"
 ```
 
-## Ingesting Data via CLI
+## Ingesting data via CLI
 
-The `vigolium ingest` command supports both remote (server) and local (direct-to-database) modes.
+The `vigolium ingest` command can send to a remote server or write directly to the local database.
 
-### Remote Ingestion (to a running server)
+### Remote ingestion (to a running server)
 
 ```bash
 export VIGOLIUM_API_KEY=my-secret-key
@@ -294,9 +294,9 @@ vigolium ingest -s http://localhost:9002 \
   --input urls.txt --concurrency 20 -r 200
 ```
 
-### Local Ingestion (direct to database)
+### Local ingestion (direct to database)
 
-When `--server` is omitted, requests are fetched and stored directly in the local database:
+When you omit `--server`, Vigolium fetches the requests and stores them in the local database:
 
 ```bash
 # Ingest URLs (fetches each and stores request + response)
@@ -318,7 +318,7 @@ vigolium ingest --input urls.txt --db ./project.db
 vigolium ingest --input urls.txt --project-uuid a1b2c3d4-...
 ```
 
-## Ingesting via Transparent Proxy
+## Ingesting via transparent proxy
 
 Start the server with a proxy port to passively record HTTP traffic:
 
@@ -340,9 +340,9 @@ echo "https://example.com" | httpx -proxy http://localhost:9003
 nuclei -u https://example.com -proxy http://localhost:9003
 ```
 
-All proxied HTTP traffic is automatically recorded in the database. HTTPS CONNECT tunneling is passed through without recording.
+Vigolium records all proxied HTTP traffic in the database. It passes HTTPS CONNECT tunnels through without recording them.
 
-## Querying Ingested Data
+## Querying ingested data
 
 To merge live proxy history into the same traffic API, enable the bridge listener in the Vigolium [Burp extension](/getting-started/burp-suite) or the [Caido plugin](/getting-started/caido-plugin) and start the server with:
 
@@ -350,11 +350,11 @@ To merge live proxy history into the same traffic API, enable the bridge listene
 vigolium server --burp-bridge-url http://127.0.0.1:9009
 ```
 
-`--caido-bridge-url` is an alias for the same flag — both integrations speak one protocol, so which one is listening is discovered rather than declared. The `/api/http-records` examples below then query the combined database and live result set; no separate bridge search route is needed.
+`--caido-bridge-url` is an alias for the same flag. Both integrations use one protocol, and Vigolium detects which one is listening. The `/api/http-records` examples below then query the combined database and live result set. You don't need a separate bridge search route.
 
-Live records are identified by their source, `"source": "burp"` or `"source": "caido"`, taken from the `implementation` the listener reports on every reply (a listener too old to report one is read as Burp). The response also carries `X-Vigolium-Bridge-Source` naming the vendor that answered, so a client can label the merged page without inspecting each row. Filtering by `?source=` works as expected in both directions: `?source=caido` against a Burp listener returns only the database's own Caido rows, and vice versa.
+Live records carry their source, `"source": "burp"` or `"source": "caido"`. Vigolium takes it from the `implementation` the listener reports on every reply, and treats a listener too old to report one as Burp. The response also carries `X-Vigolium-Bridge-Source` with the vendor that answered, so a client can label the merged page without inspecting each row. Filtering by `?source=` works in both directions: `?source=caido` against a Burp listener returns only the database's own Caido rows, and vice versa.
 
-### List HTTP Records
+### List HTTP records
 
 ```bash
 # All records (paginated, default limit=50)
@@ -378,7 +378,7 @@ curl -s "http://localhost:9002/api/http-records?limit=20&offset=40" \
   -H "Authorization: Bearer my-secret-key" | jq .
 ```
 
-### List Findings
+### List findings
 
 ```bash
 # All findings
@@ -398,7 +398,7 @@ curl -s "http://localhost:9002/api/findings?domain=example.com" \
   -H "Authorization: Bearer my-secret-key" | jq .
 ```
 
-### Server Info
+### Server info
 
 ```bash
 curl -s http://localhost:9002/server-info \
@@ -420,11 +420,11 @@ Response:
 }
 ```
 
-## Scan Management via API
+## Scan management via API
 
-After ingesting HTTP records, scan them via the API. To scan target URLs instead, use `POST /api/scans/run`.
+After you ingest HTTP records, scan them via the API. To scan target URLs, use `POST /api/scans/run`.
 
-### Trigger a Scan
+### Trigger a scan
 
 ```bash
 curl -s -X POST http://localhost:9002/api/scan-all-records \
@@ -447,27 +447,27 @@ curl -s -X POST http://localhost:9002/api/scan-all-records \
 
 Returns `202 Accepted` on success, `409 Conflict` if a scan is already running.
 
-### Check Scan Status
+### Check scan status
 
 ```bash
 curl -s http://localhost:9002/api/scan/status \
   -H "Authorization: Bearer my-secret-key" | jq .
 ```
 
-### Cancel a Running Scan
+### Cancel a running scan
 
 ```bash
 curl -s -X POST http://localhost:9002/api/scans/<scan-uuid>/stop \
   -H "Authorization: Bearer my-secret-key" | jq .
 ```
 
-See the [API Reference](/api-references/scan) for full request/response details.
+See the [API reference](/api-references/scan) for full request/response details.
 
-## Running AI Agents via API
+## Running AI agents via API
 
-The agent API provides four run modes that mirror the `vigolium agent` CLI subcommands (query, autopilot, swarm, audit). Concurrency is controlled by `server.agent_heavy_max` and `server.agent_light_max`.
+The agent API has four run modes that match the `vigolium agent` CLI subcommands (query, autopilot, swarm, audit). `server.agent_heavy_max` and `server.agent_light_max` control concurrency.
 
-### Query, Single-Shot Agent Run
+### Query, single-shot agent run
 
 ```bash
 curl -s -X POST http://localhost:9002/api/agent/run/query \
@@ -481,7 +481,7 @@ curl -s -X POST http://localhost:9002/api/agent/run/query \
 
 At least one of `prompt_template`, `prompt_file`, or `prompt` is required. Returns `202 Accepted` on success. Set `"stream": true` for real-time SSE output. The legacy `repo_path` JSON field is still accepted as an alias for `source`.
 
-### Autopilot, Autonomous Scanning
+### Autopilot, autonomous scanning
 
 ```bash
 curl -s -X POST http://localhost:9002/api/agent/run/autopilot \
@@ -495,7 +495,7 @@ curl -s -X POST http://localhost:9002/api/agent/run/autopilot \
   }'
 ```
 
-### Swarm, AI-Guided Multi-Phase Scan
+### Swarm, AI-guided multi-phase scan
 
 ```bash
 curl -s -X POST http://localhost:9002/api/agent/run/swarm \
@@ -511,16 +511,16 @@ curl -s -X POST http://localhost:9002/api/agent/run/swarm \
 
 SSE events are `data:` lines with JSON payloads: `{"type":"chunk","text":"..."}` for real-time output, `{"type":"phase","phase":"..."}` for swarm phase transitions, `{"type":"done","result":{...}}` on completion, or `{"type":"error","error":"..."}` on failure.
 
-> **Provider overrides are CLI-only.** The server resolves the olium provider once from `agent.olium.*` in `vigolium-configs.yaml`. To switch providers on a server-side workload, edit the YAML and reload, there is no per-request provider field.
+> **Provider overrides are CLI-only.** The server resolves the olium provider once from `agent.olium.*` in `vigolium-configs.yaml`. To switch providers on a server-side workload, edit the YAML and reload. There is no per-request provider field.
 
-### List All Agent Runs
+### List all agent runs
 
 ```bash
 curl -s http://localhost:9002/api/agent/status/list \
   -H "Authorization: Bearer my-secret-key" | jq .
 ```
 
-### Check Agent Run Status
+### Check agent run status
 
 ```bash
 curl -s http://localhost:9002/api/agent/status/agt-550e8400... \
@@ -529,9 +529,9 @@ curl -s http://localhost:9002/api/agent/status/agt-550e8400... \
 
 Once the run completes, the response includes a `result` field with the full agent output (raw text, findings, HTTP records).
 
-See [Agent Mode](/agentic-scan/agent-mode) for the full agent documentation (autopilot, swarm, audit, piolium, query, olium) and the [API Reference](/api-references/agent) for request/response details.
+See [Agent mode](/agentic-scan/agent-mode) for the full agent documentation (autopilot, swarm, audit, piolium, query, olium) and the [API reference](/api-references/agent) for request/response details.
 
-## Input Modes Reference
+## Input modes reference
 
 | Mode | Content Field | Description |
 |------|--------------|-------------|

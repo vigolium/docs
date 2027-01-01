@@ -1,10 +1,10 @@
 ---
-title: "Scan Scope - How Modules Are Dispatched"
-description: "Understand how scanner modules are dispatched at insertion-point, request, and host granularity."
+title: "Scan scope: how modules are dispatched"
+description: "How Vigolium dispatches scanner modules per insertion point, per request, and per host."
 icon: "crosshairs"
 ---
 
-Every scanner module declares a **scan scope** that tells the executor *when* and *how often* to invoke it. The scan scope determines the granularity at which the module operates: per parameter, per request, or per host.
+Every scanner module declares a **scan scope** that tells the executor *when* and *how often* to call it: per parameter, per request, or per host.
 
 ```go
 type ScanScope uint8
@@ -19,12 +19,12 @@ const (
 Scopes are a bitmask. A module can declare multiple scopes (e.g., `ScanScopeRequest | ScanScopeInsertionPoint`).
 
 <Note>
-  This is **module dispatch** scope, not host scope. For which *hosts* a scan is allowed to touch - the `--scope-origin` flag - jump to [Host scope](#host-scope) at the bottom of this page.
+  This is **module dispatch** scope, not host scope. To set which *hosts* a scan may touch (the `--scope-origin` flag), see [Host scope](#host-scope) at the bottom of this page.
 </Note>
 
 ---
 
-## Overview Diagram
+## Overview diagram
 
 ```
                         Incoming HttpRequestResponse
@@ -60,13 +60,13 @@ Scopes are a bitmask. A module can declare multiple scopes (e.g., `ScanScopeRequ
 
 ---
 
-## The Three Scopes
+## The three scopes
 
 ### ScanScopeInsertionPoint
 
-**Invoked once for each parameter (insertion point) in the request.**
+**The executor calls the module once for each parameter (insertion point) in the request.**
 
-The executor parses the raw HTTP request, extracts every injectable location, and hands them to the module one at a time. The module receives a single `InsertionPoint` with a `BuildRequest(payload)` method to inject its payload at that exact position.
+The executor parses the raw HTTP request, extracts every injectable location, and hands them to the module one at a time. The module receives a single `InsertionPoint` with a `BuildRequest(payload)` method that injects its payload at that exact position.
 
 #### How it works step by step
 
@@ -81,7 +81,7 @@ Content-Type: application/x-www-form-urlencoded
 query=test&page=1
 ```
 
-**Step 1 - The executor calls `CreateAllInsertionPoints()` and finds 5 insertion points:**
+**Step 1. The executor calls `CreateAllInsertionPoints()` and finds 5 insertion points:**
 
 ```
 ┌─────┬──────────────┬────────────┬──────────┐
@@ -95,7 +95,7 @@ query=test&page=1
 └─────┴──────────────┴────────────┴──────────┘
 ```
 
-**Step 2 - For each insertion point, the executor runs all compatible modules in parallel:**
+**Step 2. For each insertion point, the executor runs all compatible modules in parallel:**
 
 ```
 Insertion Point #1: lang=en (URL_PARAM)
@@ -119,7 +119,7 @@ Insertion Point #3: query=test (BODY_PARAM)
 ... and so on for each insertion point
 ```
 
-**Step 3 - Each module uses `BuildRequest(payload)` to construct the modified request.** Only the target parameter changes; everything else stays the same:
+**Step 3. Each module uses `BuildRequest(payload)` to construct the modified request.** Only the target parameter changes. Everything else stays the same:
 
 ```
 Original:  POST /api/search?lang=en HTTP/1.1  ...  query=test&page=1
@@ -146,9 +146,9 @@ Injected:  POST /api/search?lang=en HTTP/1.1  ...  query=' OR 1=1--&page=1
 | Parameter name (body) | `username=admin` | The key `username` itself |
 | Entire body | Full POST body | The whole body as one blob |
 
-With `includeNested=true` (the default), the executor also discovers **nested structures** - for example, a URL parameter whose value is Base64-encoded JSON will produce additional insertion points for each key inside that JSON.
+With `includeNested=true` (the default), the executor also finds **nested structures**. For example, a URL parameter whose value is Base64-encoded JSON produces an extra insertion point for each key inside that JSON.
 
-Each module also declares which `InsertionPointType`s it accepts (via `AllowedInsertionPointTypes()`), so an SQLi module might only test URL params, body params, and JSON values, while skipping cookies and headers.
+Each module also declares which `InsertionPointType`s it accepts (via `AllowedInsertionPointTypes()`). An SQLi module might test only URL params, body params, and JSON values, and skip cookies and headers.
 
 **Typical vulnerabilities found:**
 - SQL injection (error-based, blind)
@@ -169,15 +169,15 @@ Each module also declares which `InsertionPointType`s it accepts (via `AllowedIn
 
 ### ScanScopeRequest
 
-**Invoked once per unique request/response pair.**
+**The executor calls the module once per unique request/response pair.**
 
-The module receives the entire `HttpRequestResponse` and decides on its own what to modify. It is not given a specific parameter - it has full control over the request structure.
+The module receives the entire `HttpRequestResponse` and decides what to modify. It gets no specific parameter and can change any part of the request.
 
-This scope is used for vulnerabilities that:
+Use this scope for vulnerabilities that:
 - Don't map to a single parameter (e.g., changing the HTTP method, adding new headers)
 - Need cross-parameter context (e.g., comparing timing across multiple params)
 - Test request-level properties (e.g., JWT tokens, CSRF tokens, caching behavior)
-- Internally manage their own parameter iteration for specialized logic
+- Need their own parameter iteration
 
 #### How it works step by step
 
@@ -189,7 +189,7 @@ Host: example.com
 Authorization: Bearer eyJhbGciOiJIUzI1NiJ9...
 ```
 
-**The `forbidden_bypass` module receives the whole request and tries multiple attack vectors itself:**
+**The `forbidden_bypass` module receives the whole request and tries several bypasses itself:**
 
 ```
 Original request → 403 Forbidden
@@ -243,7 +243,7 @@ Test 2 - Weak key:
   Try signing with common secrets ("secret", "password", "") → accepted?
 ```
 
-Notice how none of these attacks target a single parameter - they modify the request structure, headers, method, or tokens. That's why they use `ScanScopeRequest` instead of `ScanScopeInsertionPoint`.
+None of these attacks target a single parameter. They modify the request structure, headers, method, or tokens, so they use `ScanScopeRequest` and not `ScanScopeInsertionPoint`.
 
 **Typical vulnerabilities found:**
 - 403/401 bypass (path tricks, method tampering, header injection)
@@ -270,9 +270,9 @@ Notice how none of these attacks target a single parameter - they modify the req
 
 ### ScanScopeHost
 
-**Invoked once per unique host.**
+**The executor calls the module once per unique host.**
 
-The executor deduplicates by **canonical origin** (`scheme://host:port`) - if 500 requests arrive for `https://example.com`, the module runs only once for that origin. Because the key is the full origin, the same host on a different port is treated independently: `example.com:443` (https), `example.com:8443`, and `example.com:8080` are each scanned on their own, so a `ScanScopeHost` module is no longer suppressed on `:8443`/`:8080` after `:443` claims the `(module, host)` pair. This scope is for expensive one-time checks that apply to the entire origin, not to individual pages or parameters.
+The executor deduplicates by **canonical origin** (`scheme://host:port`). If 500 requests arrive for `https://example.com`, the module runs only once for that origin. The same host on a different port is a different origin: `example.com:443` (https), `example.com:8443`, and `example.com:8080` are each scanned on their own. A `ScanScopeHost` module that ran on `:443` therefore still runs on `:8443` and `:8080`. Use this scope for expensive one-time checks that apply to the entire origin, not to individual pages or parameters.
 
 #### How it works step by step
 
@@ -286,7 +286,7 @@ Request #3:   GET /products?id=42 HTTP/1.1   Host: example.com
 Request #500: GET /about HTTP/1.1            Host: example.com
 ```
 
-**The executor runs each `ScanScopeHost` module only on the first request it sees for each canonical origin (`scheme://host:port`). The remaining 499 requests to the same origin are skipped — but a request to a different scheme/port claims the module afresh:**
+**The executor runs each `ScanScopeHost` module only on the first request it sees for each canonical origin (`scheme://host:port`). It skips the remaining 499 requests to the same origin. A request to a different scheme or port makes the module run again:**
 
 ```
 Request #1 arrives for example.com (first time seen)
@@ -335,15 +335,15 @@ Request #2-500 arrive for example.com
 
 ---
 
-## Hybrid Scope
+## Hybrid scope
 
-A module can declare multiple scopes. Currently, **`oast_probe`** is the only module that does this:
+A module can declare multiple scopes. Currently, only **`oast_probe`** does this:
 
 ```go
 ScanScopeRequest | ScanScopeInsertionPoint
 ```
 
-This means it runs in both modes for maximum coverage:
+It therefore runs in both modes:
 
 ```
 Request: POST /api/webhook?url=https://example.com HTTP/1.1
@@ -371,11 +371,11 @@ Request: POST /api/webhook?url=https://example.com HTTP/1.1
     → Wait for DNS/HTTP callback...
 ```
 
-OAST callbacks can trigger from either parameter-level vectors (SSRF via URL param) or request-level vectors (blind SSRF via Host header), so it needs both scopes.
+OAST callbacks can come from a parameter (SSRF via URL param) or from the request itself (blind SSRF via Host header), so the module needs both scopes.
 
 ---
 
-## What Happens With Different Inputs
+## What happens with different inputs
 
 ### Full request with parameters
 
@@ -523,7 +523,7 @@ Content-Type: application/json
 
 ---
 
-## Execution Order
+## Execution order
 
 For each incoming request, the executor runs scopes in this order:
 
@@ -559,11 +559,11 @@ HttpRequestResponse arrives
              Collect ResultEvent findings
 ```
 
-Passive modules run first (sequentially, since they do no network I/O), then all three active scope categories run concurrently.
+Passive modules run first, one after another, since they do no network I/O. All three active scope categories then run concurrently.
 
 ---
 
-## Choosing a Scope for New Modules
+## Choosing a scope for new modules
 
 | Question | Recommended Scope |
 |----------|------------------|
@@ -573,7 +573,7 @@ Passive modules run first (sequentially, since they do no network I/O), then all
 | Is it a one-time check per target host? | `ScanScopeHost` |
 | Does it need both parameter-level and request-level testing? | Combine with `|` (e.g., `ScanScopeRequest | ScanScopeInsertionPoint`) |
 
-The scope is set in the module constructor:
+Set the scope in the module constructor:
 
 ```go
 func New() *Module {
@@ -592,7 +592,7 @@ func New() *Module {
 
 ## Host scope
 
-A separate question from module dispatch: **which hosts is this scan allowed to touch at all?**
+This is a separate question from module dispatch: **which hosts may this scan touch at all?**
 
 | Mode | A host is in scope when… | `-t https://app.example.com` also admits |
 |------|--------------------------|------------------------------------------|
@@ -601,15 +601,15 @@ A separate question from module dispatch: **which hosts is this scan allowed to 
 | `relaxed` | the candidate's registrable *label* contains the target's | `example.io`, `examplegroup.com`, … |
 | `all` | always | every host in the project |
 
-Resolution is `--scope-origin` → `scope.cli_origin_mode` in config → `balanced`. IP targets always match exactly, whatever the mode.
+Vigolium resolves the mode from `--scope-origin`, then `scope.cli_origin_mode` in config, then `balanced`. IP targets always match exactly in every mode.
 
 <Warning>
-  **The default changed from `relaxed` to `balanced` in v0.4.9.** `relaxed` matches the target's keyword against the *candidate's* registrable label, which admits every brand domain on every TLD - a scan of `app.example.net` pulled in `example.com`, `example.io` and anything else whose label contained "example". In practice those hosts are an organization's SSO/IdP and marketing estate: someone else's infrastructure, never the thing under test. `relaxed` stays available for deliberate brand-wide recon.
+  **The default changed from `relaxed` to `balanced` in v0.4.9.** `relaxed` matches the target's keyword against the *candidate's* registrable label, which admits every brand domain on every TLD. A scan of `app.example.net` pulled in `example.com`, `example.io` and anything else whose label contained "example". In practice those hosts are an organization's SSO/IdP and marketing sites, which belong to someone else and are not what you are testing. `relaxed` is still available for brand-wide recon.
 </Warning>
 
 ### It also decides which *stored* records a scan picks up
 
-This is not only a filter on new traffic. Every assessment phase resolves its work set from the database: distinct origins in the project, minus those the scope matcher rejects, minus those whose `(scheme, port)` does not match a target's. There is no "this scan only" filter, because `http_records` carries no scan id.
+The scope mode also applies to traffic already in the database. Every assessment phase picks its work from the distinct origins in the project. It removes those the scope matcher rejects and those whose `(scheme, port)` does not match a target's. There is no "this scan only" filter, because `http_records` carries no scan id.
 
 So on a database that already holds traffic from earlier scans:
 
@@ -619,19 +619,19 @@ So on a database that already holds traffic from earlier scans:
 vigolium scan -t https://app.example.com --only dynamic-assessment
 ```
 
-Worse, it scans them **first**: the work set is ordered `risk_score DESC, created_at ASC`, so older records outrank the one the seed phase just wrote for your actual target. Under a tight `--scanning-max-duration` the host you named can go untouched.
+Vigolium also scans those stored records **first**. The work is ordered `risk_score DESC, created_at ASC`, so older records come before the one the seed phase just wrote for your target. With a short `--scanning-max-duration`, the host you named may never be scanned.
 
 ### Pick deliberately
 
 | Want | Use |
 |------|-----|
 | Exactly the host named, but keep its stored history | `--scope-origin strict` |
-| Nothing pre-existing at all | [`-S` / `--stateless`](/guides/stateless-scan) (throwaway database) |
+| Nothing pre-existing at all | [`-S` / `--stateless`](/guides/stateless-scan) (temporary database) |
 | Keep state, but separate from other work | `--db <file>` or a distinct `--project` |
-| Deliberate brand-wide recon | `--scope-origin relaxed` |
+| Brand-wide recon | `--scope-origin relaxed` |
 
-The resolved mode is echoed in the `Scope:` line of the scan banner on stderr and recorded as `scope_origin_mode` on the `scan` object, so it is visible in `--format jsonl`, `vigolium export` and the [REST scan endpoints](/api-references/scan). Before v0.5.0 a run that took the default recorded `""` there.
+The scan banner on stderr prints the resolved mode in its `Scope:` line. The `scan` object records it as `scope_origin_mode`, so you can see it in `--format jsonl`, `vigolium export` and the [REST scan endpoints](/api-references/scan). Before v0.5.0 a run that took the default recorded `""` there.
 
 <Note>
-  **Auth walls subtract from scope (v0.4.9).** When a redirect lands on a login or SSO wall, the scan stops at the 3xx and records it, whatever `--redirect-mode` says and whatever host the wall lives on. Before this, a walled scan could spend its entire budget crawling - and credential-POSTing - a third-party identity provider. Each phase reports the walls it hit, with an example target.
+  **Auth walls limit scope (v0.4.9).** When a redirect lands on a login or SSO wall, the scan stops at the 3xx and records it, whatever `--redirect-mode` says and whatever host the wall is on. Before this, a scan could spend its entire budget crawling a third-party identity provider and sending credential POSTs to it. Each phase reports the walls it hit, with an example target.
 </Note>

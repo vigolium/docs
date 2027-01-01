@@ -1,12 +1,12 @@
 ---
-title: "Vigolium API Reference, Config"
-description: "View and update server configuration using dot-notation keys with hot reload support."
+title: "Config API reference"
+description: "View and update server configuration with dot-notation keys. Some sections reload without a restart."
 icon: "gear"
 ---
 
-## GET /api/config, View Configuration
+## GET /api/config: View configuration
 
-Returns the full server configuration as flattened dot-notation key-value pairs. Sensitive values (API keys, passwords, tokens) are redacted by default.
+Returns the full server configuration as flattened dot-notation key-value pairs. It redacts sensitive values (API keys, passwords, tokens) by default.
 
 **Query parameters:**
 
@@ -57,9 +57,9 @@ curl -s 'http://localhost:9002/api/config?show_sensitive=true' | jq .
 
 ---
 
-## POST /api/config, Update Configuration
+## POST /api/config: Update configuration
 
-Updates one or more configuration values using dot-notation keys. Values are coerced to match the existing field type (bool, int, float, string, or comma-separated list). Changes are persisted to the config file on disk.
+Updates one or more configuration values by dot-notation key. Vigolium converts each value to the existing field type (bool, int, float, string, or comma-separated list) and saves the change to the config file on disk.
 
 Reloadable sections (scope, notify, dynamic-assessment, mutation_strategy) take effect immediately. Server and database changes require a restart.
 
@@ -104,7 +104,7 @@ curl -s -X POST http://localhost:9002/api/config \
 
 **Response (partial success):**
 
-If some keys are valid and others are not, valid keys are still applied. The response includes both the updated entries and any errors.
+If some keys are valid and others are not, Vigolium still applies the valid ones. The response lists both the updated entries and any errors.
 
 ```json
 {
@@ -120,12 +120,12 @@ If some keys are valid and others are not, valid keys are still applied. The res
 
 ---
 
-## Config Hot Reload
+## Config hot reload
 
-The server watches the config file (`~/.vigolium/vigolium-configs.yaml`) for changes. When the file is modified, whether by a text editor, the CLI (`vigolium config set`), or any other tool, reloadable sections are automatically applied without restarting the server.
+The server watches the config file (`~/.vigolium/vigolium-configs.yaml`) for changes. When a text editor, the CLI (`vigolium config set`), or any other tool modifies it, the server applies the reloadable sections without a restart.
 
 **Reloadable sections:** `scope`, `notify`, `dynamic-assessment`, `mutation_strategy`
 
-**Non-reloadable sections:** `server`, `database` (a warning is logged; restart required)
+**Non-reloadable sections:** `server`, `database` (the server logs a warning, and you must restart it)
 
-Changes made via the API (`POST /api/config`, `POST /api/scope`) do not trigger a redundant reload.
+Changes made through the API (`POST /api/config`, `POST /api/scope`) do not trigger a second reload.

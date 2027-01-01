@@ -1,24 +1,24 @@
 ---
-title: "Agent Autopilot"
-description: "The autonomous operator: run in legacy mode or opt into durable context rotation, candidate verification, and resumable state."
+title: "Agent autopilot"
+description: "Run an autonomous agent scan in legacy mode, or turn on context rotation, candidate verification, and resumable state."
 icon: "plane"
 ---
 
-`vigolium agent autopilot` is the autonomous agentic scan. One operator decides what to investigate, drives tools (Bash, file I/O, web fetch, browser probes, and first-class Vigolium tools), and halts when it has nothing productive left to do.
+`vigolium agent autopilot` is the autonomous agentic scan. One operator decides what to investigate and calls tools: Bash, file I/O, web fetch, browser probes, and Vigolium's own tools. It halts when it has nothing useful left to do.
 
-The default `legacy` mode keeps one growing conversation. The opt-in `shadow` and `enforced` modes split the run into bounded sections, rebuild each section from durable state, and verify finding candidates in a fresh context. There is still no master/worker phase pipeline; use [Swarm](/agentic-scan/swarm) when you want that structure.
+The default `legacy` mode keeps one growing conversation. The opt-in `shadow` and `enforced` modes split the run into bounded sections, rebuild each section from saved state, and verify finding candidates in a fresh context. There is still no master/worker phase pipeline. Use [Swarm](/agentic-scan/swarm) when you want that structure.
 
 ---
 
 ## Mental model
 
-Think of it as a security analyst sitting at a terminal:
+The operator works as a security analyst at a terminal would:
 
-- The analyst is given a target URL, optional source and reference documentation, and task guidance.
-- They have shell access, file-read access, web access, and the vigolium CLI.
-- They can mine traffic and findings already stored in the project, follow leads, record evidence, and stop when there is nothing more worth digging into.
+- It gets a target URL, optional source and reference documentation, and task guidance.
+- It has shell access, file-read access, web access, and the vigolium CLI.
+- It can read traffic and findings already stored in the project, follow leads, record evidence, and stop when nothing is left to investigate.
 
-The autopilot is exactly that, except the analyst is an LLM and the durable notebook is the project database plus the run's session directory.
+The operator is an LLM. Its notes are in the project database and the run's session directory.
 
 ---
 
@@ -90,8 +90,8 @@ Set `agent.olium.autopilot_mode` in `vigolium-configs.yaml`:
 | Mode | Context behavior | Finding behavior |
 |---|---|---|
 | `legacy` (default) | One growing conversation. No section state is written. | `report_finding` writes directly to the findings table. |
-| `shadow` | Rotates through bounded sections and persists section state. | Findings still land directly, while mirrored candidates are independently graded for comparison. |
-| `enforced` | Rotates through bounded sections and persists section state. | `propose_candidate` replaces `report_finding`; only verifier-confirmed candidates are promoted. |
+| `shadow` | Rotates through bounded sections and persists section state. | Findings are still written directly. Vigolium also grades a copy of each one independently, so you can compare. |
+| `enforced` | Rotates through bounded sections and persists section state. | `propose_candidate` replaces `report_finding`. Only verifier-confirmed candidates are promoted. |
 
 ```yaml
 agent:
@@ -99,9 +99,9 @@ agent:
     autopilot_mode: enforced
 ```
 
-Durable sections rotate after 40 turns or 12 consecutive turns without progress. A new section resets the engine and reconstructs a concise brief from the scratchpad, previous closing note, candidate ledger, and recent actions. Section lifecycle events are appended to `transcript.jsonl`, and rows are stored in `agent_sections` and `agent_finding_candidates`.
+Durable sections rotate after 40 turns or 12 consecutive turns without progress. A new section resets the engine and builds a short brief from the scratchpad, previous closing note, candidate ledger, and recent actions. Vigolium appends section lifecycle events to `transcript.jsonl` and stores rows in `agent_sections` and `agent_finding_candidates`.
 
-Use `shadow` first when you want to compare verifier decisions without changing which findings land. Use `enforced` when you want verification to gate finding creation.
+Use `shadow` first when you want to compare verifier decisions without changing which findings are written. Use `enforced` when a finding must pass verification first.
 
 ---
 
@@ -175,51 +175,51 @@ vigolium agent autopilot -t https://staging.example.com \
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `-t, --target` |, | Target URL (derived from `--input` if omitted) |
-| `--input` |, | Raw input (curl, raw HTTP, Burp XML, base64, URL). Reads stdin if piped |
-| `--record-uuid` |, | Use an HTTP record from the database as the seed input |
-| `--prompt` / positional `[prompt]` |, | Free-text task guidance. With explicit target/source flags it stays verbatim; otherwise the intent parser also derives structured fields from it. |
-| `--prompt-file` |, | Read the task guidance from a file — the **same** channel as `--prompt`, so a long prompt needn't be shell-escaped. Pass the guidance once: combining it with `--prompt` or the positional prompt is an error. |
-| `--plan-file` |, | Prose plus raw HTTP request blocks. Owns task guidance and seed input, so it cannot be combined with `--input`, `--record-uuid`, or a prompt. |
+| `-t, --target` | None | Target URL (derived from `--input` if omitted) |
+| `--input` | None | Raw input (curl, raw HTTP, Burp XML, base64, URL). Reads stdin if piped |
+| `--record-uuid` | None | Use an HTTP record from the database as the seed input |
+| `--prompt` / positional `[prompt]` | None | Free-text task guidance. With explicit target/source flags it stays verbatim. Otherwise the intent parser also derives structured fields from it. |
+| `--prompt-file` | None | Read the task guidance from a file. It is the **same** channel as `--prompt`, so you don't have to shell-escape a long prompt. Pass the guidance once. Combining it with `--prompt` or the positional prompt is an error. |
+| `--plan-file` | None | Prose plus raw HTTP request blocks. It sets task guidance and seed input, so you cannot combine it with `--input`, `--record-uuid`, or a prompt. |
 | `--burp-bridge-url` | `$VIGOLIUM_BURP_BRIDGE_URL` | Import live Burp Proxy history into the project before prior context and pre-scan are built. |
 | `--prior-context` | `auto` | Existing project traffic/findings briefing: `auto` (bounded table), `summary` (one-line pointer), or `off`. |
-| `--knowledge-base` |, | Markdown/text file or directory describing auth, roles, and business logic. Adds a distilled brief plus on-demand document index. |
-| `--knowledge-base-raw` | false | Skip KB distillation and use the deterministic document index only. |
+| `--knowledge-base` | None | Markdown/text file or directory describing auth, roles, and business logic. Adds a short brief plus a document index the agent can read from. |
+| `--knowledge-base-raw` | false | Skip the LLM summary of the knowledge base and use the deterministic document index only. |
 | `--knowledge-base-no-traffic` | false | Treat every knowledge-base file as prose. By default, HTTP-traffic exports found there (HAR, Burp XML, curl, OpenAPI/Swagger, Postman, URL lists, raw HTTP) are parsed and ingested as project traffic. |
-| `--source` |, | Path to application source code (or git URL, auto-cloned). Auto-runs vigolium-audit. |
-| `--files` |, | Specific files to include (relative to `--source`) |
+| `--source` | None | Path to application source code (or git URL, auto-cloned). Auto-runs vigolium-audit. |
+| `--files` | None | Specific files to include (relative to `--source`) |
 | `--intensity` | `balanced` | Preset bundle: `quick` / `balanced` / `deep`. Sets the tool-call budget (quick=150, balanced=750, deep=3000), audit mode, browser, and pre-scan strategy |
-| `--audit` | **`off`** | Vigolium-audit mode: `lite` / `balanced` / `deep` / `mock` / `off`. The nested audit harness is **off by default** since v0.5.3 — ask for it explicitly |
-| `--diff` |, | Focus on changed code (PR URL, `main...branch`, `HEAD~N`) |
-| `--last-commits` |, | Shorthand for `--diff HEAD~N` |
-| `--max-duration` | 6h | Wall-clock cap (intensity preset sets this — quick=1h, balanced=6h, deep=12h). A stop here exits `5` |
-| `--max-commands` | intensity preset | Operator tool-call budget. A stop here exits `5` with `budget_exhausted` — see [Run budgets](#run-budgets) |
+| `--audit` | **`off`** | Vigolium-audit mode: `lite` / `balanced` / `deep` / `mock` / `off`. The nested audit is **off by default** since v0.5.3, so pass this to enable it |
+| `--diff` | None | Focus on changed code (PR URL, `main...branch`, `HEAD~N`) |
+| `--last-commits` | None | Shorthand for `--diff HEAD~N` |
+| `--max-duration` | 6h | Wall-clock cap. The intensity preset sets it: quick=1h, balanced=6h, deep=12h. A stop here exits `5` |
+| `--max-commands` | intensity preset | Operator tool-call budget. A stop here exits `5` with `budget_exhausted`. See [Run budgets](#run-budgets) |
 | `--token-budget` | 0 (no cap) | Cap on cumulative input + output tokens |
 | `--max-cost-usd` | 0 (no cap) | Cap on estimated spend, priced per turn from provider usage |
 | `--preflight-timeout` | 15s | Deadline of the provider preflight ping (`60s` for a local Ollama / LM Studio endpoint) |
-| `--no-preflight` | false | Skip the provider preflight ping; a missing or broken provider then fails on the first real call |
-| `--auth-file` |, | Session auth file for the run (also on `agent swarm`) |
+| `--no-preflight` | false | Skip the provider preflight ping. A missing or broken provider then fails on the first real call |
+| `--auth-file` | None | Session auth file for the run (also on `agent swarm`) |
 | `--triage` | false | Run an AI triage pass over findings after the scan (confirm real issues vs false positives) |
-| `--skill` |, | Force-load these skills by name, bypassing the pre-flight selection (repeatable or comma-separated) |
-| `--skill-tag` |, | Force-load every skill carrying one of these tags (e.g. `xss,idor`) |
-| `--no-skill-filter` | false | Load the full skill set; skip the pre-flight skill selection |
-| `--db-isolate` | false | Scan into a private temporary database, then merge results into `--db` at the end (lets parallel runs share one DB; SQLite only). Ignored with a warning under `-S`, which keeps no database to merge |
-| `-S, --stateless` | false | Run the whole autopilot into a throwaway temporary database, then materialize `--format` outputs from it. Mirrors `vigolium scan -S`. See [Throwaway runs and reports](#throwaway-runs-and-reports). |
+| `--skill` | None | Force-load these skills by name, bypassing the pre-flight selection (repeatable or comma-separated) |
+| `--skill-tag` | None | Force-load every skill carrying one of these tags (e.g. `xss,idor`) |
+| `--no-skill-filter` | false | Load the full skill set and skip the pre-flight skill selection |
+| `--db-isolate` | false | Scan into a private temporary database, then merge results into `--db` at the end, so parallel runs can share one DB (SQLite only). Ignored with a warning under `-S`, which keeps no database to merge |
+| `-S, --stateless` | false | Run the whole autopilot in a temporary database, then write `--format` outputs from it, as `vigolium scan -S` does. See [Temporary runs and reports](#temporary-runs-and-reports). |
 | `--format` | `console` | Comma-list of outputs to write from a `-S` run: `console`, `jsonl`, `html`, `report`, `pdf`, `sarif`, `sqlite`, `fs`. A file-producing format is an error without `-S`. |
-| `-o, --output` | `vigolium-result/vigolium-autopilot` | Shared base path for the `-S` export; each `--format` appends its own extension. Only applies with `-S`. |
-| `--piolium` |, | Run piolium audit instead of vigolium-audit when `--source` is set (`lite`/`balanced`/`deep`/`longshot`/…); empty auto-picks piolium when `pi` is installed |
-| `--no-prescan` | false | Skip the native pre-scan that seeds http_records before the operator (target-only runs; no-op with `--source`) |
+| `-o, --output` | `vigolium-result/vigolium-autopilot` | Shared base path for the `-S` export. Each `--format` appends its own extension. Only applies with `-S`. |
+| `--piolium` | None | Run piolium audit instead of vigolium-audit when `--source` is set (`lite`/`balanced`/`deep`/`longshot`/…). Empty auto-picks piolium when `pi` is installed |
+| `--no-prescan` | false | Skip the native pre-scan that seeds http_records before the operator starts (target-only runs, no effect with `--source`) |
 | `--no-preflight-discovery` | false | Skip pre-flight discovery and OpenAPI/Swagger ingestion. |
 | `--no-post-halt-verify` | false | Accept `halt_scan` without the route-gap probe and possible operator re-entry. |
-| `--resume` |, | Resume a durable run by AgenticScan UUID; restores its run identity/state and skips audit and pre-scan preparation. |
+| `--resume` | None | Resume a durable run by AgenticScan UUID. Restores its identity and state and skips audit and pre-scan preparation. |
 | `--session-dir` | generated | Pin the directory for `transcript.jsonl`, `runtime.log`, scratchpad, and tool results. |
-| `--transcript` |, | Copy the completed transcript to another path while retaining the in-session copy. |
+| `--transcript` | None | Copy the completed transcript to another path while retaining the in-session copy. |
 | `--headed` | false | Hidden debugging flag that shows browser windows for pre-scan, probes, and browser subprocesses. |
 | `--upload-results` | false | Upload session bundle to cloud storage on completion |
 | `--provider` | *(config)* | Olium provider override |
 | `--model` | *(config)* | Model id override |
 | `--oauth-cred` / `--oauth-token` / `--llm-api-key` | *(config)* | Provider credential overrides |
-| `--system-prompt` / `--system-prompt-file` |, | Fully replace the built-in autopilot system prompt; the file takes precedence. |
+| `--system-prompt` / `--system-prompt-file` | None | Fully replace the built-in autopilot system prompt. The file takes precedence. |
 | `--dry-run` | false | Render prompt without launching agent |
 | `--show-prompt` | false | Print rendered prompt to stderr before executing |
 | `--disable-guardrail` | false | Skip the prompt-safety classifier on the natural-language prompt (use only when a known-good prompt is refused) |
@@ -227,9 +227,9 @@ vigolium agent autopilot -t https://staging.example.com \
 
 The CLI no longer exposes `--focus`, `--instruction`, `--instruction-file`, `--browser`, `--credentials`, or the other auth-intent flags. Put that information in `--prompt` (or the positional prompt). Browser tooling is always available, and the intent parser extracts login details and browser requirements. The REST API keeps its structured `focus`, `instruction`, `browser`, and credential fields for programmatic callers.
 
-### Throwaway runs and reports
+### Temporary runs and reports
 
-`-S/--stateless` runs the whole autopilot into a throwaway temporary database — your project DB is left untouched — then materializes `--format` outputs from it, mirroring `vigolium scan -S`. Use it for a one-off assessment you want as files rather than as project state:
+`-S/--stateless` runs the whole autopilot in a temporary database and leaves your project DB untouched. It then writes `--format` outputs from it, as `vigolium scan -S` does. Use it for a one-off assessment that you want as files:
 
 ```bash
 vigolium agent autopilot --stateless \
@@ -238,23 +238,23 @@ vigolium agent autopilot --stateless \
   --intensity deep --prompt-file prompt.md
 ```
 
-`--format` accepts a comma-separated list of `console`, `jsonl`, `html`, `report`, `pdf`, `sarif`, `sqlite`, `fs` — exactly the same set `vigolium scan -S` accepts, from the same shared list. With more than one format, `-o/--output` is a shared **base path** and each format appends its own extension; with no `-o`, the base defaults to `vigolium-result/vigolium-autopilot`. The exported `.sqlite` reopens directly:
+`--format` accepts a comma-separated list of `console`, `jsonl`, `html`, `report`, `pdf`, `sarif`, `sqlite`, `fs`, the same set as `vigolium scan -S`. With more than one format, `-o/--output` is a shared **base path** and each format adds its own extension. With no `-o`, the base defaults to `vigolium-result/vigolium-autopilot`. You can reopen the exported `.sqlite` directly:
 
 ```bash
 vigolium finding -S --db vigolium-result/vigolium-autopilot.sqlite --min-severity high
 ```
 
-The operator's own `vigolium` subprocesses inherit the throwaway database (via `VIGOLIUM_DB_PATH`), and so do the native scans it launches — so nothing the run does leaks into your project database.
+The operator's own `vigolium` subprocesses and the native scans it starts use the temporary database too (via `VIGOLIUM_DB_PATH`), so nothing from the run reaches your project database.
 
 <Warning>
-  A file-producing `--format` (anything but `console`) is a **hard error without `-S`**. A persisted agentic run has no live output writer, so there is nothing to materialize — export the project database afterwards instead (the export covers the whole active project):
+  A `--format` that writes a file (anything but `console`) is a **hard error without `-S`**, because a persisted agentic run has no live output writer. Export the project database afterwards. The export covers the whole active project:
 
   ```bash
   vigolium export --format html,markdown -o report
   ```
 </Warning>
 
-`-S` is rejected alongside `--db` and `--resume` — a database you name by hand is never silently discarded, and a resumed run restores its target, scratchpad, and prior findings from the project database, which a throwaway one does not have. `--db-isolate` is the exception: since v0.4.8 it is **ignored with a warning** rather than rejected, because its destination is implicit and `-S` keeps no database to merge from. Under a multi-app natural-language prompt, every app runs into the same scratch database and the combined result is exported once.
+Vigolium rejects `-S` with `--db` or `--resume`. It never discards a database you name by hand, and a resumed run needs the target, scratchpad, and prior findings from the project database. `--db-isolate` is the exception. Since v0.4.8 Vigolium **ignores it with a warning**, because `-S` keeps no database to merge from. With a multi-app natural-language prompt, every app runs in the same temporary database and Vigolium exports the combined result once.
 
 ---
 
@@ -279,47 +279,47 @@ POST /api/agent/run/autopilot
 }
 ```
 
-`EffectiveSourcePath()` accepts either `source` or the legacy `repo_path` JSON field. The server resolves provider/model from `agent.olium.*` by default; pass `api_key`, `oauth_token`, `oauth_cred_file`, or `oauth_cred_json` on the same request to override per call. Returns `202 Accepted` with `{agentic_scan_uuid, status}`. Set `stream: true` for an SSE response.
+`EffectiveSourcePath()` accepts either `source` or the legacy `repo_path` JSON field. The server resolves provider/model from `agent.olium.*` by default. Pass `api_key`, `oauth_token`, `oauth_cred_file`, or `oauth_cred_json` on the same request to override per call. Returns `202 Accepted` with `{agentic_scan_uuid, status}`. Set `stream: true` for an SSE response.
 
-The REST schema still exposes structured `focus`, `instruction`, `browser`, and authentication fields. CLI-only orchestration flags added in v0.3.1—`--resume`, `--knowledge-base`, `--prior-context`, `--burp-bridge-url`, `--session-dir`, and `--transcript`—are not request fields on this endpoint.
+The REST schema has structured `focus`, `instruction`, `browser`, and authentication fields. This endpoint does not accept the CLI-only flags added in v0.3.1: `--resume`, `--knowledge-base`, `--prior-context`, `--burp-bridge-url`, `--session-dir`, and `--transcript`.
 
 ---
 
 ## What the agent actually has access to
 
-The autopilot is **not** restricted to the vigolium CLI. The engine ships a generic agentic toolset, and — once a project database is wired — a set of first-class vigolium scanner/record tools on top of it. Much of the security-specific behavior still comes from the system prompt and skills, not just the tool surface.
+The autopilot is **not** restricted to the vigolium CLI. The engine has a generic agentic toolset and, once it has a project database, a set of vigolium scanner and record tools. The system prompt and skills determine much of its security-specific behavior.
 
 | Tool             | Notes                                                                 |
 | ---------------- | --------------------------------------------------------------------- |
 | `bash`           | Unsandboxed shell. Catastrophic patterns (e.g. `rm -rf /`) hard-rejected. |
 | `read_file`      | Read-only. Parallelizable.                                            |
-| `write_file`     | Side-effect; serial only.                                             |
-| `edit_file`      | Side-effect; serial only.                                             |
+| `write_file`     | Side effect. Serial only.                                             |
+| `edit_file`      | Side effect. Serial only.                                             |
 | `ls`             | Parallelizable.                                                       |
 | `grep`           | Parallelizable.                                                       |
 | `glob`           | Parallelizable.                                                       |
-| `web_fetch`      | Under autopilot the capture variant persists an `http_record` per fetch (`http` mode returns a `record_uuid`; `browser` mode captures every XHR/fetch), so it is **not** read-only and runs serial — it is not part of the parallel fan-out. |
+| `web_fetch`      | Under autopilot the capture variant stores an `http_record` per fetch. `http` mode returns a `record_uuid`, and `browser` mode captures every XHR/fetch. It is therefore **not** read-only and runs serially. |
 | `load_skill`     | Pulls a skill body by name (skills are indexed in the system prompt). |
-| `halt_scan`      | Autopilot-only. Sets `HaltSignal`, engine exits naturally next turn.  |
-| `report_finding` | Legacy/shadow modes. Writes a `Finding` row scoped to the AgenticScan UUID. Accepts `record_uuids[]` linking the proving `http_records`; shadow mode also mirrors a candidate for independent grading. |
-| `propose_candidate` | Enforced mode only. Persists the claim and evidence for a fresh-context verifier; only confirmed candidates are promoted to findings. |
-| `update_plan` / `remember` | Autopilot-only. Durable scratchpad plan and notes that survive section rotation and resume. |
+| `halt_scan`      | Autopilot-only. Sets `HaltSignal`, and the engine exits on the next turn. |
+| `report_finding` | Legacy/shadow modes. Writes a `Finding` row scoped to the AgenticScan UUID. Accepts `record_uuids[]` linking the `http_records` that prove it. Shadow mode also stores a candidate for independent grading. |
+| `propose_candidate` | Enforced mode only. Persists the claim and evidence for a fresh-context verifier. Only confirmed candidates are promoted to findings. |
+| `update_plan` / `remember` | Autopilot-only. Saved plan and notes that survive section rotation and resume. |
 
-When a project database is wired (always the case for a real autopilot run) the agent also gets **first-class vigolium tools** from `pkg/olium/vigtool/`, so it doesn't have to shell out to the CLI for common scanner actions:
+With a project database, which every real autopilot run has, the agent also gets **Vigolium's own tools** from `pkg/olium/vigtool/`. It then doesn't have to shell out to the CLI for common scanner actions:
 
 | Tool | Notes |
 | ---- | ----- |
-| `run_native_scan` / `run_module` / `run_extension` / `list_modules` | Launch native scans, single modules, or JS extensions; enumerate the module catalog. |
+| `run_native_scan` / `run_module` / `run_extension` / `list_modules` | Start native scans, single modules, or JS extensions, and list the modules. |
 | `query_records` / `inspect_record` | Explore stored `http_records` and their insertion points. |
-| `replay_request` | Send a mutated record; persists the exchange as an `olium-replay` `http_record` and returns `replay_record_uuid` (feed it back into `report_finding` via `record_uuids`). |
-| `send_raw_http` | Exact-bytes socket primitive for smuggling / desync / CRLF; scope-gated to the target. |
-| `attack_kit` | Read-only, non-mutating starter-payload catalog per attack class. Its Redis gopher PoC is a harmless `PING` probe (v0.2.5 changed it from a destructive `FLUSHALL`), so the agent can't wipe target data. |
-| `oast_poll` / `oast_mint` | Poll for and mint OAST callbacks for blind payloads. |
+| `replay_request` | Send a mutated record. Stores the exchange as an `olium-replay` `http_record` and returns `replay_record_uuid`, which the agent passes to `report_finding` via `record_uuids`. |
+| `send_raw_http` | Sends exact bytes over a socket for smuggling / desync / CRLF. It can only reach in-scope targets. |
+| `attack_kit` | Read-only catalog of starter payloads per attack class. Its Redis gopher PoC is a harmless `PING` probe (v0.2.5 changed it from a destructive `FLUSHALL`), so the agent can't wipe target data. |
+| `oast_poll` / `oast_mint` | Create OAST callbacks for blind payloads and poll for hits. |
 | `list_sessions` / `get_session` / `list_findings` / `update_finding` | Query and annotate prior runs and findings. |
-| `list_auth_sessions` / `auth_session_lookup` / `browser_auth` | Reuse auth sessions; `browser_auth` drives interactive login (only when `agent-browser` is on `$PATH`). |
-| `search_burp_items` / `inspect_burp_item` | Read-only, server runs only — search / inspect the live Burp site map or Proxy history over an operator-enabled bridge listener; never modifies Burp. |
+| `list_auth_sessions` / `auth_session_lookup` / `browser_auth` | Reuse auth sessions. `browser_auth` performs an interactive login (only when `agent-browser` is on `$PATH`). |
+| `search_burp_items` / `inspect_burp_item` | Server runs only. Search and inspect the live Burp site map or Proxy history over a bridge listener that the operator enabled. Read-only, so they never modify Burp. |
 
-The model still decides when to invoke `vigolium scan-url`, `vigolium finding`, etc. via `bash` for anything not covered by a first-class tool. See the [olium tools reference](/agentic-scan/olium#tools) for the full surface.
+For anything these tools don't cover, the model decides when to call `vigolium scan-url`, `vigolium finding`, etc. via `bash`. See the [olium tools reference](/agentic-scan/olium#tools) for every tool.
 
 ---
 
@@ -329,7 +329,7 @@ The model still decides when to invoke `vigolium scan-url`, `vigolium finding`, 
 
 1. CLI override (`--provider`)
 2. Config file (`agent.olium.provider` in `vigolium-configs.yaml`)
-3. Default → `openai-compatible` with `gemma4:latest` (a local Ollama endpoint)
+3. Default: `openai-compatible` with `gemma4:latest` (a local Ollama endpoint)
 
 Supported provider IDs:
 
@@ -341,19 +341,19 @@ Supported provider IDs:
 | `openai-api-key`       | `gpt-5.5`            | `--llm-api-key` / `$OPENAI_API_KEY`                       |
 | `openai-responses`     | `gpt-5.5`            | `--llm-api-key` / `$OPENAI_API_KEY` (public OpenAI Responses API, `/v1/responses`) |
 | `anthropic-cli`        | `claude-opus-5`    | The local `claude` binary on `$PATH` (alias: `anthropic-claude-cli`) |
-| `anthropic-claude-sdk-bridge` | Claude Code default | Logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar (`--bridge-bin` override); no key |
+| `anthropic-claude-sdk-bridge` | Claude Code default | Logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar (`--bridge-bin` override). No key |
 | `anthropic-compatible` | via `custom_provider.model_id` | `custom_provider.base_url` (Anthropic Messages `/v1/messages` gateway / proxy) |
 | `anthropic-vertex`     | `claude-opus-5`    | GCP service-account JSON + project/location               |
-| `google-vertex`        | `gemini-2.5-pro`     | Same GCP creds; routes `gemini-*` models                  |
-| `openai-compatible`    | `gemma4:latest`      | `custom_provider.base_url` (Ollama, OpenRouter, LM Studio, vLLM, …); `api_key` optional |
+| `google-vertex`        | `gemini-2.5-pro`     | Same GCP creds. Serves `gemini-*` models                  |
+| `openai-compatible`    | `gemma4:latest`      | `custom_provider.base_url` (Ollama, OpenRouter, LM Studio, vLLM, …). `api_key` is optional |
 
-Prompt caching (`EnablePromptCache: true`) is set on the engine; only the Anthropic providers and the Codex OAuth provider actually emit cache markers — `openai-compatible` (including Ollama), `openai-api-key`, and `openai-responses` ignore them.
+The engine sets prompt caching (`EnablePromptCache: true`). Only the Anthropic providers and the Codex OAuth provider emit cache markers. `openai-compatible` (including Ollama), `openai-api-key`, and `openai-responses` ignore the setting.
 
 ---
 
 ## Intensity presets
 
-`--intensity` bundles several settings; explicit flags always override.
+`--intensity` sets several options at once. Explicit flags always override it.
 
 | Preset     | `MaxCommands` | `Timeout` | `Vigolium-audit mode` | `Browser` |
 | ---------- | ------------- | --------- | --------------------- | --------- |
@@ -361,13 +361,13 @@ Prompt caching (`EnablePromptCache: true`) is set on the engine; only the Anthro
 | `balanced` (default) | 500 | 6h        | `balanced`            | on        |
 | `deep`     | 1500          | 12h       | `deep`                | on        |
 
-`MaxCommands` is the autopilot's own turn cap (the agent's `DefaultAutopilotMaxTurns` is 200; intensity overrides it). When the cap is hit the run ends with an error event — the model didn't get to halt cleanly. `agent.olium.max_turns` applies to the shorter, non-autopilot engine uses (swarm phases, source analysis, query), not to autopilot.
+`MaxCommands` is the autopilot's own turn cap (the agent's `DefaultAutopilotMaxTurns` is 200, and intensity overrides it). When the run reaches the cap, it ends with an error event because the model did not halt by itself. `agent.olium.max_turns` applies to the shorter engine uses (swarm phases, source analysis, query), not to autopilot.
 
 ---
 
 ## Run budgets
 
-Four independent caps bound a run. Hitting any of them **stops the run and finalizes it** — summary, triage and transcript are all written — then exits `5`.
+Four independent caps limit a run. Reaching any of them **stops the run and finalizes it**. Vigolium writes the summary, triage and transcript, then exits `5`.
 
 | Flag | Caps | Default |
 |---|---|---|
@@ -382,44 +382,44 @@ vigolium agent autopilot -t https://app.example --token-budget 2000000 -j
 ```
 
 <Warning>
-  **Exit `5` is not a crash.** A budget stop means the run did everything it had room for and then wrapped up cleanly; `error.code` is `budget_exhausted` (or `timed_out` for `--max-duration`), and `status` on the run document says so. **Read the findings** rather than retrying blind — a retry with the same budget reaches the same wall.
+  **Exit `5` is not a crash.** A budget stop means the run used its budget and then finished cleanly. `error.code` is `budget_exhausted` (or `timed_out` for `--max-duration`), and `status` on the run document says so. **Read the findings** before you retry. A retry with the same budget stops at the same point.
 
-  Before v0.5.1 a `--max-commands` stop (or a context overflow) exited *early*, skipping the summary, triage and transcript, so the work done up to that point was largely wasted.
+  Before v0.5.1, a `--max-commands` stop or a context overflow exited *early* and skipped the summary, triage and transcript.
 </Warning>
 
-**Provider preflight.** A run pings its provider before starting real work, so a missing key or a dead endpoint fails in seconds instead of mid-scan. `--preflight-timeout` sets the deadline (`0` = `agent.olium.preflight_timeout`, default `15s`; `60s` for a local Ollama / LM Studio endpoint) and `--no-preflight` skips it — a broken provider then fails on the first real call instead.
+**Provider preflight.** A run pings its provider before starting real work, so a missing key or a dead endpoint fails in seconds. `--preflight-timeout` sets the deadline (`0` = `agent.olium.preflight_timeout`, default `15s`, or `60s` for a local Ollama / LM Studio endpoint). `--no-preflight` skips the ping, and a broken provider then fails on the first real call.
 
 ## Halt conditions
 
 The autopilot exits in one of these ways:
 
-1. **Natural halt**: model calls `halt_scan`. The current turn is allowed to finish; the engine then sees no further tool calls on the next turn and emits `EventRunDone`. `Result.Halted=true`, `HaltReason` populated.
-2. **Quiet halt**: model finishes a turn with no tool calls and no `halt_scan`. Treated as a natural stop.
+1. **Natural halt**: the model calls `halt_scan`. The current turn finishes, the engine sees no further tool calls on the next turn, and it emits `EventRunDone` with `Result.Halted=true` and `HaltReason` set.
+2. **Quiet halt**: the model finishes a turn with no tool calls and no `halt_scan`. Vigolium treats this as a natural stop.
 3. **Budget exhausted**: `--max-commands`, `--token-budget` or `--max-cost-usd` ran out. The run **finalizes** and exits `5` with status `budget_exhausted`.
-4. **Timed out**: `--max-duration` elapsed. Finalizes the same way; exit `5`, `error.code: "timed_out"`.
+4. **Timed out**: `--max-duration` elapsed. Finalizes the same way, with exit `5` and `error.code: "timed_out"`.
 5. **Context cancelled**: SIGINT/SIGTERM. Engine teardown cancels in-flight tools.
 
 <Note>
-  **A run where the model simply stopped calling tools reports `stalled`**, with a warning and a "never called a tool" diagnosis — not "natural stop" (v0.5.1). The server marks such runs **degraded**. A model that got stuck repeating itself is cut off rather than streamed until the provider's output ceiling.
+  **A run where the model stopped calling tools reports `stalled`** (v0.5.1), with a warning and a "never called a tool" diagnosis. It no longer reports "natural stop". The server marks such runs **degraded**. Vigolium cuts off a model that repeats itself, so it no longer streams until the provider's output ceiling.
 </Note>
 
-A separate **finding rate-limit** lives inside `report_finding` in legacy/shadow mode:
+`report_finding` has its own **rate limit** in legacy/shadow mode:
 
 - soft warning at 50 findings (still saved)
-- hard cap at 200 (rejected with an `IsError` result that nudges the model toward `halt_scan`)
+- hard cap at 200 (rejected with an `IsError` result that tells the model to call `halt_scan`)
 
 ---
 
 ## Findings and candidate persistence
 
-In `legacy` mode, every successful `report_finding` call writes a finding directly. `shadow` keeps that behavior and mirrors a candidate. In `enforced` mode, the operator writes only a candidate; the post-run verifier promotes confirmed candidates.
+In `legacy` mode, every successful `report_finding` call writes a finding directly. `shadow` does the same and also stores a candidate. In `enforced` mode, the operator writes only a candidate, and the post-run verifier promotes confirmed candidates.
 
 Promoted and directly reported findings share these fields:
 
-- `ProjectUUID`, `ScanUUID`, `AgenticScanUUID`, propagate the project/scan scope so `vigolium finding` and `vigolium agent sessions` can join back.
-- `ModuleID = "olium-autopilot"`, `ModuleType = "ai-agent"`, `FindingSource = "autopilot"`, distinguishes agent-originated findings from scanner-module findings.
-- `FindingHash`: SHA-256 over (title, severity, source_file, url, description-fingerprint), or over an explicit `dedup_key` if the model supplies one. The DB's `ON CONFLICT` handler squashes duplicates.
-- `HTTPRecordUUIDs`: the `record_uuids` array the model passes to link the `http_records` that prove the finding (from `replay_request`'s `replay_record_uuid`, `web_fetch`'s `record_uuid`, or `query_records`/`inspect_record`), so the evidence exchange survives the session and `vigolium finding --with-records` can rehydrate it.
+- `ProjectUUID`, `ScanUUID`, `AgenticScanUUID` carry the project and scan scope, so `vigolium finding` and `vigolium agent sessions` can join on them.
+- `ModuleID = "olium-autopilot"`, `ModuleType = "ai-agent"`, `FindingSource = "autopilot"` separate agent findings from scanner-module findings.
+- `FindingHash`: SHA-256 over (title, severity, source_file, url, description-fingerprint), or over an explicit `dedup_key` if the model supplies one. The DB's `ON CONFLICT` handler drops duplicates.
+- `HTTPRecordUUIDs`: the `record_uuids` array the model passes to link the `http_records` that prove the finding. They come from `replay_request`'s `replay_record_uuid`, `web_fetch`'s `record_uuid`, or `query_records`/`inspect_record`. The evidence stays after the session, and `vigolium finding --with-records` can load it.
 
 Persisted findings, candidates, sections, records, and scratchpad state survive a crash or timeout. A failed run updates the parent `AgenticScan` status but does not discard the work already saved. Use `--resume` in `shadow` or `enforced` mode to continue the same run.
 
@@ -442,64 +442,64 @@ For each run, autopilot creates a UUID-named directory under `agent.sessions_dir
   └── vigolium-audit/           # source-audit preparation, when --source is provided
 ```
 
-The run UUID matches the `AgenticScan.uuid` row, so `vigolium agent sessions` and `vigolium log <uuid>` both work without extra plumbing. Use `--session-dir` to pin this directory and `--transcript <path>` to copy the transcript after the run. Stale dirs older than 48h are swept on startup; orphan PID files are cleared during process cleanup.
+The run UUID matches the `AgenticScan.uuid` row, so `vigolium agent sessions` and `vigolium log <uuid>` both accept it. Use `--session-dir` to pin this directory and `--transcript <path>` to copy the transcript after the run. Vigolium deletes session directories older than 48h on startup. It clears orphan PID files during process cleanup.
 
 ---
 
 ## Source-aware mode
 
-When `--source` is set, three things change:
+When you set `--source`, three things change:
 
 1. **Source resolution**: accepts local paths, git URLs (cloned to a temp dir), `--diff PR-url|ref...ref|HEAD~N`, and `--last-commits N`. The agent gets a local path and (optionally) a list of changed files.
-2. **Initial prompt mode hint**: the prompt switches between blackbox ("probe the live target"), whitebox ("navigate the source tree"), or a greybox blend ("read the code to find what's risky, then probe").
-3. **Skill scope**: embedded skills + `~/.vigolium/skills/` are indexed in the system prompt; scan-specific skills like `audit-auth` and `triage-finding` are loadable via `load_skill`.
+2. **Prompt mode**: the prompt switches between black-box ("probe the live target"), white-box ("navigate the source tree"), and grey-box ("read the code to find what's risky, then probe").
+3. **Skills**: the system prompt lists the embedded skills and `~/.vigolium/skills/`. The model loads scan-specific skills like `audit-auth` and `triage-finding` via `load_skill`.
 
-Vigolium-audit also runs first (foreground) when `--source` is set, freezing its findings into `vigolium-audit/` for the operator to consult.
+With `--source`, vigolium-audit also runs first in the foreground. It saves its findings into `vigolium-audit/` for the operator to read.
 
 ---
 
 ## Prior project context and Burp
 
-`--prior-context auto` is the default. Before this run's pre-scan, Vigolium summarizes data already in the active project: totals, up to 20 distinct endpoints, and up to 10 open findings. Larger projects get a pointer telling the operator to use `query_records` and `list_findings` for the rest, so prompt cost stays bounded.
+`--prior-context auto` is the default. Before this run's pre-scan, Vigolium summarizes data already in the active project: totals, up to 20 distinct endpoints, and up to 10 open findings. For larger projects it tells the operator to use `query_records` and `list_findings` for the rest, so the prompt cost stays bounded.
 
 - `auto`: include the bounded endpoint/finding tables when prior data exists.
 - `summary`: include totals and a one-line tool pointer.
-- `off`: do not front-load prior project data.
+- `off`: do not include prior project data.
 
-Pass `--burp-bridge-url http://127.0.0.1:9009` (or set `VIGOLIUM_BURP_BRIDGE_URL`) to import live Burp Proxy history before the brief is built. That makes black-box runs start from captured operator traffic instead of a cold target.
+Pass `--burp-bridge-url http://127.0.0.1:9009` (or set `VIGOLIUM_BURP_BRIDGE_URL`) to import live Burp Proxy history before Vigolium builds the brief. A black-box run then starts from the traffic you captured.
 
 ---
 
 ## Knowledge base
 
-`--knowledge-base <file|dir>` supplies application documentation such as authentication flows, roles, privilege tiers, and business rules. Vigolium indexes `.md`, `.markdown`, `.mdx`, `.txt`, `.rst`, and `.adoc` files while skipping binary/vendor trees.
+`--knowledge-base <file|dir>` supplies application documentation such as authentication flows, roles, privilege tiers, and business rules. Vigolium indexes `.md`, `.markdown`, `.mdx`, `.txt`, `.rst`, and `.adoc` files and skips binary and vendor trees.
 
-The default path uses one bounded, tool-less LLM call to produce a compact briefing. The opening prompt receives that summary plus an authoritative path index; full documents stay on disk for `read_file` and `grep` on demand. Distillation failure is non-fatal and falls back to the deterministic index. The result is cached as `knowledge-base-brief.md` for provenance and resume reuse.
+By default one bounded LLM call without tools produces a short briefing. The opening prompt gets that summary plus an index of file paths. Full documents stay on disk for `read_file` and `grep`. If the call fails, the run falls back to the deterministic index. Vigolium caches the result as `knowledge-base-brief.md` so a resumed run can reuse it.
 
-Use `--knowledge-base-raw` to skip the distillation call and include only the deterministic index. This is useful for offline or reproducible runs.
+Use `--knowledge-base-raw` to skip that call and include only the deterministic index. Use it for offline or reproducible runs.
 
-**Traffic files in a knowledge base are ingested, not summarised.** If the path also holds HTTP-traffic exports — HAR, Burp XML, curl commands, OpenAPI/Swagger, Postman collections, URL lists, or raw HTTP — they are auto-detected, parsed, and written into the project database as normal traffic with `source=knowledge-base`, and a sample is folded into the brief. The operator then sees them as real records it can replay and scan, not as prose it has to interpret. Pass `--knowledge-base-no-traffic` to disable that and treat every file as documentation instead.
+**Vigolium ingests traffic files in a knowledge base.** The path may also hold HTTP-traffic exports: HAR, Burp XML, curl commands, OpenAPI/Swagger, Postman collections, URL lists, or raw HTTP. Vigolium detects and parses them, writes them to the project database as normal traffic with `source=knowledge-base`, and adds a sample to the brief. The operator can then replay and scan them as records. Pass `--knowledge-base-no-traffic` to treat every file as documentation.
 
 ---
 
 ## Resume
 
-`--resume <agentic-scan-uuid>` is available only when `agent.olium.autopilot_mode` resolves to `shadow` or `enforced`. It:
+`--resume <agentic-scan-uuid>` is available only when `agent.olium.autopilot_mode` resolves to `shadow` or `enforced`. It does the following:
 
-- reuses the original AgenticScan UUID, project, target, source path, and session directory;
-- restores the scratchpad and candidate ledger;
-- marks any section left running by a crash as interrupted; and
-- skips native pre-scan, pre-flight discovery, and source-audit preparation.
+- Reuses the original AgenticScan UUID, project, target, source path, and session directory.
+- Restores the scratchpad and candidate ledger.
+- Marks any section that a crash left running as interrupted.
+- Skips native pre-scan, pre-flight discovery, and source-audit preparation.
 
-The original free-text prompt is not replayed. Add a new `--prompt` if the resumed pass needs extra direction. Resume requires the original database and session artifacts to remain available.
+Vigolium does not replay the original free-text prompt. Add a new `--prompt` if the resumed pass needs extra direction. Resume needs the original database and session artifacts.
 
 ---
 
 ## Multi-app fan-out
 
-When the positional prompt parses to **multiple** apps (`vigolium agent autopilot "scan source at ~/src/A, ~/src/B"`), the package-level autopilot flags are snapshotted and reapplied per app, then `runAutopilotOlium` is invoked sequentially for each. Each app gets its own session dir, AgenticScan row, and provider session.
+When the positional prompt parses to **multiple** apps (`vigolium agent autopilot "scan source at ~/src/A, ~/src/B"`), Vigolium copies the autopilot flags, applies them to each app, and calls `runAutopilotOlium` for each in turn. Each app gets its own session dir, AgenticScan row, and provider session.
 
-A single-app prompt re-enters `runAgentAutopilot` directly with the parsed flags, same code path as a flag-driven invocation.
+A single-app prompt calls `runAgentAutopilot` directly with the parsed flags, as a run started from flags does.
 
 ---
 
@@ -513,10 +513,10 @@ GET  /api/agent/sessions/:id/logs  # tail runtime.log (SSE supported)
 GET  /api/agent/sessions/:id/artifacts  # browse session directory
 ```
 
-The HTTP request body covers the core target, source, focus, auth, intensity, and audit controls, but it does not expose every CLI-only preparation/debugging flag. The handler resolves provider/source, enters `autopilot.Run` on a goroutine, and returns the run UUID immediately.
+The HTTP request body covers the core target, source, focus, auth, intensity, and audit controls. It does not expose every CLI-only preparation and debugging flag. The handler resolves provider and source, runs `autopilot.Run` in a goroutine, and returns the run UUID immediately.
 
 ---
 
-## TL;DR
+## Summary
 
-Autopilot is one autonomous operator bounded by `MaxCommands` and wall-clock time. Legacy mode keeps one conversation and reports findings directly. Durable modes rotate context through persisted sections, support `--resume`, and can require a fresh-context verifier before a candidate becomes a finding. Use `--prior-context`, `--burp-bridge-url`, and `--knowledge-base` to start the operator with the evidence and application intent it would otherwise need to rediscover.
+Autopilot is one autonomous operator limited by `MaxCommands` and wall-clock time. Legacy mode keeps one conversation and reports findings directly. Durable modes rotate context through persisted sections, support `--resume`, and can require a fresh-context verifier before a candidate becomes a finding. Use `--prior-context`, `--burp-bridge-url`, and `--knowledge-base` to give the operator evidence and application knowledge at the start.

@@ -1,24 +1,24 @@
 ---
-title: "Vigolium API Reference, Generic Database API"
-description: "Unified CRUD API for any database table with pagination, filtering, sorting, and full-text search."
+title: "Generic database API reference"
+description: "One CRUD API for any database table, with pagination, filtering, sorting, and full-text search."
 icon: "database"
 ---
 
-Unified CRUD API for interacting with any database table. Returns raw JSON and supports pagination, filtering, sorting, column selection, and full-text search across all tables.
+This API reads and writes any database table. It returns raw JSON and supports pagination, filtering, sorting, column selection, and full-text search.
 
 Read endpoints (GET) require **viewer** role or above. Write endpoints (POST, PUT, DELETE) require **admin** role.
 
 <Note>
-  **Full-text search is consistent with the CLI since v0.4.6.** FTS availability used to be set only when the database was seeded, so `vigolium server` took the indexed FTS5 path while every CLI read command took the `LIKE` fallback **on the same file** - and the two did not return the same rows, `MATCH` being token/prefix based where `LIKE` is substring. The capability is now discovered from the database itself, and the indexed path keeps the metadata `LIKE` predicates alongside `MATCH`.
+  **Full-text search returns the same rows as the CLI since v0.4.6.** Vigolium used to record FTS availability only when it seeded the database. `vigolium server` used the indexed FTS5 path, while every CLI read command used the `LIKE` fallback **on the same file**. The two returned different rows, because `MATCH` works on tokens and prefixes and `LIKE` works on substrings. Vigolium now checks the database itself, and the indexed path keeps the metadata `LIKE` predicates alongside `MATCH`.
 
-  The same release rebuilds the index when migrating from the legacy body-indexed FTS table. That replacement is created empty and filled by triggers, so before the fix only records written *after* the upgrade were searchable and search reported no error. If search has ever silently under-returned on an old database, one open on v0.4.6+ repairs it.
+  The same release rebuilds the index when migrating from the legacy body-indexed FTS table. The new table starts empty and triggers fill it. Before the fix, only records written *after* the upgrade were searchable, and search reported no error. If search returned too few rows on an old database, opening it once on v0.4.6+ repairs it.
 </Note>
 
-Project-scoped tables (`scans`, `http_records`, `findings`, `source_repos`, `session_hostnames`, `oast_interactions`, `scan_logs`, `agentic_scans`, `scopes`) automatically filter by the `X-Project-UUID` header. Pass `?all_projects=true` to disable project scoping (admin use).
+For project-scoped tables (`scans`, `http_records`, `findings`, `source_repos`, `session_hostnames`, `oast_interactions`, `scan_logs`, `agentic_scans`, `scopes`), the API filters by the `X-Project-UUID` header. Pass `?all_projects=true` to turn project scoping off (admin use).
 
 ---
 
-## GET /api/db/tables, List All Tables
+## GET /api/db/tables: List all tables
 
 Returns all database tables with their row counts.
 
@@ -41,7 +41,7 @@ curl -s http://localhost:9002/api/db/tables | jq .
 
 ---
 
-## GET /api/db/tables/:table/columns, List Table Columns
+## GET /api/db/tables/:table/columns: List table columns
 
 Returns column metadata and primary key information for a specific table.
 
@@ -73,7 +73,7 @@ curl -s http://localhost:9002/api/db/tables/findings/columns | jq .
 
 ---
 
-## GET /api/db/tables/:table/records, List Records
+## GET /api/db/tables/:table/records: List records
 
 Returns paginated, filtered, sorted records from any table.
 
@@ -161,9 +161,9 @@ curl -s 'http://localhost:9002/api/db/tables/scan_logs/records?filter.scan_uuid=
 
 ---
 
-## GET /api/db/tables/:table/records/:id, Get Single Record
+## GET /api/db/tables/:table/records/:id: Get single record
 
-Returns a single record by its primary key value. Only works for tables with a single-column primary key.
+Returns a single record by its primary key value. It works only for tables with a single-column primary key.
 
 ```bash
 # Get a specific HTTP record by UUID
@@ -198,11 +198,11 @@ curl -s http://localhost:9002/api/db/tables/findings/records/42 | jq .
 
 ---
 
-## POST /api/db/tables/:table/records, Create Record
+## POST /api/db/tables/:table/records: Create record
 
 Inserts a new record into the specified table. Requires **admin** role.
 
-The request body is a JSON object where keys are column names and values are the data to insert. Column names are validated against the table schema. For project-scoped tables, `project_uuid` is automatically injected from the `X-Project-UUID` header if not provided in the body.
+The request body is a JSON object where keys are column names and values are the data to insert. Vigolium checks column names against the table schema. For project-scoped tables, it fills `project_uuid` from the `X-Project-UUID` header if the body does not set it.
 
 ```bash
 # Create a scope rule
@@ -232,11 +232,11 @@ curl -s -X POST http://localhost:9002/api/db/tables/scopes/records \
 
 ---
 
-## PUT /api/db/tables/:table/records/:id, Update Record
+## PUT /api/db/tables/:table/records/:id: Update record
 
 Updates one or more fields on an existing record. Requires **admin** role.
 
-Only the fields included in the request body are updated (partial update). Primary key columns cannot be updated. Column names are validated against the table schema.
+Vigolium updates only the fields in the request body (partial update). You cannot update primary key columns. Vigolium checks column names against the table schema.
 
 ```bash
 # Update a finding's severity
@@ -267,7 +267,7 @@ curl -s -X PUT http://localhost:9002/api/db/tables/http_records/records/rec-0001
 
 ---
 
-## DELETE /api/db/tables/:table/records/:id, Delete Record
+## DELETE /api/db/tables/:table/records/:id: Delete record
 
 Deletes a single record by primary key. Requires **admin** role.
 

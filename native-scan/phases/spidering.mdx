@@ -1,12 +1,12 @@
 ---
-title: "Spitolas - Browser-Based Web Crawler"
-description: "State-machine-driven web crawler using real Chromium for discovering application states through user-like interactions."
+title: "Spitolas: browser-based web crawler"
+description: "A web crawler that drives a real Chromium browser and discovers application states by clicking, filling forms and following iframes."
 icon: "spider"
 ---
 
-Spitolas is a state-machine-driven web crawler that drives a real Chromium browser to discover application states through user-like interactions (clicking, form filling, iframe traversal). All resulting HTTP traffic is captured at the CDP level and fed into vigolium's scanning pipeline.
+Spitolas is a web crawler that drives a real Chromium browser. It discovers application states by clicking, filling forms, and following iframes. It captures all resulting HTTP traffic at the CDP level and passes it to Vigolium's scanning pipeline.
 
-## How It Works
+## How it works
 
 ```
 RunSpider(config, recordSaver)
@@ -42,30 +42,30 @@ RunSpider(config, recordSaver)
 └─────────────────────────────────────────────────┘
 ```
 
-## Core Concepts
+## Core concepts
 
-### States and the State Graph
+### States and the state graph
 
-A **State** is a DOM snapshot identified by `SHA256(strippedDOM)[:16]`. The **State Graph** is a directed graph where nodes are states and edges are actions that caused transitions. Navigation between states uses Dijkstra's shortest path (with Yen's K-shortest as fallback).
+A **State** is a DOM snapshot identified by `SHA256(strippedDOM)[:16]`. The **State Graph** is a directed graph. Its nodes are states, and its edges are the actions that caused transitions. The crawler moves between states along Dijkstra's shortest path, with Yen's K-shortest as fallback.
 
-**Near-duplicate detection** uses normalized Levenshtein distance (threshold: 10%). For large DOMs (>10K chars), a sampling-based distance is used for performance.
+**Near-duplicate detection** uses normalized Levenshtein distance (threshold: 10%). For large DOMs (>10K chars), it uses a faster sampling-based distance.
 
-### Actions and Candidate Elements
+### Actions and candidate elements
 
-Candidate clickable elements are discovered via CSS selectors (`a`, `button`, `[onclick]`, `[role=button]`, `input[type=submit]`, framework-specific bindings like `[ng-click]`, `[v-on:click]`, etc.). Each candidate becomes an **Eventable** (graph edge) once fired, linking a source state to a target state with an event type (click, hover, enter).
+The crawler finds clickable elements with CSS selectors (`a`, `button`, `[onclick]`, `[role=button]`, `input[type=submit]`, framework-specific bindings like `[ng-click]`, `[v-on:click]`, etc.). Once fired, each candidate becomes an **Eventable**: a graph edge that links a source state to a target state with an event type (click, hover, enter).
 
-### Fragments (Visual Page Segmentation)
+### Fragments (visual page segmentation)
 
-Pages are decomposed into **Fragments** - DOM regions identified by XPath, bounding box, subtree size, and content hash. Two modes:
+The crawler splits pages into **Fragments**. A Fragment is a DOM region identified by XPath, bounding box, subtree size, and content hash. There are two modes:
 
 - **Landmark** (default): fast DOM-based extraction
 - **VIPS**: vision-based page segmentation with multi-pass decreasing thresholds
 
-Fragment comparison uses the **APTED** tree edit distance algorithm. The Fragment Manager tracks exploration status across duplicate/equivalent fragments and uses **candidate influence** scoring to prioritize which states to explore next.
+Fragment comparison uses the **APTED** tree edit distance algorithm. The Fragment Manager tracks exploration status across duplicate and equivalent fragments. It uses **candidate influence** scoring to choose which states to explore next.
 
-### Form Handling
+### Form handling
 
-The Form Handler detects and fills forms with smart value generation:
+The Form Handler detects forms and generates values for them:
 
 - Field-name-aware values (email, password, phone, URL, etc.)
 - Constraint-aware generation (respects `pattern`, `min`/`max`, `minlength`/`maxlength`)
@@ -74,132 +74,132 @@ The Form Handler detects and fills forms with smart value generation:
 
 #### Submission and link-priming crawlers
 
-Filling a form only exercises its inputs — the endpoints *behind* those forms and links stay invisible until something submits them. After a page settles, the crawler runs a set of bounded, default-on priming passes so those routes enter discovery:
+Filling a form only exercises its inputs. The endpoints *behind* forms and links stay unseen until something submits them. After a page settles, the crawler runs a set of bounded passes, on by default, to reach those routes:
 
-- **GET-form submission** (`SubmitGetForms`) — synthesizes the submit URL for each filled GET form and fetches it, so the resulting query-string endpoints are captured as traffic.
-- **Same-origin POST-form submission** (`SubmitPostForms`) — exercises JS-driven POST endpoints (a common home for XXE and body/cookie SQLi) by triggering their submit handlers. Both submission passes share `SubmitFormMaxVariants`, a cap on how many distinct submit variants are fetched per page.
-- **Anchor-link priming** (`AnchorLinkPriming`, capped by `AnchorLinkMaxAssets`) — on each settled page, fetches same-origin anchor-link targets so their routes are pulled into discovery even when nothing clicks them.
-- **DOM-quiescence settle** (`WaitDOMQuiescence`) — before harvesting a page, the settle waits for the DOM to stop mutating, so late-rendered forms and links are seen instead of being missed mid-render.
+- **GET-form submission** (`SubmitGetForms`): builds the submit URL for each filled GET form and fetches it, so the query-string endpoints are captured as traffic.
+- **Same-origin POST-form submission** (`SubmitPostForms`): triggers the submit handlers of JS-driven POST endpoints, which are common places for XXE and body/cookie SQLi. Both submission passes share `SubmitFormMaxVariants`, a cap on how many distinct submit variants the crawler fetches per page.
+- **Anchor-link priming** (`AnchorLinkPriming`, capped by `AnchorLinkMaxAssets`): on each settled page, fetches same-origin anchor-link targets, so discovery gets their routes even when nothing clicks them.
+- **DOM-quiescence settle** (`WaitDOMQuiescence`): waits for the DOM to stop changing before harvesting a page, so the crawler sees late-rendered forms and links.
 
-These passes are **default-on and bounded**. The form-submission passes are gated off by the same `--no-forms` flag that disables form filling. Destructive forms and paths are deliberately skipped — delete/logout actions, `_method`-override forms, and similar state-changing submits are never fetched.
+These passes are **on by default and bounded**. `--no-forms`, which turns off form filling, also turns off the form-submission passes. The crawler never submits destructive forms or fetches destructive paths, such as delete and logout actions, `_method`-override forms, and similar state-changing submits.
 
 ### Frontier seeding (`robots.txt` and `sitemap.xml`)
 
-A link-following crawl can only reach what something links to. Before the main loop starts, the crawler reads the host's `robots.txt` and `sitemap.xml` and folds every in-scope location it finds into the graph — which is how routes that nothing on the site links to still enter discovery. Ironically, `robots.txt` disallow rules are often the most interesting entries: they name the paths the operator would rather nobody browsed.
+A link-following crawl can only reach what something links to. Before the main loop starts, the crawler reads the host's `robots.txt` and `sitemap.xml` and adds every in-scope location to the graph. Routes that nothing on the site links to therefore still enter discovery. `robots.txt` disallow rules are often worth testing, because they name the paths the operator does not want crawled.
 
-Seeding is a **whole-crawl pass**, not a landing-page step: it navigates to other locations and needs scope adoption already settled, so it runs after the index state is initialized and before the crawl loop. Locations are recorded up to a cap (1000), but only a subset (25) are actually *browsed into states*. Those are chosen by rounding over path **shapes** — identifier-looking segments are collapsed, so a sitemap dominated by one template (`/product/1`, `/product/2`, … ×900) cannot spend the entire allowance inside it. The rest are requested and recorded as traffic without being crawled.
+Seeding runs once for the **whole crawl**, after the index state is initialized and before the crawl loop. It navigates to other locations, so scope must already be settled. The crawler records up to 1000 locations but *browses only 25 into states*. It picks those by path **shape** and collapses segments that look like identifiers. A sitemap dominated by one template (`/product/1`, `/product/2`, … ×900) therefore cannot use the whole allowance. The crawler requests the rest and records them as traffic, but does not crawl them.
 
 On by default. The run reports how many locations were declared and how many were browsed.
 
 ### Speculative link scraping
 
-A rendered SPA never serves its route list as static HTML — the URLs live in inline scripts, JSON blobs, and commented-out markup. After a page settles, the crawler scrapes URL-like strings out of the document's inline script and HTML comments, keeps the same-origin ones, and fetches them so they land in the traffic corpus.
+A rendered SPA never serves its route list as static HTML. The URLs are in inline scripts, JSON blobs, and commented-out markup. After a page settles, the crawler extracts strings that look like URLs from the document's inline scripts and HTML comments. It keeps the same-origin ones and fetches them, so they are saved as traffic.
 
-On by default and budgeted against the same dedup set the anchor primer uses, with its own per-call allowance so neither primer can silently consume the other's. Once the allowance is spent, later states skip the scan entirely rather than paying a full-document walk to learn there is nothing left.
+This is on by default. It uses the same dedup set as the anchor primer, but has its own per-call allowance, so neither uses up the other's. Once the allowance is spent, later states skip the scan and avoid a full document walk.
 
 ### Self-registration (`self_register`)
 
-On an application with open registration, the entire authenticated surface is invisible to an unauthenticated crawl. `self_register` lets the crawl complete a public signup form and continue as the account it creates, turning that surface into ordinary crawlable content.
+On an application with open registration, an unauthenticated crawl sees nothing behind the login. `self_register` lets the crawl complete a public signup form and continue as the account it creates.
 
-It is heavily constrained, along the same lines as the default-credential pass:
+It has strict limits, like the default-credential pass:
 
-- **Single-flighted per host**, and it never submits to an off-host action.
-- It fills through the normal form handler, so the identity it creates lands in the shared fill context and is **reused by any later login form** — whether or not registration itself logged the browser in.
+- It runs **once at a time per host** and never submits to an off-host action.
+- It uses the normal form handler, so **any later login form reuses** the identity it creates, whether or not registration itself logged the browser in.
 - It stays **off by default**, because registering is a write. `spidering.interaction.self_register: true` turns it on.
 
 <Warning>
-  **The crawler stopped taking side-effectful actions in v0.5.2.** It no longer **creates accounts**, **uploads files** or **downloads files**, and it now **cancels** `confirm()` dialogs instead of accepting them. These used to happen on an ordinary crawl, which meant a scan of someone's staging environment could leave real accounts and real uploads behind.
+  **The crawler stopped taking actions with side effects in v0.5.2.** It no longer **creates accounts**, **uploads files** or **downloads files**, and it now **cancels** `confirm()` dialogs instead of accepting them. These used to happen on an ordinary crawl, so a scan of a staging environment could leave real accounts and real uploads behind.
 
-  Each is individually restorable under `spidering.interaction.*` — and `--intensity deep` no longer turns self-registration on by itself. Generated identities use `example.com` so an escaped signup cannot mail a real address.
+  You can turn each one back on under `spidering.interaction.*`. `--intensity deep` no longer turns self-registration on by itself. Generated identities use `example.com`, so a signup cannot mail a real address.
 
-  **The browser sandbox is on by default** in the same release. `--browser-insecure` restores the old posture for a target that genuinely needs it.
+  **The browser sandbox is on by default** in the same release. `--browser-insecure` turns it off for a target that needs that.
 </Warning>
 
 ### Multi-tab crawling and route seeding
 
-- **`spidering.tabs`** (v0.5.3) crawls several tabs concurrently in one browser, instead of one page at a time.
-- **Client routes found in JavaScript seed the crawl** (`spidering.route_seeds`): the router table a SPA ships in its bundle names views the crawler would otherwise only reach by guessing the right click path.
-- The crawler **clicks elements inside shadow DOM and web components**, so a design-system app built on custom elements is no longer a blank page to it.
+- **`spidering.tabs`** (v0.5.3) crawls several tabs at once in one browser.
+- **Client routes found in JavaScript seed the crawl** (`spidering.route_seeds`). The router table in an SPA's bundle names views the crawler would otherwise reach only by guessing the right click path.
+- The crawler **clicks elements inside shadow DOM and web components**, so it can crawl apps built on custom elements.
 
 ### Crawl graph output (`graph_output_dir`)
 
-Captured traffic records *what* was requested. The crawl graph records *how the crawler got there* — which action on which state, the selector that finds that element again, and the form values used. That is what makes a run reproducible and lets a later pass re-reach a specific state without rediscovering the path to it.
+Captured traffic records *what* was requested. The crawl graph records *how the crawler got there*: which action on which state, the selector that finds that element again, and the form values used. With it you can reproduce a run, and a later pass can return to a specific state directly.
 
-Set `spidering.graph_output_dir` to a directory and each host's graph is written into it as its own file. It is a directory rather than a path because one browser session reuses a single base config across all of a host's seeds — a precomputed path would be whatever the first target implied, and every later seed would overwrite it. The DOM itself is deliberately excluded from the dump; the selector and form values on each edge are the point, since they are what make a transition replayable.
+Set `spidering.graph_output_dir` to a directory, and the crawler writes each host's graph into it as its own file. The setting is a directory because one browser session reuses a single base config across all of a host's seeds, and with a fixed path every later seed would overwrite the first. The dump leaves out the DOM. The selector and form values on each edge are enough to replay a transition.
 
 <Warning>
-  **Crawl graph filenames changed in v0.5.2** to `crawl-graph-<host>-<scan>-<seq>.json`, and the files are now **redacted and owner-only** (`0600`). Widen any glob written against the old name. The redaction matters because a crawl graph records the form values used — including whatever the fill context put in a password field.
+  **Crawl graph filenames changed in v0.5.2** to `crawl-graph-<host>-<scan>-<seq>.json`, and the files are now **redacted and owner-only** (`0600`). Widen any glob written against the old name. A crawl graph records the form values used, including anything the crawler typed in a password field, so the files need redaction.
 </Warning>
 
-### DOM-based XSS (Browser-Confirmed)
+### DOM-based XSS (browser-confirmed)
 
-As the final step of the crawl, the browser crawler runs a **browser-confirmed DOM-based XSS probe** over the client-side routes it already visited. It reuses the live browser and the routes discovered during the crawl rather than sending a separate fuzzing pass:
+At the end of the crawl, the browser runs a **browser-confirmed DOM-based XSS probe** over the client-side routes it already visited. It reuses the live browser and sends no separate fuzzing pass:
 
-- A **marker-reflection gate** first checks whether a route reflects an injected marker into the client-rendered DOM.
-- Only then does an **execution canary** run — the payload must *actually fire* in the browser (a real script execution, not just a textual reflection) before anything is reported, which keeps this free of the reflection false positives that plague raw-response DOM-XSS heuristics.
+- It first checks whether a route reflects an **injected marker** into the client-rendered DOM.
+- Only then does it send a payload that must *execute* in the browser. Reflected text alone is not enough to report. This avoids the reflection false positives of DOM-XSS checks that read only the raw response.
 
-Confirmed hits are emitted as a finding titled **"DOM-based XSS (Browser-Confirmed)"** (module id `spider-dom-xss`), with severity reported by the browser-accurate probe. The probe is **bounded** — at most ~16 confirmations under a ~45-second budget — so it corroborates real DOM-XSS on reflected client routes without ever dominating the crawl.
+Vigolium emits confirmed hits as a finding titled **"DOM-based XSS (Browser-Confirmed)"** (module id `spider-dom-xss`), with the severity the probe reports. The probe makes at most ~16 confirmations in ~45 seconds, so it takes little of the crawl's time.
 
 ### Default-credential login attempts
 
-To reach areas hidden behind a login, the crawler can try a short list of common default credentials against a **confirmed local login form** so the browser session stays authenticated and the crawl continues into the now-unlocked area.
+The crawler can try a short list of common default credentials against a **confirmed local login form**. If one works, the browser session stays authenticated and the crawl continues behind the login.
 
-This pass is **discovery-focused, not a brute-force**, and is heavily constrained:
+This pass is for **discovery, not brute force**, and has strict limits:
 
-- It runs **only** against a form the crawler has confirmed is a *local* login (a single password field + an identity field + a submit, posting to an **in-scope** host — never an external IdP).
+- It runs **only** against a form the crawler has confirmed is a *local* login: a single password field, an identity field and a submit that posts to an **in-scope** host, never an external IdP.
 - It tries a small, documented default list (`admin:admin`, `admin:123456`, …) plus any identity the crawl registered earlier. The identity field's type is respected (email inputs get email-style defaults).
-- It is **negative-control gated**: an improbable random pair must be rejected first, or the whole spray is abandoned (so a form that "accepts" anything can't produce a false "logged in").
-- It is **single-flighted per host** and capped (≤ 10 attempts, never a wordlist), so it cannot lock accounts.
-- **No finding is emitted** — the attempts are captured as ordinary traffic and any unlocked pages simply become more crawlable surface.
+- It runs a **negative control** first. The form must reject an improbable random pair, or the crawler abandons the attempt. A form that "accepts" anything therefore can't produce a false "logged in".
+- It runs once at a time per host and makes at most 10 attempts, so it cannot lock accounts.
+- **It emits no finding.** Vigolium captures the attempts as ordinary traffic and crawls any pages they unlock.
 
-The pass is **off by default** and the [native-scan runner](/native-scan/scanning-modes-overview) auto-enables it by **intensity**: `balanced` uses the minimal list, `deep` uses the full documented list. An ordinary crawl leaves it off, keeping active login attempts explicit.
+The pass is **off by default**. The [native-scan runner](/native-scan/scanning-modes-overview) turns it on by **intensity**: `balanced` uses the minimal list, and `deep` uses the full documented list.
 
 <Note>
-  **`--require-auth`** (or `spidering.require_auth`, v0.5.2) makes a failed login **fatal for that target** rather than letting the crawl continue anonymously. Without it, an expired credential produces a scan of the public surface that looks like a clean result. All login flows together are bounded by a 2-minute budget, and they honour `--proxy` and the scan's TLS stance like every other request.
+  **`--require-auth`** (or `spidering.require_auth`, v0.5.2) makes a failed login **fatal for that target**. Without it, the crawl continues anonymously, and an expired credential produces a scan of the public pages that looks like a clean result. All login flows together have a 2-minute budget, and they use `--proxy` and the scan's TLS settings like every other request.
 </Note>
 
 ### Session carry-forward
 
-While crawling, the browser often clears an interstitial WAF/bot challenge (a JS or cookie challenge) or picks up session cookies. Those cleared cookies and the browser's User-Agent are **carried forward** into the subsequent discovery and active-scanning phases, so content discovery and module probes reuse the already-cleared session instead of tripping the challenge again.
+While crawling, the browser often clears a WAF/bot challenge (a JS or cookie challenge) or picks up session cookies. The discovery and active-scanning phases **reuse those cookies and the browser's User-Agent**, so they don't trigger the challenge again.
 
-- On by default whenever `--spider` runs; scoped **per host** to the same host the browser visited. Disable with `--no-carry-browser-session`.
-- Respects your own `-H/--header` overrides — an explicitly supplied header always wins.
-- The User-Agent is pinned from the browser only when you haven't set a non-default UA yourself.
+- It is on by default whenever `--spider` runs, and applies **per host** to the host the browser visited. Turn it off with `--no-carry-browser-session`.
+- A header you set with `-H/--header` always wins.
+- Vigolium takes the User-Agent from the browser only when you haven't set your own.
 
-### Exploration Strategies
+### Exploration strategies
 
 | Strategy | Description |
 |----------|-------------|
 | Default (BFS/DFS) | Deterministic traversal using fragment-based prioritization |
-| `adaptive` | **Exp3.1** multi-armed bandit - balances exploitation (known-good actions) with exploration (untried actions) via importance-weighted probability sampling. Rewards based on new state discovery. |
+| `adaptive` | **Exp3.1** multi-armed bandit. Samples actions by importance-weighted probability, so it mixes actions that worked before with untried ones. An action scores when it discovers a new state. |
 
-## Browser Management
+## Browser management
 
 - **Embedded binaries**: ships Chromium (macOS/Windows/Linux) and ungoogled-Chromium (Linux). Extracted on first run, cached by version.
-- **Headless mode**: uses `headless=new` when extensions are loaded (supports Chrome extensions unlike legacy headless).
+- **Headless mode**: uses `headless=new` when extensions are loaded, because legacy headless does not support Chrome extensions.
 - **Extensions**: loaded via `--load-extension` (e.g., uBlock Origin Lite for ad blocking during crawl).
-- **Relaxed web-security flags** for crawling: `--disable-web-security`, `--ignore-certificate-errors`, `--allow-running-insecure-content`. The **OS sandbox stays on** as of v0.5.2; `--browser-insecure` disables it for a target that needs it.
+- **Relaxed web-security flags** for crawling: `--disable-web-security`, `--ignore-certificate-errors`, `--allow-running-insecure-content`. The **OS sandbox stays on** as of v0.5.2. `--browser-insecure` turns it off for a target that needs that.
 - **Pool**: multiple browser instances with round-robin selection, plus `spidering.tabs` for concurrency inside one browser.
 
 <Note>
-  **A browser launch no longer strands its Chromium profile.** `Browser.Close` never called go-rod's `launcher.Cleanup()`, so every launch left a profile directory behind — one workstation accumulated 3,384 of them totalling 104 GB. Fixed in v0.5.0, with an abandoned crawl's browser now shut down too (v0.5.2). `vigolium kit tmp-clean` collects anything an interrupted run left before the fix.
+  **A browser launch no longer leaves its Chromium profile behind.** `Browser.Close` never called go-rod's `launcher.Cleanup()`, so every launch left a profile directory. One workstation accumulated 3,384 of them, totalling 104 GB. v0.5.0 fixed this, and v0.5.2 also shuts down an abandoned crawl's browser. `vigolium kit tmp-clean` removes anything an interrupted run left before the fix.
 
-  Stored `duration_ms` for browser-captured responses **excludes the CDP body fetch** since v0.5.2, so those values are smaller than they used to be — and now actually describe the response.
+  Since v0.5.2, stored `duration_ms` for browser-captured responses **excludes the CDP body fetch**. Those values are smaller than before and now describe only the response.
 </Note>
 
-## Network Capture
+## Network capture
 
-Traffic is captured at the **browser level** (not page level) via CDP events, covering all tabs, popups, and iframes:
+The crawler captures traffic for the whole **browser**, not one page, through CDP events. This covers all tabs, popups, and iframes:
 
-1. `NetworkRequestWillBeSent` → record request
-2. `NetworkResponseReceived` → record response headers
-3. `NetworkLoadingFinished` → fetch response body
+1. On `NetworkRequestWillBeSent`, it records the request.
+2. On `NetworkResponseReceived`, it records the response headers.
+3. On `NetworkLoadingFinished`, it fetches the response body.
 
-Hash-based deduplication prevents duplicate records. A cleanup loop removes stale pending requests (>15s). Captured traffic is converted to `httpmsg.HttpRequestResponse` and saved via the `RecordSaver` interface with source `"spidering"`.
+Hash-based deduplication prevents duplicate records. A cleanup loop removes stale pending requests (>15s). The crawler converts captured traffic to `httpmsg.HttpRequestResponse` and saves it through the `RecordSaver` interface with source `"spidering"`.
 
-## Termination Conditions
+## Termination conditions
 
-The crawl stops when any of these are met:
+The crawl stops when any of these is true:
 
 - Maximum states discovered (`max_states`, default **1500**)
 - Maximum duration elapsed (`max_duration`, default 30m)
@@ -209,12 +209,12 @@ The crawl stops when any of these are met:
 - Context cancellation
 
 <Note>
-  `max_depth` and `max_states` were unlimited before v0.3.8. Both exist to bound how the crawl spends its `max_duration`: without a depth bound a link-dense site can sink the whole budget into one deep branch and never revisit the breadth near the seed, and without a state bound a template that mints a state per row (a paginated table, a calendar) spends it on near-identical pages. Set either to `0` in [`spidering`](/getting-started/configuration#spidering) to restore unlimited.
+  `max_depth` and `max_states` were unlimited before v0.3.8. Both limit how the crawl spends its `max_duration`. Without a depth limit, a site with many links can use the whole budget in one deep branch. Without a state limit, a template that creates a state per row (a paginated table, a calendar) spends it on near-identical pages. Set either to `0` in [`spidering`](/getting-started/configuration#spidering) to remove the limit.
 </Note>
 
-The end-of-crawl follow-up and retry sweeps are **gated on the stop reason**: both are no-ops when the crawl stopped on its budget, the state cap, or a failure streak. A streak means the application isn't answering, which no retry fixes.
+The follow-up and retry sweeps at the end of the crawl **depend on why it stopped**. Both do nothing when the crawl stopped on its budget, the state cap, or a failure streak. A failure streak means the application isn't answering, and a retry won't fix that.
 
-## Entry Point
+## Entry point
 
 ```go
 result, err := spitolas.RunSpider(ctx, spitolas.SpiderConfig{

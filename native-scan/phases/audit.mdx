@@ -1,14 +1,14 @@
 ---
-title: "Dynamic-Assessment, Active Vulnerability Scanning"
-description: "The core scanning phase that injects payloads at every insertion point to detect vulnerabilities in web applications."
+title: "Dynamic assessment: active vulnerability scanning"
+description: "The core scanning phase, which injects payloads at every insertion point to find vulnerabilities in web applications."
 icon: "shield-halved"
 ---
 
-The `dynamic-assessment` phase (formerly `audit`) is the scanning layer that sends modified requests to detect vulnerabilities. It receives traffic from all input sources (crawling, spidering, content discovery, manual ingestion) and systematically injects payloads at every insertion point to identify security issues.
+The `dynamic-assessment` phase (formerly `audit`) sends modified requests to detect vulnerabilities. It takes traffic from every input source (crawling, spidering, content discovery, manual ingestion) and injects payloads at every insertion point.
 
-> **Phase aliases:** `dynamic-assessment` is the canonical name. `audit`, `dast`, and `assessment` are accepted aliases on `--only` / `--skip` flags. The configuration block in `vigolium-configs.yaml` uses the canonical key `dynamic-assessment`.
+> **Phase aliases.** `dynamic-assessment` is the canonical name. The `--only` / `--skip` flags also accept `audit`, `dast`, and `assessment`. The configuration block in `vigolium-configs.yaml` uses the key `dynamic-assessment`.
 
-## How It Works
+## How it works
 
 ```
 HttpRequestResponse (from any source)
@@ -36,7 +36,7 @@ HttpRequestResponse (from any source)
              ResultEvent findings
 ```
 
-## Insertion Points
+## Insertion points
 
 Active modules inject payloads at specific locations in the request:
 
@@ -54,11 +54,11 @@ Active modules inject payloads at specific locations in the request:
 
 Each insertion point provides `BuildRequest(payload)` to construct the modified request and `PayloadOffsets(payload)` to locate where the payload appears in the response.
 
-## Module Types
+## Module types
 
-### Active Modules
+### Active modules
 
-Active modules send modified requests and analyze responses to detect vulnerabilities. Three scan granularities:
+Active modules send modified requests and analyze the responses. They work at three levels:
 
 | Method | Scope | Use Case |
 |--------|-------|----------|
@@ -66,32 +66,32 @@ Active modules send modified requests and analyze responses to detect vulnerabil
 | `ScanPerRequest` | Per unique request | Logic flaws, access control |
 | `ScanPerHost` | Per host | Host-level checks, once per target |
 
-Each module declares which `ScanScope` and `InsertionPointType` it handles. The executor only dispatches matching work.
+Each module declares which `ScanScope` and `InsertionPointType` it handles. The executor dispatches only matching work.
 
-### Passive Modules
+### Passive modules
 
-Passive modules analyze request/response pairs without generating traffic:
+Passive modules analyze request/response pairs and send no traffic:
 
 | Method | Scope | Use Case |
 |--------|-------|----------|
 | `ScanPerRequest` | Per request/response | Header checks, secret detection |
 | `ScanPerHost` | Per host | Aggregate analysis, anomaly ranking |
 
-Modules implementing the `Flusher` interface run finalization logic at scan end (e.g., anomaly baseline ranking).
+Modules that implement the `Flusher` interface do their final work at scan end (e.g., anomaly baseline ranking).
 
-## DiffScan Framework
+## DiffScan framework
 
-Most injection-based modules use the shared DiffScan framework for differential response analysis:
+Most injection modules use the shared DiffScan framework to compare responses:
 
-1. **Probe** - defines break strings and escape payloads for a vulnerability class
-2. **Attack** - tracks state across multiple probe attempts (baseline vs. current)
-3. **ResponseSnapshot** - captures fingerprinted response attributes for comparison
-4. **Reflection detection** - identifies how injected payloads manifest in responses
-5. **Quantitative measurements** - statistical response changes (timing, size, keyword frequency)
+1. **Probe**: defines break strings and escape payloads for a vulnerability class
+2. **Attack**: tracks state across multiple probe attempts (baseline vs. current)
+3. **ResponseSnapshot**: captures fingerprinted response attributes for comparison
+4. **Reflection detection**: identifies how injected payloads appear in responses
+5. **Quantitative measurements**: statistical response changes (timing, size, keyword frequency)
 
-A vulnerability is confirmed when injected payloads cause measurable, consistent deviations from the baseline response.
+Vigolium confirms a vulnerability when injected payloads cause measurable, consistent deviations from the baseline response.
 
-## Built-In Scan Checks
+## Built-in scan checks
 
 ### Active
 - Reflected XSS (context-aware: HTML, JS, attribute contexts)
@@ -112,9 +112,9 @@ A vulnerability is confirmed when injected payloads cause measurable, consistent
 - Mixed content
 - OAuth misconfiguration
 
-## Per-Module Finding Cap
+## Per-module finding cap
 
-To prevent noisy modules from flooding results, the executor caps findings emitted per module. Once a module reaches the limit, additional findings from that module are suppressed for the remainder of the scan.
+To keep noisy modules from flooding results, the executor caps findings per module. Once a module reaches the limit, the executor suppresses its further findings for the rest of the scan.
 
 ```bash
 # Override the default cap (default: 50)
@@ -124,13 +124,13 @@ vigolium scan -t https://example.com --max-findings-per-module 25
 vigolium scan -t https://example.com --max-findings-per-module 0
 ```
 
-The cap is a scan option; it has no config key.
+The cap is a scan option. It has no config key.
 
-## Rate Limiting and Deduplication
+## Rate limiting and deduplication
 
-- **Rate limiting** - 100 requests per second per server and 500 in all by default; a rate you set is one limit for the whole scan. See [Rate limit](/getting-started/configuration#rate-limit)
-- **Per-host concurrency** - at most `--max-per-host` requests in flight per host (default 40)
-- **Request deduplication** - prevents sending identical modified requests
-- **Baseline caching** - caches baseline responses to avoid redundant fetches
-- **Response buffer pooling** - recycles 32KiB buffers to reduce GC pressure
-- **Body size enforcement** - drop, truncate, or skip scanning for oversized responses
+- **Rate limiting**: 100 requests per second per server and 500 in all by default. A rate you set is one limit for the whole scan. See [Rate limit](/getting-started/configuration#rate-limit)
+- **Per-host concurrency**: at most `--max-per-host` requests in flight per host (default 40)
+- **Request deduplication**: prevents sending identical modified requests
+- **Baseline caching**: caches baseline responses to avoid redundant fetches
+- **Response buffer pooling**: recycles 32KiB buffers to reduce GC pressure
+- **Body size enforcement**: drop, truncate, or skip scanning for oversized responses

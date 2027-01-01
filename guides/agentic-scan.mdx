@@ -1,20 +1,20 @@
 ---
-title: "Agentic Scanning"
-description: "Use AI-driven scanning modes, Query, Swarm, Autopilot, and Vigolium Audit, to autonomously discover, audit, and verify vulnerabilities."
+title: "Agentic scanning"
+description: "Use the AI modes (Query, Swarm, Autopilot, and Vigolium Audit) to find and verify vulnerabilities."
 icon: "brain"
 ---
 
 ## Overview
 
-Vigolium's agent mode uses AI to drive vulnerability scanning. Five subcommands cover the full spectrum:
+Vigolium's agent mode uses AI to run vulnerability scans. There are five modes:
 
-- **Query**: single-shot prompt; code review, endpoint discovery, secret hunt.
-- **Swarm**: AI-guided multi-phase scan that drives the native scanner (plan → modules → triage).
-- **Autopilot**: autonomous AI pentest; the agent drives bash, files, and the vigolium CLI itself.
-- **Vigolium Audit**: multi-phase whitebox security audit (lite / balanced / deep).
-- **Olium**: interactive TUI / one-shot prompt; the underlying agent runtime, also used by every mode above.
+- **Query**: single-shot prompt for code review, endpoint discovery, or finding secrets.
+- **Swarm**: multi-phase scan where the AI directs the native scanner. It plans, picks modules, then triages.
+- **Autopilot**: autonomous AI pentest. The agent runs Bash, file tools, and the Vigolium CLI itself.
+- **Vigolium Audit**: multi-phase white-box security audit (lite / balanced / deep).
+- **Olium**: interactive TUI or one-shot prompt. This is the agent runtime that every mode above uses.
 
-All AI dispatch goes through the in-process **olium** engine. Configure the provider once in `agent.olium.*`; per-run flags can override.
+All AI calls go through the in-process **olium** engine. Configure the provider once in `agent.olium.*`. Per-run flags can override it.
 
 ## Prerequisites
 
@@ -29,7 +29,7 @@ vigolium agent --list-templates
 vigolium doctor
 ```
 
-Default provider is `openai-compatible` with `gemma4:latest` at the configured local endpoint. Switch to Anthropic:
+The default provider is `openai-compatible` with `gemma4:latest` at the configured local endpoint. To switch to Anthropic:
 
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-...
@@ -37,25 +37,25 @@ vigolium config set agent.olium.provider anthropic-api-key
 vigolium config set agent.olium.model claude-opus-5
 ```
 
-Or override per run with `--provider`, `--model`, `--llm-api-key`, `--oauth-cred`, `--oauth-token`.
+You can also override it per run with `--provider`, `--model`, `--llm-api-key`, `--oauth-cred`, `--oauth-token`.
 
-## Query: Single-Shot Analysis
+## Query: single-shot analysis
 
-Query runs a single AI prompt and returns structured output. No network scanning, useful for code review, endpoint discovery, and secret detection.
+Query runs a single AI prompt and returns structured output. It does no network scanning. Use it for code review, endpoint discovery, and secret detection.
 
-### With a Built-in Template
+### With a built-in template
 
 ```bash
 vigolium agent query --prompt-template security-code-review --source ./app
 ```
 
-### With an Inline Prompt
+### With an inline prompt
 
 ```bash
 vigolium agent query -p "Find all API endpoints that accept user input without validation" --source ./app
 ```
 
-### With Specific Files
+### With specific files
 
 ```bash
 vigolium agent query \
@@ -64,7 +64,7 @@ vigolium agent query \
   --files src/auth/login.go,src/auth/session.go
 ```
 
-### Saving Output
+### Saving output
 
 ```bash
 vigolium agent query \
@@ -73,13 +73,13 @@ vigolium agent query \
   --output endpoints.json
 ```
 
-## Swarm: AI-Planned Targeted Scanning
+## Swarm: AI-planned targeted scanning
 
-Swarm is the primary agentic scan mode. A master AI agent analyzes your input, selects scanner modules, generates custom JavaScript extensions, and executes the scan.
+Swarm is the main agentic scan mode. A master AI agent analyzes your input, selects scanner modules, writes custom JavaScript extensions, and runs the scan.
 
-### Scanning a Specific Request
+### Scanning a specific request
 
-Pass a target request via `--input` (accepts URLs, curl commands, raw HTTP, Burp XML, or base64). Auto-detected:
+Pass a target request with `--input`. Vigolium detects URLs, curl commands, raw HTTP, Burp XML, and base64:
 
 ```bash
 # From a URL
@@ -95,7 +95,7 @@ vigolium agent swarm --record-uuid 550e8400-e29b-41d4-a716-446655440000
 echo -e "POST /api/search HTTP/1.1\r\nHost: example.com\r\n\r\nq=test" | vigolium agent swarm
 ```
 
-### Full-Scope Scanning with Discovery
+### Full-scope scanning with discovery
 
 Add `--discover` to run content discovery and spidering before the AI planning phase:
 
@@ -103,17 +103,17 @@ Add `--discover` to run content discovery and spidering before the AI planning p
 vigolium agent swarm --discover -t https://example.com
 ```
 
-### Source-Aware Scanning
+### Source-aware scanning
 
-Provide application source code for deeper analysis. The AI agent analyzes routes, auth flows, and generates targeted extensions:
+Give swarm the application source code for deeper analysis. The AI agent reads routes and auth flows, and generates targeted extensions:
 
 ```bash
 vigolium agent swarm --source ./app -t https://example.com --discover
 ```
 
-`--code-audit` is on by default when `--source` is set; the AI runs a deep security code audit on top of scanning. Disable with `--code-audit=false`.
+`--code-audit` is on by default when you set `--source`. The AI audits the code for security problems on top of scanning. Turn it off with `--code-audit=false`.
 
-### Focusing on a Vulnerability Type
+### Focusing on a vulnerability type
 
 ```bash
 vigolium agent swarm \
@@ -121,9 +121,9 @@ vigolium agent swarm \
   --vuln-type sqli
 ```
 
-### Enabling Triage
+### Enabling triage
 
-Triage is enabled by the default `balanced` preset and by `deep`; `quick` leaves it off. Add `--triage` explicitly when needed, or use `--triage=false` to disable classification and rescan:
+The `balanced` (default) and `deep` presets turn triage on, and `quick` leaves it off. Add `--triage` when you need it, or use `--triage=false` to turn off classification and rescan:
 
 ```bash
 vigolium agent swarm \
@@ -132,9 +132,9 @@ vigolium agent swarm \
   --max-iterations 3
 ```
 
-### Intensity Presets
+### Intensity presets
 
-`--intensity` bundles many flags into a single knob:
+`--intensity` sets many flags at once:
 
 ```bash
 vigolium agent swarm -t https://example.com --intensity quick      # CI-friendly
@@ -142,7 +142,7 @@ vigolium agent swarm -t https://example.com --intensity balanced   # default
 vigolium agent swarm -t https://example.com --intensity deep       # thorough audit
 ```
 
-### Swarm Phases
+### Swarm phases
 
 The swarm pipeline runs these phases in order:
 
@@ -169,17 +169,17 @@ vigolium agent swarm -t https://example.com --source ./app --skip code-audit
 vigolium agent swarm -t https://example.com --start-from plan
 ```
 
-## Autopilot: Autonomous AI Pentest
+## Autopilot: autonomous AI pentest
 
-Autopilot is one autonomous operator with full tool access (Bash, files, web fetch, browser probes, and first-class Vigolium tools). Legacy mode uses `report_finding` directly. Durable modes rotate bounded sections and can gate finding promotion through an independent verifier.
+Autopilot is one autonomous operator with Bash, files, web fetch, browser probes, and Vigolium's own tools. Legacy mode uses `report_finding` directly. Durable modes work in bounded sections, and an independent verifier can check each finding before promotion.
 
 ```bash
 vigolium agent autopilot -t https://example.com
 ```
 
-### With Source Code
+### With source code
 
-When `--source` is provided, vigolium-audit runs first (foreground), prepares a frozen whitebox context bundle, and the autonomous operator launches against that context.
+When you pass `--source`, vigolium-audit runs first in the foreground and prepares a frozen white-box context bundle. The autonomous operator then starts with that context.
 
 ```bash
 vigolium agent autopilot -t https://example.com --source ./app
@@ -195,7 +195,7 @@ vigolium agent autopilot -t https://example.com --source ./app \
 vigolium agent autopilot -t https://example.com --source ./app --last-commits 5
 ```
 
-### Intensity Presets
+### Intensity presets
 
 | Preset | Max commands | Timeout | Vigolium-audit mode | Browser |
 |--------|--------------|---------|-------------|---------|
@@ -207,14 +207,14 @@ vigolium agent autopilot -t https://example.com --source ./app --last-commits 5
 vigolium agent autopilot -t https://example.com --intensity deep
 ```
 
-### Browser-Assisted Auth
+### Browser-assisted auth
 
 ```bash
 vigolium agent autopilot -t https://app.example.com --intensity deep \
   --prompt "log in as admin/admin123, then test protected routes"
 ```
 
-### Existing Traffic, App Docs, and Resume
+### Existing traffic, app docs, and resume
 
 ```bash
 # Mine prior project data and import live Burp history first
@@ -237,9 +237,9 @@ vigolium agent autopilot -t https://example.com \
   --intensity quick --max-duration 30m
 ```
 
-## Vigolium-Audit: Source Audit
+## Vigolium-audit: source audit
 
-Vigolium-audit is the dedicated whitebox audit mode. It runs as a foreground command on its own, or as a background prep step when swarm/autopilot are invoked with `--source`.
+Vigolium-audit is the white-box audit mode. It runs as a foreground command on its own, or as a background prep step when you run swarm or autopilot with `--source`.
 
 ```bash
 # Standalone — multi-phase audit
@@ -252,15 +252,15 @@ vigolium agent audit --source ./app --mode lite
 vigolium agent audit --source ./app --mode balanced --agent codex
 ```
 
-Findings ingest into the same database as the rest of vigolium with `finding_source: audit`. Query them with:
+Vigolium saves findings to the same database as its other scans, with `finding_source: audit`. Query them with:
 
 ```bash
 vigolium finding list --source audit
 ```
 
-See [Agentic Security Audit](/getting-started/agentic-security-audit) for the full guide.
+See [Agentic security audit](/getting-started/agentic-security-audit) for the full guide.
 
-## Session Management
+## Session management
 
 All agent runs create session directories under `~/.vigolium/agent-sessions/`. Browse past sessions:
 
@@ -278,9 +278,9 @@ vigolium agent session <uuid>
 vigolium log <uuid>
 ```
 
-## Custom Instructions
+## Custom instructions
 
-Pass free-text task guidance with `--prompt` (or the positional `[prompt]`):
+Pass task guidance in plain text with `--prompt` (or the positional `[prompt]`):
 
 ```bash
 vigolium agent swarm \
@@ -288,7 +288,7 @@ vigolium agent swarm \
   --prompt "Focus on the /api/v2 endpoints. The app uses JWT auth with RS256."
 ```
 
-For a whole plan containing prose and raw HTTP request seeds, use `--plan-file`:
+For a whole plan that contains prose and raw HTTP request seeds, use `--plan-file`:
 
 ```bash
 vigolium agent swarm \
@@ -296,28 +296,28 @@ vigolium agent swarm \
   --plan-file context.md
 ```
 
-## Dry Run and Prompt Inspection
+## Dry run and prompt inspection
 
-Preview the rendered prompt without executing:
+Preview the rendered prompt without running it:
 
 ```bash
 vigolium agent swarm --dry-run \
   --input "https://example.com/api/users?id=1"
 ```
 
-Print the prompt to stderr while executing:
+Print the prompt to stderr during the run:
 
 ```bash
 vigolium agent swarm --show-prompt \
   --input "https://example.com/api/users?id=1"
 ```
 
-## Choosing the Right Mode
+## Choosing the right mode
 
 | Mode | AI Calls | Best For |
 |------|----------|----------|
 | **Query** | 1 | Code review, endpoint discovery, CI checks |
 | **Swarm** | 2-4+ | Targeted request scanning, focused testing, full-scope with `--discover` |
-| **Autopilot** | Many | Deep autonomous assessment, exploratory pentest |
-| **Vigolium Audit** | Multi-phase | Whitebox source-code audit (standalone or alongside swarm/autopilot) |
+| **Autopilot** | Many | Long autonomous assessment, exploratory pentest |
+| **Vigolium Audit** | Multi-phase | White-box source-code audit (standalone or alongside swarm/autopilot) |
 | **Olium** | Variable | Interactive chat, debugging, ad-hoc prompts |

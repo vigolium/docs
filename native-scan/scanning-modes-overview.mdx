@@ -1,6 +1,6 @@
 ---
-title: "Scanning Modes Overview"
-description: "Pick the right scanning mode based on what you have: a URL, source code, an AI agent, or all of the above."
+title: "Scanning modes overview"
+description: "Pick a scanning mode based on what you have: a URL, source code, or an AI agent."
 icon: "list-check"
 ---
 
@@ -8,9 +8,9 @@ icon: "list-check"
   <img src="/images/vigolium-native-scan.png" alt="Vigolium Native Scan" />
 </Frame>
 
-Vigolium supports multiple scanning modes depending on what you have available: just a URL, source code, an AI agent, or all of the above. This document helps you pick the right mode and understand the execution pipeline.
+Vigolium's scanning mode depends on what you have: just a URL, source code, an AI agent, or all three. This page helps you pick a mode and explains the order of the phases.
 
-## Scanning Modes at a Glance
+## Scanning modes at a glance
 
 | Mode | What You Need | Command | What It Does |
 |------|---------------|---------|--------------|
@@ -18,12 +18,12 @@ Vigolium supports multiple scanning modes depending on what you have available: 
 | **Balanced** | URL | `vigolium scan -t URL` | Discovery + spidering + known-issue-scan + dynamic-assessment |
 | **Deep** | URL | `vigolium scan -t URL --strategy deep` | Adds external harvesting to balanced |
 | **Extension** | URL + JS extensions | `vigolium run extension -t URL --ext script.js` | Run only custom extension modules |
-| **Agent, Query** | Source code + provider | `vigolium agent query --prompt-template security-code-review --source ./app` | One-shot AI code review |
-| **Agent, Swarm** | URL (+ optional source) | `vigolium agent swarm -t URL [--source ./app]` | AI plans modules + JS extensions, native scanner runs them |
-| **Agent, Autopilot** | URL (+ optional source) | `vigolium agent autopilot -t URL [--source ./app]` | AI drives bash/files/CLI autonomously |
-| **Agent, Audit** | Source code | `vigolium agent audit --source ./app --mode deep` | Multi-phase whitebox security audit (driver dispatcher: `--driver auto\|both\|audit\|piolium`) |
+| **Agent query** | Source code + provider | `vigolium agent query --prompt-template security-code-review --source ./app` | One-shot AI code review |
+| **Agent swarm** | URL (+ optional source) | `vigolium agent swarm -t URL [--source ./app]` | AI plans modules + JS extensions, native scanner runs them |
+| **Agent autopilot** | URL (+ optional source) | `vigolium agent autopilot -t URL [--source ./app]` | AI runs Bash, file tools and the CLI on its own |
+| **Agent audit** | Source code | `vigolium agent audit --source ./app --mode deep` | Multi-phase white-box security audit (`--driver auto\|both\|audit\|piolium` picks the driver) |
 
-## Decision Guide
+## Decision guide
 
 ```
 Do you have application source code?
@@ -43,7 +43,7 @@ Do you have application source code?
     └── Autonomous pentest w/ source? ──────── vigolium agent autopilot -t URL --source ./app
 ```
 
-## Phase Execution Pipeline
+## Phase execution pipeline
 
 Phases execute in this order. Each strategy enables a subset of these phases:
 
@@ -64,27 +64,27 @@ Preflight               Scope check, then one GET per target; stops when none an
 11. KnownIssueScan      Nuclei templates + secret scanning
 ```
 
-Run `vigolium scan -t <url> --dry-run` to see the phases, budgets and pace of your own scan without sending anything.
+Run `vigolium scan -t <url> --dry-run` to see the phases, budgets and pace of your own scan. It sends nothing.
 
-The **probe** phase is off unless you ask for it (`--probe`, `--only probe`, or `vigolium run probe`). It is a breadth-first triage sweep for large host lists, not a step in a single-target scan - see [Probe](/native-scan/phases/probe).
+The **probe** phase is off unless you ask for it (`--probe`, `--only probe`, or `vigolium run probe`). It sends one request per host across a large host list, so a single-target scan doesn't need it. See [Probe](/native-scan/phases/probe).
 
-The **fingerprint** phase (v0.5.5) is the depth-first counterpart: where probe asks *which* hosts answer, fingerprint asks what one origin **is**, and stores the answer per `host:port` for later reads. Run it alone with `vigolium fingerprint` or `vigolium run fingerprint` (`--fingerprint-depth light|standard|full`), and read the facts back with `vigolium hosts` — see [Host facts](/others/cli-references#host-facts-fingerprint-hosts-dns).
+The **fingerprint** phase (v0.5.5) looks closely at one origin. Probe asks *which* hosts answer. Fingerprint asks what one origin **is**, and stores the answer per `host:port` for later reads. Run it alone with `vigolium fingerprint` or `vigolium run fingerprint` (`--fingerprint-depth light|standard|full`), and read the facts back with `vigolium hosts`. See [Host facts](/others/cli-references#host-facts-fingerprint-hosts-dns).
 
-## Strategy Comparison
+## Strategy comparison
 
 | Phase | Lite | Balanced | Deep |
 |-------|:----:|:--------:|:----:|
-| External Harvesting | - | - | yes |
-| Discovery | - | yes | yes |
-| Spidering | - | yes | yes |
-| KnownIssueScan | - | yes | yes |
-| Dynamic-Assessment | yes | yes | yes |
+| External harvesting | No | No | Yes |
+| Discovery | No | Yes | Yes |
+| Spidering | No | Yes | Yes |
+| KnownIssueScan | No | Yes | Yes |
+| Dynamic assessment | Yes | Yes | Yes |
 
-**Balanced** is the default strategy when `--strategy` is not specified.
+**Balanced** is the default strategy.
 
-## Phase Aliases
+## Phase aliases
 
-Every phase accepts a set of alternative spellings - the gerund, the internal engine name, and the vocabulary of the tool each phase replaces. All of them work with `--only`, `--skip`, and `vigolium run <phase>`:
+Every phase accepts other spellings: the gerund, the internal engine name, and the name of the tool the phase replaces. All of them work with `--only`, `--skip`, and `vigolium run <phase>`:
 
 | Canonical Phase | Aliases |
 |-----------------|---------|
@@ -102,16 +102,16 @@ Every phase accepts a set of alternative spellings - the gerund, the internal en
 | `targeted-respider` | `respider`, `re-spider` |
 
 <Note>
-  `vigolium strategy --json` prints this table as `phases[].canonical` / `phases[].aliases`, generated from the same registry the flags are validated against. That is the authoritative list if you are driving the CLI from a script - it cannot drift from what `--only` and `--skip` accept.
+  `vigolium strategy --json` prints this table as `phases[].canonical` / `phases[].aliases`. Vigolium generates it from the same registry that validates the flags, so it always matches what `--only` and `--skip` accept. Use it if you drive the CLI from a script.
 </Note>
 
-`extension` is the one phase `--skip` does not accept: it is opt-in to begin with, so there is nothing to skip.
+`--skip` accepts every phase except `extension`, which is off unless you ask for it.
 
-## Phase Control: `--only` and `--skip`
+## Phase control: `--only` and `--skip`
 
-These two flags are **mutually exclusive**. Using both produces an error.
+These two flags are **mutually exclusive**. Using both is an error.
 
-### `--only <phase>`: Run a Single Phase
+### `--only <phase>`: run a single phase
 
 Disables all other phases and turns off heuristics.
 
@@ -130,11 +130,11 @@ vigolium scan -t https://example.com --only extension --ext my-scanner.js
 vigolium scan -t https://example.com --only ext --ext my-scanner.js
 ```
 
-Valid values: `ingestion`, `probe` (`httpx`/`alive`/`sweep`), `fingerprint` (`fp`/`tech`/`recon`), `discovery` (`deparos`/`discover`), `external-harvest` (`harvest`), `spidering` (`spitolas`/`crawl`), `known-issue-scan` (`cve`/`kis`), `dynamic-assessment` (`audit`/`dast`/`assessment`), `extension` (`ext`). See [Phase Aliases](#phase-aliases) for the complete set.
+Valid values: `ingestion`, `probe` (`httpx`/`alive`/`sweep`), `fingerprint` (`fp`/`tech`/`recon`), `discovery` (`deparos`/`discover`), `external-harvest` (`harvest`), `spidering` (`spitolas`/`crawl`), `known-issue-scan` (`cve`/`kis`), `dynamic-assessment` (`audit`/`dast`/`assessment`), `extension` (`ext`). See [Phase aliases](#phase-aliases) for the complete set.
 
-### `--skip <phase>`: Skip Specific Phases
+### `--skip <phase>`: skip specific phases
 
-Disables named phases while keeping all others enabled by the strategy.
+Disables the named phases and keeps every other phase that the strategy enables.
 
 ```bash
 # Skip spidering in a balanced scan
@@ -144,7 +144,7 @@ vigolium scan -t https://example.com --skip spidering
 vigolium scan -t https://example.com --skip discovery --skip known-issue-scan
 ```
 
-### `vigolium run <phase>` Shortcut
+### `vigolium run <phase>` shortcut
 
 `vigolium run <phase>` is a direct alias for `vigolium scan --only <phase>`:
 
@@ -157,11 +157,11 @@ vigolium scan -t https://example.com --only discovery
 vigolium run extension -t https://example.com --ext my-scanner.js
 ```
 
-## Scanning Profiles
+## Scanning profiles
 
-A **scanning strategy** only toggles phases on/off. A **scanning profile** goes further, it bundles strategy, pace, scope, discovery, spidering, and module configuration into a single YAML file that overrides the main config when selected.
+A **scanning strategy** only turns phases on and off. A **scanning profile** also sets pace, scope, discovery, spidering, and module configuration. It is a single YAML file that overrides the main config when you select it.
 
-### Using a Profile
+### Using a profile
 
 ```bash
 # Use the built-in standard profile
@@ -177,11 +177,11 @@ vigolium scan -t https://example.com --scanning-profile ~/profiles/custom.yaml
 vigolium strategy
 ```
 
-### Creating a Custom Profile
+### Creating a custom profile
 
-Create a YAML file in `~/.vigolium/profiles/`. The first line can contain a `# description:` comment that appears in `vigolium strategy`.
+Create a YAML file in `~/.vigolium/profiles/`. The first line can contain a `# description:` comment, which `vigolium strategy` shows.
 
-A profile can override any combination of these config sections (omitted sections keep their main config values):
+A profile can override any of these config sections. Sections you omit keep their main config values:
 
 ```yaml
 # description: Fast API-focused scan with minimal discovery
@@ -214,7 +214,7 @@ scope:
 
 Overridable sections: `scanning_strategy`, `scanning_pace`, `discovery`, `spidering`, `known_issue_scan`, `dynamic-assessment`, `external_harvester`, `mutation_strategy`, `scope`.
 
-### Profile Configuration
+### Profile configuration
 
 Set a default profile or change the profiles directory in `vigolium-configs.yaml`:
 
@@ -224,17 +224,17 @@ scanning_strategy:
   profiles_dir: ~/.vigolium/profiles/     # directory for profile YAML files
 ```
 
-### Override Precedence
+### Override precedence
 
-Profiles slot between CLI flags and the main config file:
+The order of precedence, highest first:
 
 1. CLI flags (`--strategy`, `-c`, `--discover-max-time`, etc.)
 2. `--scanning-profile` / `scanning_strategy.scanning_profile`
 3. Main config file (`vigolium-configs.yaml`)
 4. Built-in defaults
 
-## Source-Aware Scanning
+## Source-aware scanning
 
-Source code-aware analysis lives in agent mode, not in the native scanner. Use `vigolium agent swarm --source <path>` for AI-driven route extraction + code audit + targeted scanning, `vigolium agent autopilot --source <path>` for autonomous pentest with code context, or `vigolium agent audit --source <path> --mode deep` for a standalone multi-phase whitebox audit.
+Agent mode analyzes source code. The native scanner does not. Use `vigolium agent swarm --source <path>` for AI route extraction, code audit and targeted scanning. Use `vigolium agent autopilot --source <path>` for an autonomous pentest with code context. Use `vigolium agent audit --source <path> --mode deep` for a standalone multi-phase white-box audit.
 
-See [Agent Mode](/agentic-scan/agent-mode) for the full overview.
+See [Agent mode](/agentic-scan/agent-mode) for the full overview.

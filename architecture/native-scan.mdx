@@ -1,16 +1,16 @@
 ---
-title: "Native Scan Architecture"
-description: "Anatomy of a scan, tracing an HTTP request from the command line through the deterministic Go pipeline to a vulnerability finding."
+title: "Native scan architecture"
+description: "How an HTTP request moves from the command line through the deterministic Go pipeline to a vulnerability finding."
 icon: "radar"
 ---
 
 <Note>
-Architecture series: [Overview](/architecture/overview) · **Native Scan** · [Agentic Scan](/architecture/agentic-scan) · [Data & Storage](/architecture/data-and-storage) · [Server & API](/architecture/server-and-api)
+Architecture series: [Overview](/architecture/overview) · **Native scan** · [Agentic scan](/architecture/agentic-scan) · [Data & storage](/architecture/data-and-storage) · [Server & API](/architecture/server-and-api)
 </Note>
 
-This document traces the complete lifecycle of an HTTP request through a Vigolium scan, from `vigolium scan -t https://example.com` on the command line to a vulnerability finding written to the terminal. It is an architecture deep-dive intended for contributors who want to understand the scanning pipeline end-to-end.
+This page follows an HTTP request through a Vigolium scan, starting at `vigolium scan -t https://example.com` and ending with a vulnerability finding in the terminal. It is written for contributors who want to understand the whole scanning pipeline.
 
-## High-Level Pipeline
+## High-level pipeline
 
 ```
 CLI invocation
@@ -59,24 +59,24 @@ CLI invocation
 └──────────────────────┘
 ```
 
-## Stage 1: CLI Entry and Configuration
+## Stage 1: CLI entry and configuration
 
-### Entry Point
+### Entry point
 
 `cmd/vigolium/main.go` prints the banner (unless `--json` or certain subcommands suppress it), then calls `cli.Execute()` which invokes the Cobra root command.
 
-### Root Command, `pkg/cli/root.go`
+### Root command, `pkg/cli/root.go`
 
 `rootCmd.PersistentPreRunE` fires before every subcommand and:
 
 1. Initializes the global `zap.Logger` via `initLogger()`.
 2. Falls back to the `VIGOLIUM_PROXY` environment variable if `--proxy` is empty.
-3. Runs first-time setup via `ensureInitialized()`, creates `~/.vigolium/` and writes the default config, profiles, and prompt templates if they don't exist.
+3. Runs first-time setup via `ensureInitialized()`, which creates `~/.vigolium/` and writes the default config, profiles, and prompt templates if they don't exist.
 4. Handles early-exit flags: `--list-modules`, `--list-input-mode`, `--full-example`.
 
-### Scan Command, `pkg/cli/scan.go`
+### Scan command, `pkg/cli/scan.go`
 
-`runScanCmd()` is the heart of the scan flow. It performs these steps in order:
+`runScanCmd()` runs the scan. It performs these steps in order:
 
 1. **Copy global flags** into `scanOpts` (`*types.Options`): targets, concurrency, timeout, modules, proxy, format, phases, etc.
 2. **Reconcile `--json` and `--format`**: `--json` prints one scan document on stdout at the end. The record stream is `--format jsonl`.
@@ -84,10 +84,10 @@ CLI invocation
 4. **Resolve scanning profile**: precedence is `--scanning-profile` flag > `settings.ScanningStrategy.ScanningProfile`. Profiles are loaded from `~/.vigolium/profiles/` or embedded presets, and applied via `config.ApplyProfile()`.
 5. **Resolve scanning strategy**: precedence is `--strategy` flag > `settings.ScanningStrategy.DefaultStrategy`. Strategy determines which phases are enabled (discovery, spidering, KnownIssueScan, etc.).
 6. **Resolve heuristics check level**: `--skip-heuristics` > `--heuristics-check` > config > default `"basic"`.
-7. **Phase isolation**: `--only` and `--skip` are mutually exclusive. `--only <phase>` enables a single phase and disables all others. `--skip <phase>` disables specific phases. Phase aliases are normalized: `deparos`/`discover` → `discovery`, `spitolas` → `spidering`, `ext` → `extension`, `audit`/`dast`/`assessment` → `dynamic-assessment`.
+7. **Phase isolation**: `--only` and `--skip` are mutually exclusive. `--only <phase>` enables a single phase and disables all others. `--skip <phase>` disables specific phases. Aliases normalize as follows: `deparos`/`discover` to `discovery`, `spitolas` to `spidering`, `ext` to `extension`, and `audit`/`dast`/`assessment` to `dynamic-assessment`.
 8. **Validate HTML output**: `--format html` requires `--output` and is only allowed with `--only discovery` or `--only spidering`.
 9. **Apply scanning pace**: concurrency and max-per-host from config are applied unless explicitly set on CLI.
-10. **Initialize database**: `database.NewDB()` → `CreateSchema()` → `database.NewRepository()`.
+10. **Initialize database**: call `database.NewDB()`, `CreateSchema()`, and `database.NewRepository()`.
 11. **Handle `--source`**: clone git URLs or resolve local paths, link source repos to targets in DB.
 12. **Branch into one of three execution paths**:
 
@@ -105,9 +105,9 @@ runner.New(scanOpts)         ─────────────────
   .Close()
 ```
 
-## Stage 2: Input Parsing
+## Stage 2: Input parsing
 
-### The InputSource Interface, `pkg/input/source/source.go`
+### The InputSource interface, `pkg/input/source/source.go`
 
 Input sources provide a pull-based stream of work items:
 
@@ -122,7 +122,7 @@ Return conventions: `(*WorkItem, nil)` = next item, `(nil, io.EOF)` = source exh
 
 The optional `Countable` interface adds `Count() int64` for progress tracking.
 
-### InputSource Implementations
+### InputSource implementations
 
 | Type | File | Description | Countable |
 |------|------|-------------|-----------|
@@ -135,9 +135,9 @@ The optional `Countable` interface adds `Count() int64` for progress tracking.
 | `ExternalHarvesterInputSource` | `external_harvester_source.go` | Runs external harvesting (Wayback, CommonCrawl, etc.) | No |
 | `DeparosDiscoverySource` | `deparos_discovery.go` | Runs content discovery engine per target | No |
 
-`NewInputSource(cfg SourceConfig)` is the factory function. Based on the config fields, it creates `TargetSource`, `FileSource`, and/or `StdinSource`, wrapping multiple sources in a `MultiSource`.
+`NewInputSource(cfg SourceConfig)` is the factory function. It creates `TargetSource`, `FileSource`, and/or `StdinSource` from the config fields. If there are several, it wraps them in a `MultiSource`.
 
-### Supported Input Formats
+### Supported input formats
 
 Resolved by `resolveFormat()` in `file.go`:
 
@@ -166,11 +166,11 @@ type WorkItem struct {
 
 `Complete()` is called after processing to acknowledge queue-based sources.
 
-## Stage 3: HTTP Types
+## Stage 3: HTTP types
 
 ### HttpRequestResponse, `pkg/httpmsg/http_request_response.go`
 
-The central data type flowing through the entire pipeline. It pairs an HTTP request with an optional response:
+The central data type in the pipeline. It pairs an HTTP request with an optional response:
 
 ```go
 type HttpRequestResponse struct {
@@ -188,7 +188,7 @@ Factory functions:
 
 ### HttpRequest, `pkg/httpmsg/http_request.go`
 
-Stores the raw HTTP request bytes as the source of truth, with lazy-parsed accessors:
+Stores the raw HTTP request bytes as the source of truth and parses them when an accessor needs them:
 
 ```go
 type HttpRequest struct {
@@ -234,11 +234,11 @@ type Service struct {
 }
 ```
 
-## Stage 4: Runner Orchestration
+## Stage 4: Runner orchestration
 
-### The Runner, `internal/runner/runner.go`
+### The runner, `internal/runner/runner.go`
 
-The Runner is the high-level orchestrator. It builds shared infrastructure and executes the multi-phase scan pipeline.
+The Runner builds the shared services and executes the multi-phase scan pipeline.
 
 ```go
 type Runner struct {
@@ -277,7 +277,7 @@ Built in order:
 5. **ScopeMatcher**: host/path/status/content-type/body-string filtering from config.
 6. **JS Engine**: Grafana Sobek engine for JavaScript extensions, including pre/post hook chains.
 
-### RunNativeScan(), The 6-Phase Pipeline
+### RunNativeScan(), the 6-phase pipeline
 
 ```
 RunNativeScan()
@@ -318,9 +318,9 @@ RunNativeScan()
 
 Phases 0-3 populate the database with HTTP records. Phase 4 reads those records back and runs the full module pipeline against them, and phase 5 runs templates on the same hosts and paths.
 
-The diagram shows the main phases. Preflight, port sweep, harvest probe, targeted re-spider and param mining run between them when their own conditions hold; `vigolium scan --dry-run` lists all of them for a given scan.
+The diagram shows the main phases. Preflight, port sweep, harvest probe, targeted re-spider and param mining run between them when their own conditions hold. `vigolium scan --dry-run` lists all of them for a given scan.
 
-### Phase 4 Detail: DynamicAssessment
+### Phase 4 detail: DynamicAssessment
 
 1. Creates a `database.Scan` record with cursor tracking.
 2. Resolves DA concurrency from config (separate from discovery concurrency).
@@ -328,23 +328,23 @@ The diagram shows the main phases. Preflight, port sweep, harvest probe, targete
 4. Runs a **feedback loop** (`dynamic-assessment.max_feedback_rounds`, default 1):
    - Creates a `OneShotDBInputSource` that reads records after the scan cursor.
    - Builds an Executor with all active + passive modules, `SkipBaseline: true` (responses already in DB).
-   - The Executor enforces a per-module finding cap (`MaxFindingsPerModule`, default 50), once a module emits this many findings, further results from that module are suppressed.
+   - The Executor enforces a per-module finding cap (`MaxFindingsPerModule`, default 50). Once a module emits this many findings, the Executor suppresses further results from it.
    - After each round, checks for newly created records. Breaks early if none.
 5. **Post-phase dedup**: calls `DeduplicateFindings()` to merge findings where the same module fired on the same URL with different payloads.
 6. Marks the scan as completed.
 
-### Phase 5 Detail: KnownIssueScan
+### Phase 5 detail: KnownIssueScan
 
 1. Queries distinct paths from DB via `GetDistinctPaths()`.
-2. Builds target URLs, either host-level or path-enriched (`enrich_targets: true`).
+2. Builds target URLs at host level, or with paths when `enrich_targets: true`.
 3. Runs Nuclei templates against the targets and scans stored response bodies for secrets.
 4. **Post-phase dedup**: calls `DeduplicateFindings()` to group findings with identical `(module_id, severity, matched_at URL)`.
 
-## Stage 5: The Executor
+## Stage 5: The executor
 
-### Executor Struct, `pkg/core/executor.go`
+### Executor struct, `pkg/core/executor.go`
 
-The Executor is the central dispatch engine. It receives work items, distributes them to a worker pool, and dispatches modules.
+The Executor receives work items, distributes them to a worker pool, and runs the modules.
 
 ```go
 type Executor struct {
@@ -368,11 +368,11 @@ type Executor struct {
 }
 ```
 
-### Module Pre-Grouping
+### Module pre-grouping
 
 At construction time, `NewExecutor()` pre-groups all modules by their `ScanScope` bitmask into five slices. A module declaring `ScanScopeInsertionPoint | ScanScopeRequest` appears in both `perIPActive` and `perRequestActive`. This avoids per-item scope-check iteration.
 
-### Execute(), Worker Pool
+### Execute(), worker pool
 
 ```go
 func (e *Executor) Execute(ctx context.Context) (bool, error)
@@ -384,16 +384,16 @@ func (e *Executor) Execute(ctx context.Context) (bool, error)
 4. Flushes passive modules (`Flusher` interface) and OAST service.
 5. Returns `(foundResults, nil)`.
 
-### feedItems(), The Producer
+### feedItems(), the producer
 
 For each item from `source.Next()`:
 
 1. **Static file filter**: if path matches a static file extension (`.jpg`, `.css`, etc.), skip.
-2. **Pre-request scope check**: `ScopeMatcher.InScopeRequest(host, path, "", "")`, host + path only, no HTTP round-trip. Rejects obviously out-of-scope items early.
+2. **Pre-request scope check**: `ScopeMatcher.InScopeRequest(host, path, "", "")` checks host and path only, with no HTTP round-trip. It rejects clearly out-of-scope items early.
 3. **Host error check**: if `HostErrors.Check(hostID)` returns true (host has been circuit-broken), skip.
 4. Send item to the worker channel.
 
-### worker(), The Consumer
+### worker(), the consumer
 
 Each worker goroutine loops on the channel:
 
@@ -405,11 +405,11 @@ for item := range itemCh {
 }
 ```
 
-## Stage 6: Processing an Item
+## Stage 6: Processing an item
 
-`processItem()` is the per-item hot path. Every item that passes `feedItems()` goes through these steps:
+`processItem()` runs once per item. Every item that passes `feedItems()` goes through these steps:
 
-### Step 1: Baseline HTTP Fetch
+### Step 1: Baseline HTTP fetch
 
 ```
 if SkipBaseline && response already attached:
@@ -422,11 +422,11 @@ else:
 
 Response bytes are copied from a `sync.Pool` of recycled buffers (32 KiB initial, max 1 MiB for pool return) to reduce GC pressure.
 
-### Step 2: Traffic Callback
+### Step 2: Traffic callback
 
-If configured, calls `OnTraffic(method, url, statusCode, contentType)`, an observer hook for printing traffic lines to stderr.
+If configured, calls `OnTraffic(method, url, statusCode, contentType)`, an observer hook that prints traffic lines to stderr.
 
-### Step 3: Pre-Hooks
+### Step 3: Pre-hooks
 
 ```
 hooks.RunPreHooks(request)
@@ -435,16 +435,16 @@ hooks.RunPreHooks(request)
   → modified request: continue with transformed request
 ```
 
-Pre-hooks can inject auth headers, transform requests, or signal to skip entirely.
+Pre-hooks can inject auth headers, transform requests, or skip the item.
 
-### Step 4: Body Size Enforcement
+### Step 4: Body size enforcement
 
 If `ScopeMatcher` is set, checks request and response body sizes:
-- `BodySizeDrop` → drop item entirely.
-- `BodySizeTruncate` → truncate bodies to limits, continue scanning.
-- `BodySizeSkipScan` → truncate, save to DB, but skip scanning.
+- `BodySizeDrop`: drop the item entirely.
+- `BodySizeTruncate`: truncate bodies to limits and continue scanning.
+- `BodySizeSkipScan`: truncate and save to DB, but skip scanning.
 
-### Step 5: Scope Check + Database Save
+### Step 5: Scope check + database save
 
 ```
 if ScopeMatcher configured:
@@ -458,7 +458,7 @@ else:
 
 `saveToDatabase()` calls `repo.SaveRecord()` and stores the returned UUID in the `requestUUIDs` sharded map (keyed by request SHA-256 hash) for later finding linkage.
 
-### Step 6: Eligibility Pre-Computation
+### Step 6: Eligibility pre-computation
 
 `computeEligibility()` runs once per item (not per module):
 1. Request nil check
@@ -468,20 +468,20 @@ else:
 
 The cached `baseEligible` result lets the executor skip calling `CanProcess()` on modules that embed the standard base checks when the base would reject.
 
-### Step 7: Module Filter
+### Step 7: Module filter
 
 If `item.EnableModules` is non-empty, builds a map-based O(1) filter. Otherwise uses the `allModulesFilter` sentinel.
 
-### Step 8: Passive Module Execution (Sequential)
+### Step 8: Passive module execution (sequential)
 
 ```
 runPassivePerHost(request, filter)      sequential loop over perHostPassive
 runPassivePerRequest(request, filter)   sequential loop over perRequestPassive
 ```
 
-For each module: check filter → check `CanProcess()` → call scan method → process results. No goroutines, passive modules do not perform network I/O.
+For each module, the executor checks the filter, checks `CanProcess()`, calls the scan method, and processes the results. It uses no goroutines, because passive modules do not perform network I/O.
 
-### Step 9: Active Module Execution (Parallel)
+### Step 9: Active module execution (parallel)
 
 Three categories run in parallel via `conc.WaitGroup`:
 
@@ -495,7 +495,7 @@ g.Wait()
 
 Within each category, eligible modules also run concurrently (inner `conc.WaitGroup`).
 
-For the insertion-point category specifically, insertion points are iterated **serially** (one at a time), but all eligible modules for a given point run **concurrently**:
+The executor iterates insertion points **serially** (one at a time), but runs all eligible modules for a given point **concurrently**:
 
 ```
 insertion points = ipCache.GetOrCompute(requestHash)
@@ -504,7 +504,7 @@ for each insertionPoint:
         module.ScanPerInsertionPoint(request, insertionPoint, httpClient, scanCtx)
 ```
 
-### Concurrency Model Summary
+### Concurrency model summary
 
 ```
 Execute()
@@ -521,9 +521,9 @@ Execute()
                 └── for each IP (serial)  [inner parallel: all modules]
 ```
 
-## Stage 7: Insertion Points
+## Stage 7: Insertion points
 
-### The InsertionPoint Interface, `pkg/httpmsg/insertion_point.go`
+### The InsertionPoint interface, `pkg/httpmsg/insertion_point.go`
 
 ```go
 type InsertionPoint interface {
@@ -535,7 +535,7 @@ type InsertionPoint interface {
 }
 ```
 
-### InsertionPointType Constants
+### InsertionPointType constants
 
 | Constant | Value | Description |
 |----------|-------|-------------|
@@ -555,26 +555,26 @@ type InsertionPoint interface {
 | `INS_USER_PROVIDED` | 64 | User-defined position |
 | `INS_EXTENSION_PROVIDED` | 65 | Extension-provided position |
 
-### InsertionPoint Implementations
+### InsertionPoint implementations
 
 | Type | Description |
 |------|-------------|
 | `ParameterInsertionPoint` | Standard parameter replacement. Uses offset-based splicing with type-aware payload encoding (URL-encode for URL/body/cookie, JSON-aware for JSON params, raw for XML). |
-| `HeaderInsertionPoint` | Header value replacement. Uses `AddOrReplaceHeader()` instead of offset splicing. Created for existing injectable headers + synthetic headers (`X-Forwarded-For`, `X-Forwarded-Host`, `Referer`, `True-Client-IP`, `X-Real-IP`). |
+| `HeaderInsertionPoint` | Header value replacement. Uses `AddOrReplaceHeader()`, not offset splicing. Created for existing injectable headers + synthetic headers (`X-Forwarded-For`, `X-Forwarded-Host`, `Referer`, `True-Client-IP`, `X-Real-IP`). |
 | `NestedInsertionPoint` | Multi-level encoding chains (e.g., URL-encoded JSON inside a body parameter). `BuildRequest()` applies inner-to-outer: child builds first, then parent encodes the result. |
-| `EncodedInsertionPoint` | Custom encoder chain. Applies `prefix + payload → encoder.Encode() → splice`. Used for complex encoding scenarios. |
+| `EncodedInsertionPoint` | Custom encoder chain. Joins `prefix + payload`, runs `encoder.Encode()`, and splices the result. Used for complex encodings. |
 
-### LRU Cache
+### LRU cache
 
-The Executor maintains a 4096-entry LRU cache (`ipCache`) keyed by request SHA-256 hash. `CreateAllInsertionPoints()` is called once per unique request, and the results are reused for all modules scanning that request.
+The Executor keeps a 4096-entry LRU cache (`ipCache`) keyed by request SHA-256 hash. It calls `CreateAllInsertionPoints()` once per unique request and reuses the result for every module that scans that request.
 
-### Shared Base Request
+### Shared base request
 
-`CreateAllInsertionPoints()` creates a single `sharedBaseRequest` clone of the raw bytes, shared across all `ParameterInsertionPoint` instances from that call. This is safe because `BuildRequest()` never mutates the shared bytes, it always allocates a new result slice.
+`CreateAllInsertionPoints()` creates a single `sharedBaseRequest` clone of the raw bytes, shared across all `ParameterInsertionPoint` instances from that call. This is safe because `BuildRequest()` never mutates the shared bytes. It always allocates a new result slice.
 
-## Stage 8: Module Dispatch
+## Stage 8: Module dispatch
 
-### Module Interface Hierarchy, `pkg/modules/`
+### Module interface hierarchy, `pkg/modules/`
 
 ```
 Module (base)
@@ -591,7 +591,7 @@ Module (base)
     └── (optional) Flusher: Flush(scanCtx)
 ```
 
-### ScanScope Bitmask, `pkg/modules/modkit/types.go`
+### ScanScope bitmask, `pkg/modules/modkit/types.go`
 
 ```go
 const (
@@ -613,13 +613,13 @@ module.AllowedInsertionPointTypes().Contains(ip.Type())
 
 Pre-built presets: `URLParamTypes`, `BodyParamTypes`, `CookieTypes`, `HeaderTypes`, `AllParamTypes`.
 
-### CanProcess Semantics
+### CanProcess semantics
 
 **Active modules** (via `BaseActiveModule`): reject nil requests, unparseable URLs, media/JS URLs, and non-testable HTTP methods (`OPTIONS`, `CONNECT`, `HEAD`, `TRACE`). The executor pre-computes these checks in `computeEligibility()` and skips calling `CanProcess()` when the base would reject.
 
-**Passive modules** (via `BasePassiveModule`): only check that the required HTTP transaction parts (request and/or response) are present. They process all content types including media, no method filtering.
+**Passive modules** (via `BasePassiveModule`): only check that the required HTTP transaction parts (request and/or response) are present. They process all content types, including media, and do not filter by method.
 
-### Execution Pattern
+### Execution pattern
 
 ```
 Per item:
@@ -653,7 +653,7 @@ type ScanContext struct {
 - **MutationGenerator**: classifies parameter values and generates test mutations.
 - **baselineCache**: caches baseline responses for diff-based scanning.
 
-### Flusher Interface
+### Flusher interface
 
 Passive modules that buffer state across many requests (e.g., `anomaly_ranking`) implement `Flusher`:
 
@@ -663,13 +663,13 @@ type Flusher interface {
 }
 ```
 
-Called by the executor after all workers complete, enabling end-of-scan aggregation and final result emission.
+The executor calls it after all workers complete, so the module can aggregate its state and emit final results.
 
-### Module Development Defaults, `pkg/modules/modkit/`
+### Module development defaults, `pkg/modules/modkit/`
 
 Module authors embed `BaseActiveModule` or `BasePassiveModule` to get default implementations of all interface methods. Module IDs must be lowercase kebab-case with prefix `active-` or `passive-` (validated at construction, panics on violation). The `modkit` package also provides `NewBaseModule()`, `NewBaseActiveModule()`, and `NewBasePassiveModule()` constructors.
 
-## Stage 9: Result Emission
+## Stage 9: Result emission
 
 ### ResultEvent, `pkg/output/output.go`
 
@@ -690,7 +690,7 @@ type ResultEvent struct {
 }
 ```
 
-`ResultEvent.ID()` computes a SHA-1 hash over `ModuleID | Description | Severity | Matched`, this becomes `finding_hash` in the database for deduplication.
+`ResultEvent.ID()` computes a SHA-1 hash over `ModuleID | Description | Severity | Matched`. This becomes `finding_hash` in the database for deduplication.
 
 ### processResults() and emitResult()
 
@@ -736,7 +736,7 @@ processResults(results, module)
 
 ## Stage 10: Output
 
-### Writer Interface, `pkg/output/output.go`
+### Writer interface, `pkg/output/output.go`
 
 ```go
 type Writer interface {
@@ -756,7 +756,7 @@ The default `Writer` implementation:
    - **Stdout**: writes JSON (if `--json`) or formatted console output (if not `--silent`).
    - **File**: appends JSON line to output file (JSONL format).
 
-### Console Format, `pkg/output/format_screen.go`
+### Console format, `pkg/output/format_screen.go`
 
 ```
 [› phase │] [moduleType] [moduleName] [severity] matched-at [extracted-results] [fuzz-param]
@@ -766,15 +766,15 @@ The default `Writer` implementation:
 - Severity shown with symbol and ANSI color (Critical=magenta, High=red, Medium=yellow, Low=green).
 - Output truncated to terminal width.
 
-### JSON Format, `pkg/output/format_json.go`
+### JSON format, `pkg/output/format_json.go`
 
 Serializes `ResultEvent` via `jsoniter.Marshal()`. Response body is stripped unless `--include-response` is set.
 
-### HTML Format, `pkg/output/format_html.go`
+### HTML format, `pkg/output/format_html.go`
 
-Uses a streaming approach: splits the embedded HTML template at the results-JSON marker, writes the before-portion with simple string replacement (avoids `text/template` because bundled JS contains template-delimiter sequences), then streams JSON array items one at a time, then writes the after-portion.
+Streams the report. It splits the embedded HTML template at the results-JSON marker and writes the first part with simple string replacement. It avoids `text/template` because bundled JS contains template-delimiter sequences. It then streams JSON array items one at a time and writes the last part.
 
-### File Output Writer, `pkg/output/file_output_writer.go`
+### File output writer, `pkg/output/file_output_writer.go`
 
 ```go
 type fileWriter struct {
@@ -785,13 +785,13 @@ type fileWriter struct {
 
 Mutex-locked, appends JSON + newline (JSONL format). Opens with `O_APPEND|O_CREATE|O_WRONLY` for safe resume across invocations.
 
-## Stage 11: Database Persistence
+## Stage 11: Database persistence
 
-### Data Models, `pkg/database/models.go`
+### Data models, `pkg/database/models.go`
 
 #### HTTPRecord (table: `http_records`)
 
-Fully denormalized, no separate hosts or parameters tables. Key fields:
+Fully denormalized, with no separate hosts or parameters tables. Key fields:
 
 - **Identity**: `UUID` (primary key), `RequestHash` (SHA-256 of raw request)
 - **Host info**: `Scheme`, `Hostname`, `Port`, `IP`
@@ -807,7 +807,7 @@ Fully denormalized, no separate hosts or parameters tables. Key fields:
 - **Module info**: `ModuleID`, `ModuleName`, `Description`, `Severity`, `Confidence`
 - **Match data**: `MatchedAt` (JSONB array), `ExtractedResults`, `Request`, `Response`
 - **Relations**: `HTTPRecordUUIDs` (JSONB array), `ScanUUID`
-- **Grouped evidence**: `AdditionalEvidence` (JSONB array of strings), request/response pairs from duplicate findings that were merged into this survivor (capped at 10 entries)
+- **Grouped evidence**: `AdditionalEvidence` (JSONB array of strings), request/response pairs from duplicate findings merged into this one (capped at 10 entries)
 
 The `finding_records` junction table links findings to HTTP records (many-to-many).
 
@@ -847,9 +847,9 @@ type RecordWriter struct {
 - `flushLoop()` runs as a single background goroutine: accumulates batch, flushes on batch-full or ticker-fire via `repo.SaveRecordsBatch()`.
 - Each caller gets a `WriteResult{UUID, Err}` back on a per-request result channel.
 
-## Stage 12: Supporting Systems
+## Stage 12: Supporting systems
 
-### Scope Matching, `internal/config/scope_matcher.go`
+### Scope matching, `internal/config/scope_matcher.go`
 
 `ScopeMatcher` evaluates items against configurable rules across multiple dimensions (all AND-ed):
 
@@ -869,37 +869,37 @@ type RecordWriter struct {
 | `balanced` | eTLD+1 must match (e.g., `*.example.com`) |
 | `relaxed` (default) | Host contains target keyword |
 
-### Rate Limiting, `pkg/core/ratelimit/host_limiter.go`
+### Rate limiting, `pkg/core/ratelimit/host_limiter.go`
 
 `HostRateLimiter` provides per-host concurrency control:
 
 - **32 fixed shards** with inline FNV-1a hashing for shard selection.
 - Each host gets a **buffered channel semaphore** (capacity = `MaxPerHost`, CLI default 40).
-- `Acquire(ctx, host)` blocks until a slot is free; `Release(host)` frees a slot.
+- `Acquire(ctx, host)` blocks until a slot is free. `Release(host)` frees a slot.
 - Background eviction goroutine removes idle entries (default: 30s idle, checked every 10s).
 - Per-shard capacity cap with oldest-entry eviction when exceeded.
 
-### The Egress Gate
+### The egress gate
 
-Since v0.5.3 **one egress gate paces every request a scan sends**, rather than each phase holding its own limiter. The practical consequence: **retries and redirects take their own tokens**, so a configured rate limit is now the rate that actually reaches the target, not the rate of first attempts — a scan with `--retries 2` against a flaky host used to send up to three times the rate you asked for.
+Since v0.5.3 **one egress gate paces every request a scan sends**. Before, each phase had its own limiter. **Retries and redirects now take their own tokens**, so the configured rate limit is the rate that reaches the target. A scan with `--retries 2` against a flaky host used to send up to three times the rate you asked for.
 
-The gate also carries a **priority lane**, which is what lets an in-scan re-login run immediately instead of queueing behind the scan's own traffic.
+The gate also has a **priority lane**, so an in-scan re-login runs immediately and does not queue behind the scan's own traffic.
 
-`--max-requests` / `--max-requests-per-host` are enforced here, which is why the cap is exact for gated traffic, held to within 500 ms for the browser crawl, and does not count nuclei — the external binary sends outside the gate. `scan.started` records which enforcement applied as `request_cap_enforcement`.
+The gate enforces `--max-requests` / `--max-requests-per-host`. The cap is exact for gated traffic and held to within 500 ms for the browser crawl. It does not count nuclei, because the external binary sends outside the gate. `scan.started` records which enforcement applied as `request_cap_enforcement`.
 
-### Host Error Circuit Breaker, `pkg/core/hosterrors/`
+### Host error circuit breaker, `pkg/core/hosterrors/`
 
-Since v0.5.3 this is a **recovering circuit breaker keyed on `host:port`**, not a one-way quarantine keyed on hostname:
+Since v0.5.3 this is a **recovering circuit breaker keyed on `host:port`**. Before, it was a one-way quarantine keyed on hostname:
 
 - `MarkFailed()` increments the error counter (with regex-based error matching).
 - `Check()` returns true when the counter reaches `MaxHostError` (default 30), opening the breaker for that `host:port`.
-- A host that starts answering again **closes the breaker and resumes receiving traffic** — the old behaviour quarantined a host for the rest of the scan, so a brief outage cost you every later phase against it.
+- When a host starts answering again, **the breaker closes and the scan resumes sending it traffic**. The old behavior quarantined a host for the rest of the scan, so a brief outage cost you every later phase against it.
 - The executor's `feedItems()` pre-checks this to skip items for quarantined hosts.
 - State transitions are visible on the event stream as `host.dead`, `host.quarantined` and `host.recovered`.
 
-Keying on `host:port` rather than hostname matters when a target serves `:443` healthily and `:8443` not at all; the old key took both down together.
+The `host:port` key matters when a target serves `:443` correctly and `:8443` not at all. The old key quarantined both.
 
-### JS Extension Hooks, `pkg/jsext/hooks.go`
+### JS extension hooks, `pkg/jsext/hooks.go`
 
 **Pre-hooks** (`PreHookExecutor`): transform or filter requests before module dispatch. Return `nil` to skip the item.
 
@@ -907,28 +907,28 @@ Keying on `host:port` rather than hostname matters when a target serves `:443` h
 
 `HookChain` executes hooks sequentially, passing each hook's output to the next. On error, the hook is skipped (non-fatal). On `nil` return, the chain is aborted immediately.
 
-Each hook uses a `VMPool` (`sync.Pool` of Sobek VMs), VMs are reused across concurrent invocations with no shared mutable state.
+Each hook uses a `VMPool` (`sync.Pool` of Sobek VMs). Concurrent calls reuse VMs with no shared mutable state.
 
-### OAST (Out-of-Band)
+### OAST (out-of-band)
 
-Out-of-band callback detection for blind vulnerabilities (SSRF, XXE, etc.). The OAST service generates unique callback URLs per module/parameter/request, and is flushed at the end of the scan with a grace period to catch late callbacks.
+Out-of-band callback detection for blind vulnerabilities (SSRF, XXE, etc.). The OAST service generates a unique callback URL per module, parameter, and request. At the end of the scan it waits a grace period for late callbacks, then flushes.
 
-### Deduplication and Finding Grouping
+### Deduplication and finding grouping
 
-Three levels of deduplication prevent noise and redundancy:
+There are three levels of deduplication:
 
 1. **Request-level**: `DedupManager` prevents scanning duplicate requests (checked before module dispatch).
 
-2. **Finding-level (inline)**: `finding_hash` unique constraint in the database uses `INSERT ON CONFLICT DO NOTHING`. When a duplicate hash is detected at insert time, `appendRecordsToFinding()` appends the new HTTP record UUIDs and request/response pair (as `AdditionalEvidence`) to the existing finding instead of creating a new row.
+2. **Finding-level (inline)**: `finding_hash` unique constraint in the database uses `INSERT ON CONFLICT DO NOTHING`. When an insert hits a duplicate hash, `appendRecordsToFinding()` appends the new HTTP record UUIDs and request/response pair (as `AdditionalEvidence`) to the existing finding.
 
-3. **Finding-level (post-phase grouping)**: `DeduplicateFindings()` runs after the KnownIssueScan and dynamic-assessment phases. It groups findings that share the same `(module_id, severity, matched_at[0] URL)` within a project, this catches cases where the same module fires multiple times on the same URL with different payloads (e.g., an injection probe producing dozens of results per endpoint).
+3. **Finding-level (post-phase grouping)**: `DeduplicateFindings()` runs after the KnownIssueScan and dynamic-assessment phases. It groups findings that share the same `(module_id, severity, matched_at[0] URL)` within a project. This catches a module that fires many times on the same URL with different payloads (e.g., an injection probe producing dozens of results per endpoint).
 
    The grouping process:
    - Partitions findings by `module_id || severity || matched_at[0]` and orders by `created_at ASC`
-   - Keeps the earliest finding per group as the **survivor**
-   - Collects request/response pairs from duplicates into the survivor's `AdditionalEvidence` field (capped at 10 entries to bound storage)
+   - Keeps the earliest finding per group
+   - Collects request/response pairs from duplicates into the kept finding's `AdditionalEvidence` field (capped at 10 entries)
    - Deletes all duplicate findings and their `finding_records` junction rows
-   - Returns counts of deleted findings and merged groups for user feedback
+   - Returns counts of deleted findings and merged groups, which Vigolium shows to the user
 
 ```
 Phase completes (KnownIssueScan or dynamic-assessment)
@@ -948,9 +948,9 @@ DeduplicateFindings(projectUUID)
   └── Print feedback: "grouped N findings into M"
 ```
 
-## Putting It All Together
+## Putting it all together
 
-### End-to-End Flow
+### End-to-end flow
 
 ```
 vigolium scan -t https://example.com
@@ -1028,16 +1028,16 @@ vigolium scan -t https://example.com
     └────────────────────────────────────────────────────┘
 ```
 
-### Summary Table
+### Summary table
 
 | Stage | Key File | Key Function | Data In | Data Out |
 |-------|----------|-------------|---------|----------|
-| CLI Entry | `cmd/vigolium/main.go` | `main()` → `cli.Execute()` | CLI args |, |
+| CLI Entry | `cmd/vigolium/main.go` | `main()` calls `cli.Execute()` | CLI args | None |
 | Config | `pkg/cli/scan.go` | `runScanCmd()` | Flags + YAML | `*types.Options`, `*config.Settings` |
 | Input | `pkg/input/source/` | `InputSource.Next()` | URLs/files/stdin | `*work.WorkItem` |
 | HTTP Types | `pkg/httpmsg/` | `GetRawRequestFromURL()` | URL string | `*HttpRequestResponse` |
 | Runner | `internal/runner/runner.go` | `RunNativeScan()` | Options + Settings | Phase results |
-| Executor | `pkg/core/executor.go` | `Execute()` → `processItem()` | `InputSource` + modules | `bool` (found results) |
+| Executor | `pkg/core/executor.go` | `Execute()` calls `processItem()` | `InputSource` + modules | `bool` (found results) |
 | Insertion Points | `pkg/httpmsg/insertion_point.go` | `CreateAllInsertionPoints()` | Raw request bytes | `[]InsertionPoint` |
 | Module Dispatch | `pkg/modules/` | `ScanPer{Host,Request,InsertionPoint}()` | `*HttpRequestResponse` | `[]*ResultEvent` |
 | Result Emission | `pkg/core/executor.go` | `emitResult()` | `*ResultEvent` | DB write + output |
@@ -1047,16 +1047,16 @@ vigolium scan -t https://example.com
 ## Related
 
 <CardGroup cols={2}>
-  <Card title="Architecture Overview" icon="sitemap" href="/architecture/overview">
+  <Card title="Architecture overview" icon="sitemap" href="/architecture/overview">
     Operating modes and how the subsystems fit together.
   </Card>
-  <Card title="Data & Storage" icon="database" href="/architecture/data-and-storage">
-    Stage 11 in depth, multi-tenancy, repository pattern, cloud storage.
+  <Card title="Data & storage" icon="database" href="/architecture/data-and-storage">
+    Stage 11 in depth: multi-tenancy, repository pattern, cloud storage.
   </Card>
   <Card title="Strategies" icon="sliders" href="/native-scan/strategies">
     Pick which phases run and how aggressively.
   </Card>
-  <Card title="Scan Phases" icon="layer-group" href="/native-scan/phases/discovery">
+  <Card title="Scan phases" icon="layer-group" href="/native-scan/phases/discovery">
     Task docs for discovery, spidering, audit, and extension.
   </Card>
 </CardGroup>

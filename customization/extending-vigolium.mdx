@@ -1,31 +1,31 @@
 ---
-title: "Customizing & Extending Vigolium"
-description: "Covers every customization mechanism in Vigolium, from JS and YAML extensions to scanning profiles and the olium agent runtime."
+title: "Customizing & extending Vigolium"
+description: "Every way to customize Vigolium: JS and YAML extensions, prompt templates, scanning profiles, scope rules, hooks and agent providers."
 icon: "puzzle-piece"
 ---
 
-Vigolium is designed for extensibility. Whether you need to add a new vulnerability check, reshape scan behavior, or integrate AI-driven analysis, there are multiple extension points, each with different trade-offs.
+You can add a vulnerability check, change how a scan behaves, or add AI analysis without changing Vigolium's code. Each method has its own trade-offs.
 
-This guide covers every customization mechanism, explains when to use each one, and helps you pick the right approach for your use case.
-
----
-
-## Table of Contents
-
-- [Extension Points at a Glance](#extension-points-at-a-glance)
-- [1. JavaScript Extensions](#1-javascript-extensions)
-- [2. YAML Extensions](#2-yaml-extensions)
-- [3. Custom Prompt Templates](#3-custom-prompt-templates)
-- [4. Scanning Profiles](#4-scanning-profiles)
-- [5. Scope Rules](#5-scope-rules)
-- [6. Pre-Hooks and Post-Hooks](#6-pre-hooks-and-post-hooks)
-- [7. Agent Providers (Olium)](#7-agent-providers-olium)
-- [8. Configuration Overrides](#8-configuration-overrides)
-- [Decision Matrix](#decision-matrix)
+This guide covers every method, says when to use each one, and helps you pick one.
 
 ---
 
-## Extension Points at a Glance
+## Table of contents
+
+- [Extension points at a glance](#extension-points-at-a-glance)
+- [1. JavaScript extensions](#1-javascript-extensions)
+- [2. YAML extensions](#2-yaml-extensions)
+- [3. Custom prompt templates](#3-custom-prompt-templates)
+- [4. Scanning profiles](#4-scanning-profiles)
+- [5. Scope rules](#5-scope-rules)
+- [6. Pre-hooks and post-hooks](#6-pre-hooks-and-post-hooks)
+- [7. Agent providers (Olium)](#7-agent-providers-olium)
+- [8. Configuration overrides](#8-configuration-overrides)
+- [Decision matrix](#decision-matrix)
+
+---
+
+## Extension points at a glance
 
 | Extension Point | Language | Recompile? | Best For |
 |---|---|---|---|
@@ -40,14 +40,14 @@ This guide covers every customization mechanism, explains when to use each one, 
 
 ---
 
-## 1. JavaScript Extensions
+## 1. JavaScript extensions
 
-JavaScript extensions are the most flexible way to add custom scanning logic without recompiling Vigolium. They run inside an embedded JS engine (Grafana Sobek) and have access to the full `vigolium.*` API, HTTP requests, database queries, parsing utilities, AI integration, and more.
+JavaScript extensions are the most flexible way to add scanning logic without recompiling Vigolium. They run inside an embedded JS engine (Grafana Sobek) and can use the full `vigolium.*` API, which covers HTTP requests, database queries, parsing, and AI.
 
 ### What you can build
 
 - **Active modules**: send payloads to insertion points (parameters, headers, cookies, paths) and analyze responses for vulnerabilities.
-- **Passive modules**: analyze captured HTTP traffic without generating new requests.
+- **Passive modules**: analyze captured HTTP traffic and send no requests.
 - **Pre-hooks**: mutate requests before they reach scanner modules (inject auth headers, skip paths).
 - **Post-hooks**: filter, tag, or escalate findings after detection.
 
@@ -115,31 +115,31 @@ Drop `.js` files into `~/.vigolium/extensions/` and verify with `vigolium extens
 
 - **No recompilation**: drop a file and scan.
 - **Full API access**: HTTP, database, AI, source code, parsing, and system utilities.
-- **AI-augmented scanning**: use `vigolium.agent.generatePayloads()` and `vigolium.agent.analyzeResponse()` for LLM-powered detection.
-- **Rapid iteration**: edit, save, rescan.
-- **Sandboxed execution**: file I/O constrained to `sandbox_dir`, `exec()` gated behind config.
+- **AI detection**: use `vigolium.agent.generatePayloads()` and `vigolium.agent.analyzeResponse()` to detect with an LLM.
+- **Quick to change**: edit, save, rescan.
+- **Sandboxed**: file I/O stays in `sandbox_dir`, and `exec()` needs a config setting.
 
 ### Cons
 
-- **Slower than Go**: interpreted JS engine adds overhead per invocation.
+- **Slower than Go**: the JS engine interprets the code, which adds overhead per call.
 - **No Go standard library**: limited to `vigolium.*` APIs, no arbitrary imports.
-- **Single-threaded per VM**: each extension instance runs in its own VM (thread-safe via pooling, but no parallelism within a single extension).
-- **Limited debugging**: no step-through debugger, `vigolium.log.*` is your main tool.
+- **Single-threaded per VM**: each extension instance runs in its own VM. A VM pool makes this thread-safe, but a single extension has no parallelism.
+- **Limited debugging**: there is no step-through debugger, so you work with `vigolium.log.*`.
 
 ### When to use
 
 - You need a custom vulnerability check and don't want to recompile.
-- You want AI-augmented payload generation or response analysis.
+- You want an LLM to generate payloads or analyze responses.
 - You need database or source code access in your check logic.
-- You're building organization-specific checks (e.g., custom header validation, business-logic flaws).
+- You're building checks for your organization (e.g., custom header validation, business-logic flaws).
 
-See the full guide: [Writing Extensions](/customization/writing-extensions)
+See [Writing extensions](/customization/writing-extensions) for the full guide.
 
 ---
 
-## 2. YAML Extensions
+## 2. YAML extensions
 
-YAML extensions (`.vgm.yaml`) are a declarative alternative to JavaScript. They're ideal for simple payload-and-matcher rules where you don't need programmatic control flow.
+YAML extensions (`.vgm.yaml`) are a declarative alternative to JavaScript. Use them for simple payload-and-matcher rules that need no control flow.
 
 ### Minimal example (active module)
 
@@ -212,36 +212,36 @@ escalate:
 | `skip_when` | Pre-hook: conditions to skip processing |
 | `drop_when` | Post-hook: conditions to discard findings |
 | `escalate` | Post-hook: bump severity, add tags |
-| `script` | Inline JS escape hatch for complex logic |
+| `script` | Inline JS for logic that YAML can't express |
 
 ### Pros
 
-- **Zero coding**: pure declarative YAML.
-- **Fast to write**: a payload list + matcher regex is often all you need.
-- **Easy to audit**: non-technical team members can review rules.
-- **Same pipeline integration**: loaded alongside JS extensions, same lifecycle.
+- **No code**: only declarative YAML.
+- **Fast to write**: many rules need only a payload list and a matcher regex.
+- **Easy to review**: people who don't program can read the rules.
+- **Same lifecycle as JS**: Vigolium loads YAML and JS extensions together.
 
 ### Cons
 
 - **Limited logic**: no conditionals, loops, or state beyond what matchers offer.
-- **No API access**: no database queries, HTTP follow-ups, or AI calls (unless you use the `script` escape hatch, which is effectively JS).
+- **No API access**: no database queries, HTTP follow-ups, or AI calls, unless you use the `script` field, which is JS.
 - **No multi-step checks**: can't chain requests or compare responses across steps.
-- **Coarser insertion control**: payload injection is straightforward but you can't dynamically generate payloads based on context.
+- **Fixed payloads**: you can't generate payloads from context.
 
 ### When to use
 
 - Simple signature-based detection (error strings, header patterns, status codes).
 - Quick pre-hook rules (add auth headers, skip static assets).
 - Post-hook filtering (suppress low-severity findings on static paths).
-- When non-developers need to contribute scanning rules.
+- When people who don't program contribute scanning rules.
 
-See the full guide: [Writing Extensions](/customization/writing-extensions)
+See [Writing extensions](/customization/writing-extensions) for the full guide.
 
 ---
 
-## 3. Custom Prompt Templates
+## 3. Custom prompt templates
 
-Prompt templates drive Vigolium's agent mode. They're Markdown files with YAML frontmatter that define what an AI agent should analyze and how it should report results. Templates support Go template syntax and are automatically enriched with context from the database, module registry, and source code.
+Prompt templates tell Vigolium's agent mode what to analyze and how to report results. They are Markdown files with YAML frontmatter and support Go template syntax. Vigolium adds context from the database, module registry, and source code.
 
 ### Template format
 
@@ -291,7 +291,7 @@ Respond with JSON: {"findings": [...]}
 | `AvailableCommands` | Hardcoded reference | CLI commands the agent can invoke |
 | `Extra` | Filled in by the calling mode (e.g. `agent triage`) | Custom key-value pairs |
 
-Only variables listed in the frontmatter `variables` array trigger database queries, keeping prompts fast.
+Only the variables in the frontmatter `variables` array trigger database queries, which keeps prompts fast.
 
 ### Output schemas
 
@@ -361,30 +361,30 @@ vigolium agent query --prompt-template my-custom-review --source /path/to/source
 ### Pros
 
 - **No code**: Markdown files with template syntax.
-- **Context-aware**: automatic enrichment with database findings, endpoints, scan stats.
-- **Multiple AI backends**: works with any of the eight olium providers (Anthropic API/OAuth/CLI/Vertex, OpenAI API/Codex-OAuth, Google Vertex, OpenAI-compatible local models).
-- **Iterative refinement**: autopilot and pipeline modes pass prior findings back for verification.
+- **Context included**: Vigolium adds database findings, endpoints, and scan stats.
+- **Multiple AI backends**: works with any olium provider (Anthropic API/OAuth/CLI/Vertex, OpenAI API/Codex-OAuth, Google Vertex, OpenAI-compatible local models).
+- **Repeated checks**: autopilot and pipeline modes pass prior findings back for verification.
 - **Two output modes**: emit findings for code review or HTTP records for endpoint discovery.
 
 ### Cons
 
-- **AI dependency**: requires a configured agent backend and API access.
-- **Non-deterministic**: LLM output varies between runs; false positives require tuning.
-- **Latency**: agent invocations are slower than pattern matching (seconds to minutes per run).
-- **Token costs**: large codebases consume significant tokens per analysis.
+- **AI dependency**: needs a configured agent backend and API access.
+- **Non-deterministic**: LLM output varies between runs, and you have to tune out false positives.
+- **Latency**: an agent call takes seconds to minutes per run, much longer than pattern matching.
+- **Token costs**: large codebases use many tokens per analysis.
 
 ### When to use
 
-- Code-level security review that needs semantic understanding (not just pattern matching).
+- Code-level security review that depends on what the code means, which pattern matching can't see.
 - Generating HTTP test inputs from source code (route extraction, API fuzzing seeds).
-- Framework-specific audits (Next.js, React, Django, Spring) where templates can embed domain knowledge.
-- Iterative analysis where the agent refines findings across multiple passes.
+- Audits for one framework (Next.js, React, Django, Spring), where the template can include what you know about it.
+- Analysis where the agent refines findings over several passes.
 
 ---
 
-## 4. Scanning Profiles
+## 4. Scanning profiles
 
-Profiles are YAML files that overlay on top of the main configuration. They bundle scanning strategy, pace, phase settings, and module selection into a reusable preset.
+Profiles are YAML files that override parts of the main configuration. One profile can set the scanning strategy, pace, phase settings, and module selection.
 
 ### Format
 
@@ -434,32 +434,32 @@ vigolium scan --target https://example.com --scanning-profile aggressive
 vigolium scan --target https://example.com --scanning-profile /path/to/profile.yaml
 ```
 
-Profiles are resolved from `~/.vigolium/profiles/` or `public/presets/profiles/` by name.
+Vigolium looks up profiles by name in `~/.vigolium/profiles/` or `public/presets/profiles/`.
 
 ### Pros
 
-- **Reusable presets**: define once, use across targets and teams.
-- **Composable**: overlay on top of base config; only override what you need.
+- **Reusable**: define a profile once and use it across targets and teams.
+- **Partial**: override only what you need.
 - **No code**: pure YAML.
-- **Team-friendly**: share profiles in version control for consistent scan policies.
+- **Shareable**: keep profiles in version control so the whole team scans the same way.
 
 ### Cons
 
-- **Config-only**: can't add new scanning logic, only tune existing settings.
-- **No per-target logic**: same profile applies to all targets in a scan.
-- **Limited validation**: typos in field names silently ignored.
+- **Config only**: can't add new scanning logic, only tune existing settings.
+- **No per-target logic**: the same profile applies to all targets in a scan.
+- **Limited validation**: Vigolium ignores typos in field names without a warning.
 
 ### When to use
 
 - You run different scan intensities for different contexts (CI/CD vs. full audit vs. quick check).
-- You want to enforce consistent scan settings across a team.
+- You want the same scan settings across a team.
 - You need to toggle phases (e.g., skip discovery, only run passive modules).
 
 ---
 
-## 5. Scope Rules
+## 5. Scope rules
 
-Scope rules control what gets scanned. They filter at the host, path, status code, content type, and body level. You can define them in the config, via CLI flags, or programmatically from JS extensions.
+Scope rules control what Vigolium scans. They filter on host, path, status code, content type, and body. You can set them in the config, with CLI flags, or from JS extensions.
 
 ### Configuration
 
@@ -510,14 +510,14 @@ vigolium.scan.setScope({
 
 ### Pros
 
-- **Precision targeting**: scan only what matters, skip noise.
+- **Precise**: scan only the hosts and paths you choose.
 - **Multiple filter types**: host globs, path patterns, status codes, content types, body strings.
-- **Runtime adjustable**: extensions can modify scope during a scan.
-- **Safety net**: prevents accidental scanning of out-of-scope systems.
+- **Adjustable at runtime**: extensions can change the scope during a scan.
+- **Safe**: keeps the scan off out-of-scope systems.
 
 ### Cons
 
-- **Config-only complexity**: complex scope rules can be hard to debug.
+- **Hard to debug**: complex scope rules can be hard to follow.
 - **No request-level conditions**: you can't scope by request header values or authentication state (use pre-hooks for that).
 
 ### When to use
@@ -529,9 +529,9 @@ vigolium.scan.setScope({
 
 ---
 
-## 6. Pre-Hooks and Post-Hooks
+## 6. Pre-hooks and post-hooks
 
-Hooks wrap the scanning pipeline. Pre-hooks transform requests before modules process them. Post-hooks filter or modify findings after detection.
+Hooks run around the scanner modules. Pre-hooks change requests before modules process them. Post-hooks filter or change findings after detection.
 
 ### Pre-hook use cases
 
@@ -549,7 +549,7 @@ Hooks wrap the scanning pipeline. Pre-hooks transform requests before modules pr
 | Suppress low-severity on static paths | YAML `drop_when` |
 | Escalate findings on admin endpoints | YAML `escalate.when_url_contains` |
 | Tag findings by business unit | JS adding metadata based on URL patterns |
-| AI-powered false positive filtering | JS calling `vigolium.agent.confirmFinding()` |
+| Filter false positives with AI | JS calling `vigolium.agent.confirmFinding()` |
 
 ### JS pre-hook example
 
@@ -599,15 +599,15 @@ module.exports = {
 
 ### Pros
 
-- **Pipeline integration**: runs automatically on every request/finding.
-- **Composable**: multiple hooks chain sequentially.
+- **Automatic**: hooks run on every request or finding.
+- **Chainable**: several hooks run one after another.
 - **Both JS and YAML**: simple rules in YAML, complex logic in JS.
-- **Non-invasive**: doesn't modify module code.
+- **Separate from modules**: hooks don't change module code.
 
 ### Cons
 
-- **Sequential overhead**: hooks run on the hot path; slow hooks slow everything.
-- **Order-dependent**: hook execution order matters but isn't always obvious.
+- **Sequential overhead**: hooks run on every request or finding, so a slow hook slows the whole scan.
+- **Order-dependent**: the order hooks run in matters but isn't always obvious.
 - **Pre-hooks can't see responses**: they only have access to the outbound request.
 
 ### When to use
@@ -615,19 +615,19 @@ module.exports = {
 - You need to inject authentication into every request (pre-hook).
 - You want to suppress known false positives across all modules (post-hook).
 - You need to tag or route findings based on URL patterns (post-hook).
-- AI-powered confirmation of findings before reporting (post-hook).
+- You want AI to confirm findings before they are reported (post-hook).
 
-See the full guide: [Writing Extensions](/customization/writing-extensions)
+See [Writing extensions](/customization/writing-extensions) for the full guide.
 
 ---
 
-## 7. Agent Providers (Olium)
+## 7. Agent providers (Olium)
 
-Every agent invocation in Vigolium is dispatched through the in-process **olium** runtime (`pkg/olium/`). There are no external SDK or ACP subprocess backends, instead you choose a *provider* (the LLM API olium dispatches to) and configure its credential.
+Every agent call in Vigolium goes through the in-process **olium** runtime (`pkg/olium/`). There are no external SDK or ACP subprocess backends. You choose a *provider* (the LLM API that olium calls) and configure its credential.
 
 ### Built-in providers
 
-Default provider is `openai-compatible` with model `gemma4:latest` (a local Ollama endpoint), so a freshly initialized config works against `http://localhost:11434/v1` out of the box. Pick a hosted provider when you want a frontier model:
+The default provider is `openai-compatible` with model `gemma4:latest` (a local Ollama endpoint), so a new config works against `http://localhost:11434/v1`. Pick a hosted provider when you want a frontier model:
 
 | Provider | Typical model | Credential source |
 |---|---|---|
@@ -636,12 +636,12 @@ Default provider is `openai-compatible` with model `gemma4:latest` (a local Olla
 | `anthropic-oauth` | `claude-opus-5` | `oauth_token` from `claude setup-token` (or `$ANTHROPIC_API_KEY`) |
 | `openai-api-key` | `gpt-5.5` | `llm_api_key` or `$OPENAI_API_KEY` |
 | `openai-responses` | `gpt-5.5` | `llm_api_key` or `$OPENAI_API_KEY` (public OpenAI Responses API, `/v1/responses`) |
-| `anthropic-cli` *(alias `anthropic-claude-cli`)* | `claude-opus-5` | shells out to the local `claude` binary on `$PATH` |
-| `anthropic-claude-sdk-bridge` | Claude Code default | logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar (no key); `bridge_binary` / `--bridge-bin` override |
+| `anthropic-cli` *(alias `anthropic-claude-cli`)* | `claude-opus-5` | runs the local `claude` binary on `$PATH` |
+| `anthropic-claude-sdk-bridge` | Claude Code default | logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar (no key). Override with `bridge_binary` / `--bridge-bin` |
 | `anthropic-compatible` | via `custom_provider.model_id` | `custom_provider.base_url` (Anthropic Messages `/v1/messages` gateway / proxy) |
 | `anthropic-vertex` | `claude-opus-5` | GCP service-account JSON (or `$GOOGLE_APPLICATION_CREDENTIALS`) + project/location |
-| `google-vertex` | `gemini-2.5-pro` | same GCP creds; routes `gemini-*` models |
-| `openai-compatible` *(default)* | `gemma4:latest` | `custom_provider.base_url` (Ollama / OpenRouter / LM Studio / vLLM / Groq / …); `api_key` optional |
+| `google-vertex` | `gemini-2.5-pro` | same GCP creds. Routes `gemini-*` models |
+| `openai-compatible` *(default)* | `gemma4:latest` | `custom_provider.base_url` (Ollama / OpenRouter / LM Studio / vLLM / Groq / …). `api_key` is optional |
 
 ### Configuring a provider
 
@@ -660,7 +660,7 @@ agent:
     autopilot_mode: legacy         # legacy | shadow | enforced
 ```
 
-Override per-run from any agent subcommand:
+Override it per run from any agent subcommand:
 
 ```bash
 vigolium agent query --prompt-template security-code-review --source ./app \
@@ -672,40 +672,45 @@ vigolium agent autopilot -t https://example.com \
 vigolium ol --provider openai-api-key --llm-api-key "$OPENAI_API_KEY"
 ```
 
-> **Server-side workloads:** the REST API does **not** mirror these per-invocation flags. The server resolves the provider once from `agent.olium.*` and reuses it across requests so prompt caches stay stable.
+> **On the server**, the REST API does **not** have these per-run flags. The server resolves the provider once from `agent.olium.*` and reuses it across requests, which keeps prompt caches stable.
 
 ### Tool registry
 
-The olium engine exposes eight built-in tools to the model: `bash`, `read_file`, `write_file`, `edit_file`, `ls`, `grep`, `glob`, `web_fetch`. Autopilot adds `halt_scan`, durable scratchpad tools, and a mode-dependent finding tool: `report_finding` in `legacy`/`shadow`, or verifier-gated `propose_candidate` in `enforced`. See [Olium Agent](/agentic-scan/olium) for the full tool reference.
+The olium engine gives the model eight built-in tools: `bash`, `read_file`, `write_file`, `edit_file`, `ls`, `grep`, `glob`, `web_fetch`. Autopilot adds `halt_scan`, durable scratchpad tools, and a finding tool that depends on the mode. That tool is `report_finding` in `legacy`/`shadow`, and `propose_candidate`, which a verifier checks, in `enforced`. See [Olium agent](/agentic-scan/olium) for the full tool reference.
 
 ### LLM config (for JS extensions)
 
-The `vigolium.agent.*` APIs available to JavaScript extensions dispatch through the same in-process **olium** engine that powers the `vigolium agent` subcommands. Configure the provider once under `agent.olium` — see [Olium Agent](/agentic-scan/olium) for the full provider/model options.
+The `vigolium.agent.*` APIs in JavaScript extensions use the same in-process **olium** engine as the `vigolium agent` subcommands. Configure the provider once under `agent.olium`. See [Olium agent](/agentic-scan/olium) for the full provider/model options.
 
-> **Note:** The legacy `agent.llm` config block is **deprecated and ignored**. The JS extension agent API now resolves its provider from `agent.olium`; remove any `agent.llm` section from your config.
+> The legacy `agent.llm` config block is **deprecated and ignored**. The JS extension agent API now takes its provider from `agent.olium`. Remove any `agent.llm` section from your config.
 
 ### Pros
 
-- **Eleven providers**: pick the credential model that fits (OAuth for ChatGPT Plus / Claude Max, API keys for raw API access — Chat Completions or the OpenAI Responses API — CLI shellout or the Claude Code Agent-SDK bridge for a logged-in Claude subscription, Vertex for GCP, OpenAI- or Anthropic-compatible for local/self-hosted models).
-- **Single in-process runtime**: no subprocess startup overhead, prompt caching is reused across phases that share an engine (Anthropic + Codex providers only).
-- **Per-invocation overrides**: every CLI subcommand exposes `--provider`, `--model`, `--oauth-cred`, `--oauth-token`, `--llm-api-key`.
-- **Global concurrency cap**: `max_concurrent` keeps tier-1 plans from hitting 429s under fan-out.
-- **Durable autopilot**: `autopilot_mode: shadow` rotates context while preserving direct reports; `enforced` promotes only independently verified candidates. `legacy` remains the default.
+- **Eleven providers**: pick the credential type you have.
+  - OAuth for ChatGPT Plus / Claude Max
+  - API keys for raw API access, through Chat Completions or the OpenAI Responses API
+  - The Claude CLI or the Claude Code Agent-SDK bridge for a logged-in Claude subscription
+  - Vertex for GCP
+  - OpenAI- or Anthropic-compatible for local/self-hosted models
+- **In-process**: there is no subprocess startup cost. Phases that share an engine reuse prompt caching (Anthropic + Codex providers only).
+- **Per-run overrides**: every CLI subcommand has `--provider`, `--model`, `--oauth-cred`, `--oauth-token`, `--llm-api-key`.
+- **Global concurrency cap**: `max_concurrent` keeps tier-1 plans from hitting 429s when many calls run in parallel.
+- **Durable autopilot**: `autopilot_mode: shadow` rotates context and keeps direct reports. `enforced` promotes only candidates that a separate verifier confirmed. `legacy` is still the default.
 
 ### Cons
 
-- **Provider lock-in to supported drivers**: only the eleven drivers above are recognised; arbitrary custom CLIs are not pluggable as backends anymore.
-- **Cost**: LLM API calls still have token costs; the `--intensity` preset (autopilot) caps the iteration budget — `quick` is the lightest, `deep` the heaviest.
+- **Supported providers only**: olium recognises only the eleven providers above. You can no longer plug in an arbitrary CLI as a backend.
+- **Cost**: LLM API calls still cost tokens. The `--intensity` preset (autopilot) caps the iteration budget. `quick` uses the least and `deep` the most.
 
 ### When to use
 
-- Always, every agent subcommand goes through olium. The choice you actually make is **which provider and model**, not whether to use olium.
+- Always, because every agent subcommand goes through olium. Your choice is **which provider and model** to use.
 
 ---
 
-## 8. Configuration Overrides
+## 8. Configuration overrides
 
-The main `vigolium-configs.yaml` is the central control plane for all scan behavior. Every aspect of the scanner, phases, pace, modules, database, notifications, and more, is configurable.
+The main `vigolium-configs.yaml` controls how every scan behaves: phases, pace, modules, database, notifications, and more.
 
 ### Key configuration sections
 
@@ -721,7 +726,7 @@ The main `vigolium-configs.yaml` is the central control plane for all scan behav
 | `notify` | Alert routing: Telegram, Discord, severity filters |
 | `mutation_strategy` | Payload mutation modes, field-type defaults |
 | `oast` | Out-of-band testing server, blind XSS config |
-| `agent` | Olium provider, LLM config (JS extensions), audit harness, browser, context limits |
+| `agent` | Olium provider, LLM config (JS extensions), audit, browser, context limits |
 | `storage` | S3-compatible cloud storage for source uploads and result archival |
 
 ### Environment variable expansion
@@ -738,15 +743,15 @@ agent:
 
 ### Pros
 
-- **Comprehensive**: controls every scanner behavior.
-- **Environment-aware**: variable expansion for secrets.
-- **Layered**: base config + profiles + CLI flags, in order of precedence.
+- **Complete**: covers every scanner setting.
+- **Keeps secrets out**: expands environment variables.
+- **Layered**: the base config, then profiles, then CLI flags, where the later one wins.
 
 ### Cons
 
-- **No logic**: pure configuration, can't express conditional behavior.
-- **Silent failures**: unrecognized keys are ignored, not flagged.
-- **Single file**: large configs can become unwieldy.
+- **No logic**: can't express conditional behavior.
+- **Silent failures**: Vigolium ignores unrecognized keys without a warning.
+- **Single file**: large configs get hard to manage.
 
 ### When to use
 
@@ -757,9 +762,9 @@ agent:
 
 ---
 
-## Decision Matrix
+## Decision matrix
 
-Use this table to quickly pick the right extension mechanism:
+Use this table to pick a method:
 
 | I want to... | Use |
 |---|---|
@@ -774,4 +779,4 @@ Use this table to quickly pick the right extension mechanism:
 | Pick a different LLM provider/model | [Agent Providers (Olium)](#7-agent-providers-olium) |
 | Tune concurrency and rate limits | [Config Override](#8-configuration-overrides) or [Profile](#4-scanning-profiles) |
 | Generate HTTP test inputs from source code | [Prompt Template](#3-custom-prompt-templates) (with `http_records` schema) |
-| Build an organization-specific scanner pipeline | Combine: [Profile](#4-scanning-profiles) + [Scope](#5-scope-rules) + [Hooks](#6-pre-hooks-and-post-hooks) + [Extensions](#1-javascript-extensions) |
+| Build a scanner pipeline for your organization | Combine: [Profile](#4-scanning-profiles) + [Scope](#5-scope-rules) + [Hooks](#6-pre-hooks-and-post-hooks) + [Extensions](#1-javascript-extensions) |

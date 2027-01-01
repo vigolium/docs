@@ -1,19 +1,19 @@
 ---
-title: "Agent Mode"
-description: "Vigolium ships seven agent subcommands under `vigolium agent` covering autonomous scanning, AI-guided pipelines, a unified source-audit driver, single-shot prompts, single-finding triage, and an interactive TUI."
+title: "Agent mode"
+description: "Vigolium has seven agent subcommands under `vigolium agent`: autonomous scanning, an AI-guided pipeline, source audit, one-shot prompts, single-finding triage, an interactive TUI, and run history."
 icon: "robot"
 ---
 
-Vigolium ships **seven agent subcommands** under `vigolium agent`. They split into four families:
+Vigolium has **seven agent subcommands** under `vigolium agent`, in four groups:
 
-- **Agentic scan modes**: autonomous or AI-guided vulnerability scanning: `autopilot`, `swarm`
-- **Source audit mode**: multi-phase AI code audit: `audit` (unified driver for the vigolium-audit harness and/or the standalone piolium harness, selected with `--driver`)
+- **Agentic scan modes** run an autonomous or AI-guided vulnerability scan: `autopilot`, `swarm`
+- **Source audit mode** runs a multi-phase AI code audit: `audit` (runs vigolium-audit, piolium, or both, selected with `--driver`)
 - **Single-shot / interactive**: `query`, `olium`
 - **Utility**: `session`, `triage`
 
-The parent `vigolium agent` command itself only supports `--list-templates` and `--list-agents`. All execution requires a subcommand.
+The parent `vigolium agent` command only supports `--list-templates` and `--list-agents`. To run an agent, use a subcommand.
 
-Every agent invocation is dispatched through the in-process **olium runtime** (`pkg/olium/`). There are no subprocess SDK or ACP backends, provider selection lives at `agent.olium.provider` in `vigolium-configs.yaml`. See [How It Works](/agentic-scan/how-it-works) for the provider list.
+Every agent run goes through the in-process **olium runtime** (`pkg/olium/`). There are no subprocess SDK or ACP backends. You select the provider with `agent.olium.provider` in `vigolium-configs.yaml`. See [How it works](/agentic-scan/how-it-works) for the provider list.
 
 ---
 
@@ -21,11 +21,11 @@ Every agent invocation is dispatched through the in-process **olium runtime** (`
 
 | You want to... | Use | Why |
 |---|---|---|
-| Run a one-off prompt against code or a target (no scanning loop) | `query` | Single-shot, template-driven, returns structured findings or HTTP records |
-| Hand the agent the wheel for a full autonomous pentest | `autopilot` | Autonomous operator with full tools; optionally rotate context and verify candidates in durable mode |
-| Have the AI **drive the native scanner** on a specific target | `swarm` | Master/worker pipeline: AI plans → native modules execute → optional triage+rescan |
-| Audit source code (secrets, SAST triage, PoC) before or alongside a scan | `audit` | Unified driver dispatcher: drives the vigolium-audit harness, piolium, or both (`--driver auto\|both\|audit\|piolium`), with per-driver child AgenticScan rows + post-pass findings dedup |
-| Chat with an LLM interactively in a TUI (debug, explore, ad-hoc) | `olium` | Real-time multi-turn chat; not a security scan, general-purpose agent |
+| Run a one-off prompt against code or a target (no scanning loop) | `query` | Runs one prompt from a template and returns structured findings or HTTP records |
+| Run a full autonomous pentest | `autopilot` | One autonomous operator with full tools. Durable mode can also rotate context and verify candidates |
+| Have the AI **direct the native scanner** on a specific target | `swarm` | The AI plans, native modules execute, and an optional triage and rescan follow |
+| Audit source code (secrets, SAST triage, PoC) before or alongside a scan | `audit` | Runs vigolium-audit, piolium, or both (`--driver auto\|both\|audit\|piolium`), with a child AgenticScan row per driver and a final findings dedup |
+| Chat with an LLM interactively in a TUI (debug, explore, ad-hoc) | `olium` | Multi-turn chat with a general-purpose agent. It is not a security scan |
 | Review past agent runs | `session` | Lists prior runs, shows raw output and artifacts |
 | Confirm or downgrade a single existing finding with AI | `triage` | Runs the AI triage flow against one finding by id and updates its verdict/severity |
 
@@ -41,17 +41,17 @@ Every agent invocation is dispatched through the in-process **olium runtime** (`
 
 ### `autopilot`: autonomous agentic scan
 
-- **Use for:** pentest-style engagements where you want the agent to be creative and decide what to do.
-- **How it works:** one autonomous operator runs until it calls `halt_scan` or hits limits. `legacy` keeps one conversation; `shadow`/`enforced` rotate bounded sections and persist resumable state. When `--source` is provided, vigolium-audit runs first to prepare a frozen whitebox context bundle.
+- **Use for:** pentest engagements where you want the agent to decide what to do.
+- **How it works:** one autonomous operator runs until it calls `halt_scan` or reaches a limit. `legacy` keeps one conversation. `shadow`/`enforced` rotate bounded sections and persist state you can resume. When you pass `--source`, vigolium-audit runs first to prepare a frozen white-box context bundle.
 - **Key flags:** `[prompt]`/`--prompt`/`--prompt-file`, `-t/--target`, `--input`, `--burp-bridge-url`, `--prior-context {auto|summary|off}`, `--knowledge-base`, `--plan-file`, `--source`, `--max-duration`, `--intensity {quick|balanced|deep}`, `--audit {lite|balanced|deep|off}`, `--resume`, `--session-dir`, `--transcript`, `--triage`, `--diff`, and `--last-commits`.
-- **Throwaway runs:** `-S`/`--stateless` runs the whole autopilot into a throwaway temp DB (project DB untouched, like `vigolium scan -S`) and materializes `--format` outputs from it — `console`, `jsonl`, `html`, `report`, `pdf`, `sarif`, `sqlite`, `fs`, with `-o`/`--output` as the shared base (default `vigolium-result/vigolium-autopilot`). A file-producing `--format` is an error **without** `-S`; `-S` is rejected with `--db` and `--resume`, and **ignores `--db-isolate` with a warning** (a throwaway run keeps no database to merge from).
+- **Temporary runs:** `-S`/`--stateless` runs the whole autopilot in a temporary DB and leaves the project DB untouched, as `vigolium scan -S` does. It writes the `--format` outputs from that DB: `console`, `jsonl`, `html`, `report`, `pdf`, `sarif`, `sqlite`, `fs`. `-o`/`--output` is the shared base (default `vigolium-result/vigolium-autopilot`). A `--format` that writes a file is an error **without** `-S`. Vigolium rejects `-S` with `--db` and `--resume`, and **ignores `--db-isolate` with a warning** (a temporary run keeps no database to merge from).
 
 See [Autopilot](/agentic-scan/autopilot).
 
 ### `swarm`: AI-guided multi-phase scan
 
-- **Use for:** target-specific scanning when you want structure (planning → native scan → triage), source-aware route discovery, or verification loops.
-- **How it works:** 10-phase pipeline, normalize → auth (opt) → source-analysis (opt) → code-audit (opt) → discover (opt) → plan (AI) → extension → native scan → triage (opt) → rescan (opt).
+- **Use for:** scanning a specific target when you want fixed phases (planning, native scan, triage), route discovery from source, or re-checked findings.
+- **How it works:** ten phases run in order: normalize, auth (opt), source-analysis (opt), code-audit (opt), discover (opt), plan (AI), extension, native scan, triage (opt), rescan (opt).
 - **Key flags:** `[prompt]`/`--prompt`/`--prompt-file`, `-t/--target` (required with `--source`), `--input`, `--plan-file`, `--record-uuid`, `--source`, `--discover`, `--code-audit`, `--triage`, `--max-iterations`, `-m/--modules`, `--vuln-type`, `--audit {lite|balanced|deep}`, `--intensity`, `--only`/`--skip`/`--start-from`, and `--with-extensions`. `swarm` does not yet carry `-S/--stateless`.
 
 See [Swarm](/agentic-scan/swarm).
@@ -59,36 +59,36 @@ See [Swarm](/agentic-scan/swarm).
 ### `audit`: unified source-audit driver
 
 - **Alias:** `vigolium audit` is a top-level alias for `vigolium agent audit` (identical flags).
-- **Use for:** running the vigolium-audit harness and/or the standalone piolium harness against a single source tree under one AgenticScan, with per-driver session subdirs (`{session}/audit/`, `{session}/piolium/`), per-driver child AgenticScan rows under one parent, and a post-pass project-wide findings dedup once both drivers exit.
+- **Use for:** running vigolium-audit, piolium, or both against one source tree under one AgenticScan. Each driver gets its own session subdirectory (`{session}/audit/`, `{session}/piolium/`) and a child AgenticScan row under the parent. Once both exit, Vigolium deduplicates findings across the project.
 - **Driver values (`--driver`):**
-  - `auto` (default) — run vigolium-audit; fall back to piolium only if the `claude`/`codex` CLI required by audit is missing.
-  - `both` — run vigolium-audit then piolium back-to-back, unconditionally.
-  - `audit` — run only the vigolium-audit harness.
-  - `piolium` — run only the standalone piolium harness (no audit, no fallback).
+  - `auto` (default): run vigolium-audit. Fall back to piolium only if the `claude`/`codex` CLI required by audit is missing.
+  - `both`: run vigolium-audit, then piolium, unconditionally.
+  - `audit`: run only vigolium-audit.
+  - `piolium`: run only piolium (no audit, no fallback).
 - **Modes:** when the run includes both drivers (`auto` or `both`), `--mode` is restricted to the shared set: `lite`, `balanced`, `deep`, `revisit`, `confirm`, `merge`. Use `--driver=piolium` for `longshot`/`smoke` or `--driver=audit` for `mock`. `--intensity deep` expands to the chain `deep,confirm`.
-- **Agent selection (audit leg only):** `--provider <olium-provider>` resolves the agent **and** forwards that provider's BYOK auth (`anthropic-*` → claude, `openai-*` → codex). `--agent {claude|codex}` is a pure agent selector layered on top of `--provider` (rejected for invalid values; warned under `--driver=piolium`).
-- **Key flags:** `--driver {auto|both|audit|piolium}`, `--mode`, `--modes` (chain), `--intensity {quick|balanced|deep}`, **`--source <path|git-url>` (required)**, `--commit-depth`, `--interactive`, `--no-stream`, `--no-dedup`, `--upload-results`, `--provider`, `--agent`, plus the `--pi-*` and `--plm-*` passthroughs for the piolium leg. `--list-modes` prints the vigolium-audit binary's mode graph and exits.
-- **Raw output (audit leg):** `--keep-raw` is **on by default** (CLI), retaining `<source>/vigolium-results/` in the source tree; `--clean-raw` removes it after the run (the session copy is always kept). `--keep-raw`+`--clean-raw` is an error. The REST `keep_raw` default is unchanged (off).
-- **One-shot report:** `-S`/`--stateless` runs the audit into a throwaway temp DB (main DB untouched, like `vigolium scan -S`) and auto-writes a self-contained HTML report to `vigolium-result/vigolium-audit-report.html` (override with `-o`/`--output`; supports `gs://` and `{ts}`). Not valid with `--interactive`.
+- **Agent selection (audit driver only):** `--provider <olium-provider>` resolves the agent **and** forwards that provider's BYOK auth (`anthropic-*` uses claude, `openai-*` uses codex). `--agent {claude|codex}` only selects the agent and applies on top of `--provider`. Vigolium rejects invalid values and warns if you pass it with `--driver=piolium`.
+- **Key flags:** `--driver {auto|both|audit|piolium}`, `--mode`, `--modes` (chain), `--intensity {quick|balanced|deep}`, **`--source <path|git-url>` (required)**, `--commit-depth`, `--interactive`, `--no-stream`, `--no-dedup`, `--upload-results`, `--provider`, `--agent`, plus the `--pi-*` and `--plm-*` flags that pass through to piolium. `--list-modes` prints the vigolium-audit binary's mode graph and exits.
+- **Raw output (audit driver):** `--keep-raw` is **on by default** (CLI) and keeps `<source>/vigolium-results/` in the source tree. `--clean-raw` removes it after the run. Vigolium always keeps the session copy. `--keep-raw`+`--clean-raw` is an error. The REST `keep_raw` default is unchanged (off).
+- **One-shot report:** `-S`/`--stateless` runs the audit in a temporary DB, leaves the main DB untouched, and writes a self-contained HTML report to `vigolium-result/vigolium-audit-report.html`. Override the path with `-o`/`--output`, which supports `gs://` and `{ts}`. Like `vigolium scan -S`, it keeps nothing else. Not valid with `--interactive`.
 - **REST equivalent:** `POST /api/agent/run/audit` with `driver: "auto"|"both"|"audit"|"piolium"` (default `"auto"`).
 
-See [Agentic Security Audit](/getting-started/agentic-security-audit).
+See [Agentic security audit](/getting-started/agentic-security-audit).
 
 <Warning>
-  **`agent audit` requires `--source` as of v0.5.3.** It used to infer the current directory, which meant a mistyped flag audited whatever you happened to be standing in. Pass `--source .` when you mean the working directory.
+  **`agent audit` requires `--source` as of v0.5.3.** It used to infer the current directory, so a mistyped flag audited whatever directory you were in. Pass `--source .` for the working directory.
 
-  **The nested audit harness is off by default** on `agent autopilot`, `agent swarm` and REST autopilot in the same release — `--audit` now defaults to `off`, and no `--intensity` preset turns it on. Ask for it explicitly (`--audit balanced`) when you want source context folded into the run. This is separate from `agent audit`, whose whole job is the harness.
+  **The nested audit is off by default** on `agent autopilot`, `agent swarm` and REST autopilot in the same release. `--audit` now defaults to `off`, and no `--intensity` preset turns it on. Pass it (`--audit balanced`) when you want source context in the run. This does not affect `agent audit`, which always runs an audit.
 </Warning>
 
 <Note>
-There is no standalone `vigolium agent piolium` subcommand. Piolium runs only through the audit dispatcher, `vigolium agent audit --driver piolium` (piolium alone), `--driver both` (audit then piolium), or `--driver auto` (piolium as fallback when the `claude`/`codex` CLI is missing). Piolium-only modes (`longshot`, `smoke`) and passthroughs (`--pi-*`, `--plm-*`) are exposed on `agent audit`.
+There is no standalone `vigolium agent piolium` subcommand. Run Piolium through `vigolium agent audit`, with `--driver piolium` (piolium alone), `--driver both` (audit then piolium), or `--driver auto` (piolium as fallback when the `claude`/`codex` CLI is missing). `agent audit` also accepts the piolium-only modes (`longshot`, `smoke`) and flags (`--pi-*`, `--plm-*`).
 </Note>
 
 ### `olium`: interactive TUI chat
 
 - **Aliases:** top-level `vigolium olium` / `vigolium ol`.
-- **Use for:** interactive debugging, exploration, or one-shot non-interactive prompts. Provider-agnostic.
-- **Not for:** orchestrated scanning, there are no scan phases.
+- **Use for:** interactive debugging, exploration, or one-shot non-interactive prompts. Works with any provider.
+- **Not for:** orchestrated scanning. There are no scan phases.
 - **Key flags:** `--provider`, `--model`, `--llm-api-key`, `--oauth-cred`/`--oauth-token`, `--system`, `-p/--prompt` (one-shot non-interactive), `--stdin`.
 
 ### `session`: agent run history
@@ -99,71 +99,71 @@ There is no standalone `vigolium agent piolium` subcommand. Piolium runs only th
 
 ### `triage`: single-finding confirmation
 
-- **Use for:** confirming or retiring one existing finding with AI, without launching a full scan.
+- **Use for:** confirming or retiring one existing finding with AI, without running a full scan.
 - **How it works:** `vigolium agent triage [finding-id]` loads the stored finding (and its linked request/response), runs the AI triage flow against it, and records a lifecycle verdict: `confirmed`, `false_positive`, or `inconclusive` (which writes nothing).
-- **Key flags:** `--no-probe` (decide from captured traffic; contact nothing), `--no-write` / `--report-only` (report without storing), `--dry-run`, `--max-duration` (default `5m`; past it the run exits `5`).
-- **Not for:** discovering new issues, it only re-evaluates a finding you already have.
+- **Key flags:** `--no-probe` (decide from captured traffic and contact nothing), `--no-write` / `--report-only` (report without storing), `--dry-run`, `--max-duration` (default `5m`, past which the run exits `5`).
+- **Not for:** discovering new issues. It only re-evaluates a finding you already have.
 
 <Note>
-  **Since v0.5.3 a `false_positive` verdict sets the finding's *status*, not its severity.** It used to downgrade severity to `info`, which destroyed the original assessment while leaving the finding in every report and gate at a lower rank. Dismissed findings are now simply left out of `--fail-on`, `scan diff` and `finding --new-since` by default. `agent triage` also records its own `agentic_scans` row now, as does `agent query`.
+  **Since v0.5.3 a `false_positive` verdict sets the finding's *status*, not its severity.** It used to downgrade severity to `info`. That destroyed the original assessment and left the finding in every report and gate at a lower rank. `--fail-on`, `scan diff` and `finding --new-since` now leave out dismissed findings by default. `agent triage` and `agent query` also record their own `agentic_scans` rows now.
 </Note>
 
 ---
 
 ## Picking between `autopilot` and `swarm`
 
-Both are agentic scan modes. The distinction:
+Both are agentic scan modes. They differ in who does the scanning:
 
-- **`autopilot`**: the agent **is** the scanner. It opens a shell, reads files, runs tools, and decides everything. Best when the target is fuzzy or you want creative, exploratory testing.
-- **`swarm`**: the agent **directs** the native scanner. It plans, picks modules, generates JS extensions, and the deterministic Go pipeline does the heavy traffic. Best when you want structured, repeatable results with optional verification loops.
+- **`autopilot`**: the agent **is** the scanner. It opens a shell, reads files, runs tools, and decides everything. Use it when you know little about the target or want exploratory testing.
+- **`swarm`**: the agent **directs** the native scanner. It plans, picks modules, and generates JS extensions. The deterministic Go pipeline sends most of the traffic. Use it when you want structured, repeatable results and optional re-checking of findings.
 
-If you have **source code** and a **target URL**, both work; `swarm --source --target ... --code-audit --triage` gives you the most structured output, while `autopilot --source ...` gives the agent more freedom (and runs a vigolium-audit prep first).
+If you have **source code** and a **target URL**, either works. `swarm --source --target ... --code-audit --triage` gives you the most structured output. `autopilot --source ...` gives the agent more freedom and runs vigolium-audit first.
 
 ---
 
 ## Cross-cutting
 
 - **Session dir:** `~/.vigolium/agent-sessions/` (override via `agent.sessions_dir` in `vigolium-configs.yaml`).
-- **Durable autopilot:** set `agent.olium.autopilot_mode` to `shadow` or `enforced`; `legacy` remains the default.
+- **Durable autopilot:** set `agent.olium.autopilot_mode` to `shadow` or `enforced`. `legacy` remains the default.
 - **Prompt templates:** `~/.vigolium/prompts/` or embedded under `public/presets/prompts/`.
 - **Output schemas:** `findings`, `http_records`, `attack_plan`, `triage_result`, `source_analysis`.
-- **Engine:** every agent run is dispatched through the in-process olium runtime (`pkg/olium/`). Provider selection lives at `agent.olium.provider` in `vigolium-configs.yaml`, see [How It Works](/agentic-scan/how-it-works) for the provider list.
-- **Source flag:** `--source` is the canonical source-code flag across all modes; the legacy `--repo`/`--repo-url`/`--source-url` flags have been removed.
-- **Task guidance:** autopilot and swarm use `--prompt` or the positional prompt. Their former CLI flags `--focus`, `--instruction`, `--instruction-file`, `--browser`, and `--credentials` are removed; put focus and login details in the prompt. Structured equivalents remain available in the REST API.
+- **Engine:** every agent run goes through the in-process olium runtime (`pkg/olium/`). Select the provider with `agent.olium.provider` in `vigolium-configs.yaml`. See [How it works](/agentic-scan/how-it-works) for the provider list.
+- **Source flag:** `--source` is the canonical source-code flag across all modes. The legacy `--repo`/`--repo-url`/`--source-url` flags have been removed.
+- **Task guidance:** autopilot and swarm use `--prompt` or the positional prompt. Their former CLI flags `--focus`, `--instruction`, `--instruction-file`, `--browser`, and `--credentials` are removed, so put focus and login details in the prompt. The REST API still has the structured fields.
 
 ---
 
 ## REST API
 
-The server exposes the run modes plus a status/artifact surface so a controller can launch and tail runs without the CLI.
+The server exposes the run modes plus status and artifact endpoints, so a program can start and tail runs without the CLI.
 
 | Method | Path                                            | Purpose                                                                  |
 | ------ | ----------------------------------------------- | ------------------------------------------------------------------------ |
 | POST   | `/api/agent/run/query`                          | One-shot prompt execution.                                               |
 | POST   | `/api/agent/run/autopilot`                      | Launch an autopilot scan.                                                |
 | POST   | `/api/agent/run/swarm`                          | Launch a swarm scan.                                                     |
-| POST   | `/api/agent/run/audit`                          | Unified audit driver dispatcher, `driver: "auto"\|"both"\|"audit"\|"piolium"` (default `auto`). |
+| POST   | `/api/agent/run/audit`                          | Runs one or both audit drivers. `driver: "auto"\|"both"\|"audit"\|"piolium"` (default `auto`). |
 | GET    | `/api/agent/status/list`                        | List active and historical runs (DB + in-memory merge).                  |
 | GET    | `/api/agent/status/:id`                         | Status of a single run.                                                  |
-| GET    | `/api/agent/sessions`                           | Paginated session history (richer than `/status/list`).                  |
+| GET    | `/api/agent/sessions`                           | Paginated session history (more fields than `/status/list`).              |
 | GET    | `/api/agent/sessions/:id`                       | Full session detail incl. raw output, plan, child runs.                  |
 | GET    | `/api/agent/sessions/:id/logs`                  | Read or tail `runtime.log` (SSE when `Accept: text/event-stream`).       |
 | GET    | `/api/agent/sessions/:id/artifacts`             | List files inside the session_dir (recursive, capped at 500 entries).    |
 | GET    | `/api/agent/sessions/:id/artifacts/{name}`      | Read one file. Wildcard supports nesting (`vigolium-audit/state.json`). Optional `?max_bytes=N` cap (default 10 MiB, hard cap 100 MiB). |
 | POST   | `/api/agent/chat/completions`                   | OpenAI-compatible chat completions (synchronous).                        |
 
-Run endpoints return `202 Accepted` with `{agentic_scan_uuid, status: "running"}` and execute in the background. Expected workflow:
+Run endpoints return `202 Accepted` with `{agentic_scan_uuid, status: "running"}` and execute in the background. The usual workflow is:
 
-1. `POST` one of the `run/*` endpoints, capture `agentic_scan_uuid`.
+1. `POST` one of the `run/*` endpoints and save `agentic_scan_uuid`.
 2. Poll `GET /api/agent/status/:id` until `status` leaves `running`.
 3. Fetch the session artifacts via `/api/agent/sessions/:id/logs`, `/artifacts`, or `/artifacts/{name}` for the raw outputs (`output.md`, `swarm-plan.json`, `audit-stream.jsonl`, generated extensions, etc.).
 
-The `audit` endpoint dispatches sequentially when more than one driver runs (`auto` with fallback or `both`), and multiplexes SSE chunks with a `driver` field bracketed by `driver_start`/`driver_end` markers when `stream: true`. See [Agentic Security Audit](/getting-started/agentic-security-audit) for the unified-driver overview.
+When more than one driver runs (`auto` with fallback or `both`), the `audit` endpoint runs them one after the other. With `stream: true` it adds a `driver` field to SSE chunks and marks each driver with `driver_start`/`driver_end`. See [Agentic security audit](/getting-started/agentic-security-audit) for an overview.
 
-Set `stream: true` on the run endpoints to opt into Server-Sent Events instead of the async response, most consumers should stick with the async flow and tail logs on demand.
+Set `stream: true` on the run endpoints to get Server-Sent Events in place of the async response. Most clients should use the async flow and tail logs when they need them.
 
 ### Provider overrides
 
-The CLI exposes per-invocation provider flags (`--provider`, `--model`, `--oauth-cred`, `--oauth-token`, `--llm-api-key`, `--system`). The server falls back to `agent.olium.*` in `vigolium-configs.yaml` (which keeps warm sessions and prompt caches stable across requests), but every agent run endpoint also accepts per-request BYOK credentials (`api_key`, `oauth_token`, `oauth_cred_file`, `oauth_cred_json`). The audit dispatcher additionally accepts `audit_auth` and `piolium_auth` for per-driver overrides.
+The CLI has per-run provider flags (`--provider`, `--model`, `--oauth-cred`, `--oauth-token`, `--llm-api-key`, `--system`). The server uses `agent.olium.*` in `vigolium-configs.yaml`, which keeps warm sessions and prompt caches stable across requests. Every agent run endpoint also accepts per-request BYOK credentials (`api_key`, `oauth_token`, `oauth_cred_file`, `oauth_cred_json`). The audit endpoint also accepts `audit_auth` and `piolium_auth` to override each driver.
 
-See [API Reference, Agent](/api-references/agent) for the full request/response schemas.
+See [API reference, agent](/api-references/agent) for the full request/response schemas.

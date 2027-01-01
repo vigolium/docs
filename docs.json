@@ -27,7 +27,7 @@
         "tab": "Documentation",
         "groups": [
           {
-            "group": "Getting Started",
+            "group": "Getting started",
             "icon": "rocket",
             "pages": [
               "getting-started/overview",
@@ -57,7 +57,7 @@
             ]
           },
           {
-            "group": "Native Scan",
+            "group": "Native scan",
             "icon": "radar",
             "pages": [
               "native-scan/scanning-modes-overview",
@@ -69,7 +69,7 @@
             ]
           },
           {
-            "group": "Agentic Scan",
+            "group": "Agentic scan",
             "icon": "brain",
             "pages": [
               "agentic-scan/how-it-works",
@@ -105,7 +105,7 @@
             ]
           },
           {
-            "group": "Native Scanning Phases",
+            "group": "Native scanning phases",
             "icon": "layer-group",
             "pages": [
               "native-scan/phases/probe",
@@ -117,7 +117,7 @@
             ]
           },
           {
-            "group": "Server Mode",
+            "group": "Server mode",
             "icon": "server",
             "pages": [
               "getting-started/server-and-ingestion",
@@ -152,10 +152,10 @@
         ]
       },
       {
-        "tab": "API Reference",
+        "tab": "API reference",
         "groups": [
           {
-            "group": "API Reference",
+            "group": "API reference",
             "pages": [
               "api-overview",
               "api-references/overview",
@@ -188,7 +188,7 @@
     "global": {
       "anchors": [
         {
-          "anchor": "Schedule A Demo",
+          "anchor": "Schedule a demo",
           "href": "https://www.vigolium.com/request-demo",
           "icon": "calendar"
         },
@@ -198,7 +198,7 @@
           "icon": "bolt"
         },
         {
-          "anchor": "See Vigolium Static Audit Showcases",
+          "anchor": "See Vigolium static audit showcases",
           "href": "/others/audit-report",
           "icon": "bug"
         }
@@ -208,13 +208,13 @@
   "navbar": {
     "links": [
       {
-        "label": "Contact Us",
+        "label": "Contact us",
         "href": "mailto:contact@vigolium.com"
       }
     ],
     "primary": {
       "type": "button",
-      "label": "Vigolium Website",
+      "label": "Vigolium website",
       "href": "https://www.vigolium.com/"
     }
   },

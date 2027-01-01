@@ -1,12 +1,12 @@
 ---
-title: "Configuration Reference"
-description: "Vigolium uses a layered configuration system that merges settings from multiple sources. This document covers the config file format, environment variables, and every configurable section."
+title: "Configuration reference"
+description: "Config file format, environment variables, precedence between sources, and every configurable section."
 icon: "gear"
 ---
 
-## Config File Location
+## Config file location
 
-The main config file is `~/.vigolium/vigolium-configs.yaml`. It is created automatically on first run with sensible defaults.
+The main config file is `~/.vigolium/vigolium-configs.yaml`. Vigolium creates it on first run.
 
 Vigolium searches for configuration in this order:
 
@@ -14,23 +14,23 @@ Vigolium searches for configuration in this order:
 2. `~/.vigolium/vigolium-configs.yaml`
 3. `./vigolium-configs.yaml` (current working directory)
 
-If no config file is found, built-in defaults are used. `vigolium init` writes a config whose values differ from the built-in defaults in a few places; the blocks below show the values it writes. `vigolium config ls` prints each key with its value, default and source.
+If Vigolium finds no config file, it uses built-in defaults. `vigolium init` writes a config whose values differ from the built-in defaults in a few places. The blocks below show the values it writes. `vigolium config ls` prints each key with its value, default and source.
 
-## Config Precedence
+## Config precedence
 
-Settings are resolved from highest to lowest precedence:
+Vigolium resolves settings from highest to lowest precedence:
 
-1. **CLI flags** -e.g. `--concurrency 100`, `--rate-limit 50`
-2. **Environment variables** -e.g. `VIGOLIUM_API_KEY`, `VIGOLIUM_PROJECT_UUID`
-3. **Scanning profile** -loaded via `--scanning-profile <name>` (from `~/.vigolium/profiles/`)
-4. **Project-level config** -per-project overlay at `~/.vigolium/projects/<uuid>/config.yaml`
-5. **Main config file** -`~/.vigolium/vigolium-configs.yaml`
-6. **Built-in defaults** -hardcoded in the Go source
+1. **CLI flags**, e.g. `--concurrency 100`, `--rate-limit 50`
+2. **Environment variables**, e.g. `VIGOLIUM_API_KEY`, `VIGOLIUM_PROJECT_UUID`
+3. **Scanning profile**, loaded via `--scanning-profile <name>` (from `~/.vigolium/profiles/`)
+4. **Project-level config**, a per-project overlay at `~/.vigolium/projects/<uuid>/config.yaml`
+5. **Main config file**, `~/.vigolium/vigolium-configs.yaml`
+6. **Built-in defaults**, hardcoded in the Go source
 
-Higher-precedence sources override lower ones. Within the config file, environment variables can be referenced using `${VAR}` or `$VAR` syntax and are expanded at load time.
+Higher-precedence sources override lower ones. Within the config file, you can reference environment variables with `${VAR}` or `$VAR`. Vigolium expands them at load time.
 
 <Warning>
-  **A broken `--config` exits `1` (v0.5.2).** A path that does not exist, or a file that will not parse, used to fall back to the built-in defaults **silently** — producing a scan with none of your settings and nothing to indicate why. The config file itself is validated before a write now, and `config set` / `scope set` write **atomically**, so an interrupted write cannot leave half a file behind.
+  **A broken `--config` exits `1` (v0.5.2).** When the path did not exist or the file would not parse, Vigolium used to fall back to the built-in defaults without a warning. The scan then ran with none of your settings. Vigolium now validates the config file before a write, and `config set` / `scope set` write **atomically**, so an interrupted write cannot leave half a file behind.
 
   Check a config before a scan depends on it:
 
@@ -39,10 +39,10 @@ Higher-precedence sources override lower ones. Within the config file, environme
   vigolium config validate --strict   # fail on warnings too
   ```
 
-  It catches malformed scope patterns, host patterns carrying a scheme or port, **an exact-host include that drops every subdomain**, invalid status-code patterns and origin modes, and keys your file sets that Vigolium does not recognise. `-j` gives `items[]` of `{key, severity, code, message, fix}`.
+  It catches malformed scope patterns, host patterns with a scheme or port, **an exact-host include that drops every subdomain**, invalid status-code patterns and origin modes, and keys that Vigolium does not recognize. `-j` gives `items[]` of `{key, severity, code, message, fix}`.
 </Warning>
 
-Since v0.5.3, `vigolium config set` also parses **JSON and YAML list and map values**, so a nested structure can be set from the command line rather than hand-edited:
+Since v0.5.3, `vigolium config set` also parses **JSON and YAML list and map values**, so you can set a nested structure from the command line:
 
 ```bash
 vigolium config set scope.host.include '["*.example.com","api.example.net"]'
@@ -50,10 +50,10 @@ vigolium config set scanning_pace.max_requests 20000
 ```
 
 <Note>
-  **This fixed a real foot-gun.** `config set` and `scope set` used to split a JSON list on commas, so `'["*.example.com"]'` became the three literal patterns `["*.example.com"]` — which matched nothing, and produced a scan that silently reached no target.
+  **This fixed a bug that emptied the scope.** `config set` and `scope set` used to split a JSON list on commas. `'["*.example.com"]'` became the three literal patterns `["*.example.com"]`, which matched nothing, and the scan reached no target without saying so.
 </Note>
 
-## Environment Variables
+## Environment variables
 
 | Variable | Purpose |
 |---|---|
@@ -62,7 +62,7 @@ vigolium config set scanning_pace.max_requests 20000
 | `VIGOLIUM_PROJECT_NAME` | Default project *name* for CLI operations (equivalent to `--project-name`) |
 | `VIGOLIUM_PROXY` | HTTP/SOCKS proxy URL, used when `--proxy` is not set |
 | `VIGOLIUM_STATE_DIR` | Root of everything Vigolium writes, in place of `~/.vigolium`: config, database, sessions and caches. Nothing is written under `HOME` when it is set |
-| `VIGOLIUM_AUTO_MIGRATE` | `1` migrates a database written by an older version when a command opens it, instead of refusing it |
+| `VIGOLIUM_AUTO_MIGRATE` | `1` migrates a database written by an older version when a command opens it. Otherwise Vigolium refuses it |
 | `VIGOLIUM_DB` | Default for `--db`, **keeping project scoping on** for reads (v0.5.3) |
 | `VIGOLIUM_DB_PATH` | The same, but reads treat the file as a standalone source with project scoping **off** |
 | `VIGOLIUM_CONFIG` | Default for the global `--config` flag (v0.5.3) |
@@ -89,19 +89,19 @@ Set these before you hand a shell to a coding agent, so that no single command c
 
 ### Choosing the database
 
-The resolution order is **`--db` → `VIGOLIUM_DB` → `VIGOLIUM_DB_PATH` → config → default** (`~/.vigolium/database-vgnm.sqlite`).
+The resolution order is **`--db`, then `VIGOLIUM_DB`, then `VIGOLIUM_DB_PATH`, then config, then default** (`~/.vigolium/database-vgnm.sqlite`).
 
-The two environment variables differ in exactly one way, and it is the one that matters:
+The two environment variables differ in one way:
 
 | Variable | Reads | Writes |
 |---|---|---|
-| `VIGOLIUM_DB` | **Project scoping stays on** — you see your project's rows | Scans record their own project |
-| `VIGOLIUM_DB_PATH` | **Project scoping off** — every row in the file is listed, as `-S --db <file>` | Scans record their own project |
+| `VIGOLIUM_DB` | **Project scoping stays on.** You see your project's rows | Scans record their own project |
+| `VIGOLIUM_DB_PATH` | **Project scoping is off.** You see every row in the file, as with `-S --db <file>` | Scans record their own project |
 
-Use `VIGOLIUM_DB` to pin a shell to an engagement database you are also writing to; use `VIGOLIUM_DB_PATH` to read a colleague's export whole.
+Use `VIGOLIUM_DB` to pin a shell to an engagement database you are also writing to. Use `VIGOLIUM_DB_PATH` to read a colleague's export whole.
 
 <Warning>
-  **A pinned path never silently falls back to another store.** Whichever variable you set, a path that exists but is unusable is a hard error, not a redirect to the shared default — a scan you believed was isolated must not land in the file every other engagement shares. Read `db_path` off any `-j` envelope, or off `scan.started`, to confirm which store you actually got.
+  **A pinned path never falls back to another store.** With either variable, a path that exists but is unusable is a hard error, not a redirect to the shared default. This keeps an isolated scan out of the file every other engagement shares. Read `db_path` off any `-j` envelope, or off `scan.started`, to confirm which store you got.
 </Warning>
 
 ### `VIGOLIUM_DB_PATH`
@@ -116,21 +116,21 @@ vigolium finding --min-severity high      # reads from here
 vigolium fuzz -u <record-uuid>            # resolves the record from here
 ```
 
-Each run prints a one-line notice naming the resolved database (suppressed under `--silent` and `-j`).
+Each run prints one line that names the resolved database (suppressed under `--silent` and `-j`).
 
-The variable carries one deliberate asymmetry. **Reads** additionally treat the file as a *standalone source* — project scoping is turned off, so every row in the file is listed regardless of the `project_uuid` it carries, exactly as `-S --db <file>` behaves. **Writes** do not: a scan into the pinned database still records its own project. This means you can point the variable at a colleague's export and query all of it, while your own scans stay properly attributed.
+The variable treats reads and writes differently. **Reads** treat the file as a *standalone source*. Project scoping is off, so you see every row in the file whatever `project_uuid` it carries, as with `-S --db <file>`. **Writes** do not. A scan into the pinned database still records its own project. You can therefore point the variable at a colleague's export and query all of it, while your own scans keep the correct project.
 
 <Note>
-  An explicit `--db` always wins. The variable is skipped until the file exists, so the first read of a not-yet-written session doesn't fail. And it never sets `--stateless` for you: on `scan` / `scan-url` / `scan-request` / `run` that flag means "scan into a throwaway temp database" and is mutually exclusive with `--db` — passing `-S` explicitly on one of those commands makes the variable a no-op.
+  An explicit `--db` always wins. Vigolium skips the variable until the file exists, so the first read of a session with no data doesn't fail. The variable never sets `--stateless` for you. On `scan` / `scan-url` / `scan-request` / `run` that flag means "scan into a throwaway temp database" and is mutually exclusive with `--db`, so passing `-S` on one of those commands makes Vigolium ignore the variable.
 </Note>
 
 <Warning>
-  **A pinned path that exists but is unusable is now a hard error** (v0.4.5), not a silent fall-through to the shared default database. Previously a bad `VIGOLIUM_DB_PATH` quietly redirected every command to `~/.vigolium/database-vgnm.sqlite`, so a scan you believed was isolated to one engagement landed in the file every other engagement shares. If you need to confirm which store you actually got, read `db_path` off any `-j/--json` envelope or off the `scan.started` event.
+  **A pinned path that exists but is unusable is a hard error** (v0.4.5). Previously a bad `VIGOLIUM_DB_PATH` redirected every command to `~/.vigolium/database-vgnm.sqlite` without a warning. A scan you believed was isolated to one engagement went into the file every other engagement shares. To confirm which store you got, read `db_path` off any `-j/--json` envelope or off the `scan.started` event.
 </Warning>
 
-`vigolium log` reads through this same path, so a pinned shell reaches that session's log with project scoping off, exactly like `finding` and `traffic`.
+`vigolium log` uses this same path. In a pinned shell it reads that session's log with project scoping off, as `finding` and `traffic` do.
 
-Any environment variable can also be interpolated inside `vigolium-configs.yaml`:
+You can also use any environment variable inside `vigolium-configs.yaml`:
 
 ```yaml
 database:
@@ -138,7 +138,7 @@ database:
     password: ${VIGOLIUM_DB_PASSWORD}
 ```
 
-## CLI Config Overrides
+## CLI config overrides
 
 Use `vigolium config set` to update individual config values using dot-notation keys:
 
@@ -150,7 +150,7 @@ vigolium config set notify.severities high,critical
 vigolium config set server.service_port 8080
 ```
 
-These commands modify the main config file directly. For one-off overrides during a scan, use CLI flags instead.
+These commands modify the main config file. To override a value for one scan, use CLI flags.
 
 ## Keys added in v0.5.1 – v0.5.3
 
@@ -158,25 +158,25 @@ These commands modify the main config file directly. For one-off overrides durin
 |---|---|
 | `scanning_pace.max_requests` | Stop the scan after N requests to the targets (`--max-requests`) |
 | `scanning_pace.max_requests_per_host` | The same, per host |
-| `scanning_strategy.scan_logs.status_retention_days` | How long `status.json` files are kept (default `30`; `0` keeps them). Pruned by `log ls --reap` and at server start |
-| `scanning_strategy.session.*` | Now also act as defaults for each session's `check` block — `validate_url`, `reauth_on_status` and `reauth_interval` fill `check.url`, `check.logged_out.status` and `check.interval` |
-| `discovery.wordlists.tier` | Which embedded wordlist tier to use; a new **`large`** tier ships in v0.5.3 and `--intensity deep` selects it |
-| `discovery.stream_fuzz` | Stream fuzz results during the crawl instead of holding them to the end |
+| `scanning_strategy.scan_logs.status_retention_days` | How long `status.json` files are kept (default `30`, and `0` keeps them). Pruned by `log ls --reap` and at server start |
+| `scanning_strategy.session.*` | Now also sets defaults for each session's `check` block. `validate_url`, `reauth_on_status` and `reauth_interval` fill `check.url`, `check.logged_out.status` and `check.interval` |
+| `discovery.wordlists.tier` | Which embedded wordlist tier to use. v0.5.3 adds a **`large`** tier, and `--intensity deep` selects it |
+| `discovery.stream_fuzz` | Stream fuzz results during the crawl. Otherwise Vigolium holds them to the end |
 | `dynamic-assessment.param_mining` | Budget for the hidden-parameter mining phase |
 | `dynamic-assessment.hygiene_modules` | Force the hardening advisories on at any intensity, or off even at `deep` |
 | `spidering.tabs` | Crawl several tabs concurrently in one browser |
 | `spidering.route_seeds` | Seed the crawl with client routes found in JavaScript |
 | `spidering.require_auth` | A failed login is fatal for that target (`--require-auth`) |
-| `spidering.interaction.*` | Restore the side-effectful crawl actions v0.5.2 turned off: account creation, file upload, file download, accepting `confirm()` dialogs |
+| `spidering.interaction.*` | Turn back on the crawl actions with side effects that v0.5.2 disabled: account creation, file upload, file download, accepting `confirm()` dialogs |
 | `spidering.identity_email_domain` | Domain for generated identities (defaults to `example.com`) |
 | `spidering.graph_include_values` | Keep form values in the crawl graph (redacted by default) |
 | `spidering.max_capture_body_bytes` | Cap on a browser-captured body |
 | `extensions.yaml_strict` | Treat unknown keys in a YAML extension as errors |
 | `server.ingest_proxy_token` | Secret required on every ingest-proxy request (`--proxy-token`) |
 | `server.ingest_proxy_allow` | CIDRs or IPs allowed to use the ingest proxy (`--proxy-allow`) |
-| `jstangle.worker_count` | Supersedes the deprecated `engine.jstangle_concurrency`; workers and the memory budget now scale with CPU and RAM |
+| `jstangle.worker_count` | Replaces the deprecated `engine.jstangle_concurrency`. Workers and the memory budget now scale with CPU and RAM |
 
-## Config Sections
+## Config sections
 
 ### `scanning_strategy`
 
@@ -229,13 +229,13 @@ Available strategies and their default phases:
 | known_issue_scan | - | yes | yes |
 | dynamic-assessment | yes | yes | yes |
 
-> **Phase aliases:** `dynamic-assessment` is the canonical name for active/passive vulnerability scanning. `audit`, `dast`, and `assessment` are accepted aliases on `--only` / `--skip` flags. `discovery` accepts `deparos` / `discover`; `spidering` accepts `spitolas`; `extension` accepts `ext`.
+> **Phase aliases:** `dynamic-assessment` is the canonical name for active/passive vulnerability scanning. `audit`, `dast`, and `assessment` are accepted aliases on `--only` / `--skip` flags. `discovery` accepts `deparos` / `discover`. `spidering` accepts `spitolas`. `extension` accepts `ext`.
 
-For source-aware whitebox analysis, use `vigolium agent swarm --source <path>` or `vigolium agent audit --source <path>` instead of a native scan strategy. See [Agent Mode](/agentic-scan/agent-mode).
+For source-aware white-box analysis, use `vigolium agent swarm --source <path>` or `vigolium agent audit --source <path>` instead of a native scan strategy. See [Agent mode](/agentic-scan/agent-mode).
 
 ### `scanning_pace`
 
-Centralized speed control. Common values serve as baselines; per-phase subsections override them.
+Central speed control. Common values are the baseline, and per-phase subsections override them.
 
 ```yaml
 scanning_pace:
@@ -266,7 +266,7 @@ scanning_pace:
 
 #### Rate limit
 
-When you set no rate, each **server** gets up to 100 requests per second and the whole scan up to 500. Any rate you set, with `--rate-limit`, the config, a project, a profile or a strategy, is **one limit for the whole scan**, even if it is 100.
+When you set no rate, each **server** gets up to 100 requests per second and the whole scan up to 500. Any rate you set is **one limit for the whole scan**, even if it is 100. That applies to `--rate-limit`, the config, a project, a profile, and a strategy.
 
 - A server is an address. Hostnames that resolve to one address share its limit, and a known CDN counts as one server.
 - With a proxy configured, the whole scan has one limit of 100 requests per second.
@@ -381,7 +381,7 @@ discovery:
 ```
 
 <Note>
-  `discovery.engine.disable_kingfisher` is gone — secret scanning is in-process Go now (no external `kingfisher` binary). The replacement key is `disable_secret_scan`.
+  `discovery.engine.disable_kingfisher` is gone. Secret scanning now runs in-process in Go, with no external `kingfisher` binary. The replacement key is `disable_secret_scan`.
 </Note>
 
 ### `spidering`
@@ -406,16 +406,16 @@ spidering:
 ```
 
 <Note>
-  `max_depth` and `max_states` default to **6** and **1500** — they were unlimited before v0.3.8. Both bound how the crawl spends its `max_duration`: without a depth bound a link-dense site can sink the whole budget into one deep branch and never revisit the breadth near the seed, and without a state bound a template that mints a state per row (a paginated table, a calendar) spends it on near-identical pages. Set either to `0` to restore unlimited.
+  `max_depth` and `max_states` default to **6** and **1500**. They were unlimited before v0.3.8. Both control how the crawl spends its `max_duration`. Without a depth limit, a link-dense site can use the whole budget on one deep branch and never visit other pages near the seed. Without a state limit, a template that creates a state per row (a paginated table, a calendar) spends it on near-identical pages. Set either to `0` to restore unlimited.
 </Note>
 
-`self_register` lets the crawl complete a public signup form and continue as the account it creates — on an app with open registration, that is the difference between crawling the marketing shell and crawling the product. It runs at most once per host, only submits to an in-scope host, and reuses the identity it creates at any later login form. It stays **off** by default because registering is a write; `--intensity deep` turns it on, and setting this key to `true` forces it on at any intensity.
+`self_register` lets the crawl complete a public signup form and continue as the account it creates. On an app with open registration, the crawl can then reach pages behind the login. It runs at most once per host, only submits to an in-scope host, and reuses the identity it creates at any later login form. It is **off** by default because registering writes to the target. `--intensity deep` turns it on, and setting this key to `true` forces it on at any intensity.
 
-`graph_output_dir` writes the finished crawl graph into a directory (one file per host). Captured traffic records *what* was requested; the graph records *how* the crawler got there — which action on which state, with which form values, and the selector to find that element again — which is what makes a run reproducible and lets a later pass re-reach a specific state. It is a directory rather than a path because one browser session reuses a single config across all of a host's seeds.
+`graph_output_dir` writes the finished crawl graph into a directory (one file per host). Captured traffic records *what* was requested. The graph records *how* the crawler got there: which action on which state, with which form values, and the selector that finds the element again. With it you can reproduce a run, and a later pass can return to a specific state. The value is a directory because one browser session uses the same config for all of a host's seeds.
 
 ### `dynamic-assessment`
 
-Controls which scanner modules run and JavaScript extension settings. (Formerly `audit`.)
+Controls which scanner modules run and JavaScript extension settings. This section was formerly `audit`.
 
 ```yaml
 dynamic-assessment:
@@ -439,9 +439,9 @@ dynamic-assessment:
 
 #### Hardening advisories (`hygiene_modules`)
 
-Fourteen modules report a *missing best-practice control* rather than an exploitable condition - absent security headers, weak TLS protocol and cipher policy, cookie and session-cookie attributes, and the CSP / HSTS / SRI / Permissions-Policy / COOP audits. They are cheap to run and fire on nearly every response, so on a crawl of any size they contribute one near-identical Info/Low row per URL and bury the findings worth triaging.
+Fourteen modules report a *missing best-practice control*, not an exploitable condition. They cover absent security headers, weak TLS protocol and cipher policy, cookie and session-cookie attributes, and the CSP / HSTS / SRI / Permissions-Policy / COOP audits. They fire on nearly every response, so a crawl gets one near-identical Info/Low row per URL, and those rows hide the findings worth triaging.
 
-**Below `--intensity deep` they do not run** (v0.5.0). The gated set is every module tagged `hygiene`; see the [full list](/native-scan/modules-reference#hardening-advisories-hygiene).
+**Below `--intensity deep` they do not run** (v0.5.0). The gated set is every module tagged `hygiene`. See the [full list](/native-scan/modules-reference#hardening-advisories-hygiene).
 
 ```bash
 vigolium scan -t https://example.com --intensity deep          # per scan
@@ -450,9 +450,9 @@ vigolium scan -t https://example.com --module-id security-headers-missing
 vigolium config set dynamic-assessment.hygiene_modules true    # every scan
 ```
 
-`hygiene_modules` sets the default for a broad (`["all"]`) selection: `true` runs them at every intensity, `false` suppresses them even at `deep`. Naming them explicitly with `--module-tag` or `--module-id` always wins, the same way an explicit selection already bypasses the intensity tier ceiling.
+`hygiene_modules` sets the default for a broad (`["all"]`) selection. `true` runs them at every intensity, and `false` suppresses them even at `deep`. Naming them with `--module-tag` or `--module-id` always wins.
 
-The Info-tier fingerprints, the endpoint/param observers and `surface-scoring` are *not* in this set - their output feeds tech tags, scoring and active-module targeting, so they run at every intensity. Neither is `clickjacking-detect`, which stays on at Medium.
+The Info-tier fingerprints, the endpoint/param observers and `surface-scoring` are *not* in this set. Their output feeds tech tags, scoring, and active-module targeting, so they run at every intensity. `clickjacking-detect` is not in the set either and stays on at Medium.
 
 ### `scope`
 
@@ -500,7 +500,7 @@ scope:
 Edit the rules with `vigolium scope add` and `vigolium scope rm`, and ask about one URL with `vigolium scope check <url>`. See [Keeping traffic in scope](/native-scan/scan-scope#host-scope).
 
 <Warning>
-  **`cli_origin_mode` defaulted to `relaxed` before v0.4.9.** `relaxed` matches the target's keyword against the *candidate's* registrable label, so a scan of `app.example.net` admitted `example.com`, `example.io` and anything else whose label contained "example" - in practice an organization's SSO/IdP and marketing estate. The default is now `balanced` (hosts sharing the target's eTLD+1). This setting also decides which **stored** records a scan picks up, not just which new traffic is allowed; see [Host scope](/native-scan/scan-scope#host-scope).
+  **`cli_origin_mode` defaulted to `relaxed` before v0.4.9.** `relaxed` matches the target's keyword against the *candidate's* registrable label. A scan of `app.example.net` admitted `example.com`, `example.io` and anything else whose label contained "example", such as an organization's SSO and marketing sites. The default is now `balanced` (hosts sharing the target's eTLD+1). This setting also decides which **stored** records a scan picks up, not just which new traffic is allowed. See [Host scope](/native-scan/scan-scope#host-scope).
 </Warning>
 
 ### `server`
@@ -526,13 +526,13 @@ server:
   burp_bridge_url: ""              # loopback bridge address used when enable_burp_bridge is true
 ```
 
-The narrowing flags — `--view-only`, `--no-agent`, `--demo-only`, `--alternative-ingest-key`, `--disable-warm-session` — are CLI-only; see [Narrowing the Exposed Surface](/server-mode/running-the-server#narrowing-the-exposed-surface).
+These flags limit what the server exposes and are CLI-only: `--view-only`, `--no-agent`, `--demo-only`, `--alternative-ingest-key`, `--disable-warm-session`. See [Limiting what the server exposes](/server-mode/running-the-server#limiting-what-the-server-exposes).
 
-`burp_bridge_url` has a sensible default address, so the boolean is what decides whether the bridge is contacted — otherwise every config would silently enable it. Precedence is `-B/--burp-bridge-url` → `$VIGOLIUM_BURP_BRIDGE_URL` → config (only when `enable_burp_bridge: true`); passing the flag works regardless of the boolean. `--caido-bridge-url` is an alias of the same flag (the [Caido plugin](/getting-started/caido-plugin) exposes the same loopback bridge) — both spellings set the same value and read the same env var and config key.
+`burp_bridge_url` has a default address, so the boolean decides whether Vigolium contacts the bridge. Precedence is `-B/--burp-bridge-url`, then `$VIGOLIUM_BURP_BRIDGE_URL`, then config (only when `enable_burp_bridge: true`). The flag works whatever the boolean says. `--caido-bridge-url` is an alias of the same flag, because the [Caido plugin](/getting-started/caido-plugin) exposes the same loopback bridge. Both spellings set the same value and read the same env var and config key.
 
 ### `agent`
 
-AI agent integration. Every agent invocation is dispatched through the in-process **olium** runtime, there are no subprocess SDK or ACP backends.
+AI agent integration. Every agent call goes through the in-process **olium** runtime. There are no subprocess SDK or ACP backends.
 
 ```yaml
 agent:
@@ -622,7 +622,7 @@ agent:
     # --provider or --agent {claude|codex} on `vigolium agent audit`.
 ```
 
-`autopilot_mode` is opt-in: `legacy` keeps one growing conversation and writes findings directly, `shadow` adds bounded context rotation while mirroring candidates, and `enforced` promotes only fresh-context verifier-confirmed candidates. Only `shadow` and `enforced` support `agent autopilot --resume <agentic-scan-uuid>`.
+`autopilot_mode` is opt-in. `legacy` keeps one growing conversation and writes findings directly. `shadow` adds bounded context rotation while mirroring candidates. `enforced` promotes only candidates that a verifier with a fresh context confirmed. Only `shadow` and `enforced` support `agent autopilot --resume <agentic-scan-uuid>`.
 
 Provider quick reference:
 
@@ -630,21 +630,21 @@ Provider quick reference:
 |----------|--------------|--------------------|
 | `openai-codex-oauth` | `gpt-5.5` | `oauth_cred_path` (`~/.codex/auth.json`) |
 | `anthropic-api-key` | `claude-opus-5` | `llm_api_key` or `$ANTHROPIC_API_KEY` |
-| `anthropic-oauth` | `claude-opus-5` | `oauth_token` (from `claude setup-token`); falls back to `$ANTHROPIC_API_KEY` |
+| `anthropic-oauth` | `claude-opus-5` | `oauth_token` (from `claude setup-token`). Falls back to `$ANTHROPIC_API_KEY` |
 | `openai-api-key` | `gpt-5.5` | `llm_api_key` or `$OPENAI_API_KEY` |
 | `openai-responses` | `gpt-5.5` | `llm_api_key` or `$OPENAI_API_KEY` (public OpenAI Responses API, `/v1/responses`) |
 | `anthropic-cli` *(alias `anthropic-claude-cli`)* | `claude-opus-5` | local `claude` binary on `$PATH` |
-| `anthropic-claude-sdk-bridge` | Claude Code default | logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar (no key); `bridge_binary` / `--bridge-bin` override |
+| `anthropic-claude-sdk-bridge` | Claude Code default | logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar (no key). Override with `bridge_binary` / `--bridge-bin` |
 | `anthropic-compatible` | via `custom_provider.model_id` | `agent.olium.custom_provider` (Anthropic Messages `/v1/messages` gateway or proxy) |
 | `anthropic-vertex` | `claude-opus-5` | GCP service-account JSON (or ADC) via `google_cloud_project` / `google_cloud_location` |
 | `google-vertex` | `gemini-2.5-pro` | GCP service-account JSON (or ADC) via `google_cloud_project` / `google_cloud_location` |
 | `openai-compatible` *(default)* | `gemma4:latest` (via `custom_provider.model_id`) | `agent.olium.custom_provider` (Ollama, OpenRouter, LM Studio, vLLM, …) |
 
-CLI flags `--provider`, `--model`, `--oauth-cred`, `--oauth-token`, `--llm-api-key`, `--base-url`, `--bridge-bin` override these per-invocation. The REST API does **not** mirror these overrides, server-side workloads use the YAML config exclusively. See [Setting Up the Agent](/getting-started/setup-agent) for a step-by-step walkthrough or [Olium Agent](/agentic-scan/olium) for full provider details.
+The CLI flags `--provider`, `--model`, `--oauth-cred`, `--oauth-token`, `--llm-api-key`, `--base-url`, and `--bridge-bin` override these for one run. The REST API does **not** accept these overrides. Server-side runs use only the YAML config. See [Setting up the agent](/getting-started/setup-agent) for setup steps or [Olium agent](/agentic-scan/olium) for full provider details.
 
 ### `database`
 
-Storage backend. SQLite is the default; PostgreSQL is supported for multi-user deployments.
+Storage backend. SQLite is the default. PostgreSQL is supported for multi-user deployments.
 
 ```yaml
 database:
@@ -673,7 +673,7 @@ database:
 
 ### `known_issue_scan`
 
-Known-issue scanning powered by the Nuclei template engine.
+Known-issue scanning with the Nuclei template engine.
 
 ```yaml
 known_issue_scan:
@@ -730,7 +730,7 @@ mutation_strategy:
 
 ### `external_harvester`
 
-Pre-scan intelligence gathering from public data sources.
+Collects information from public data sources before the scan.
 
 ```yaml
 external_harvester:
@@ -748,7 +748,7 @@ external_harvester:
   probe: true           # check harvested URLs on the live target before later phases scan them
 ```
 
-`wayback` and `commoncrawl` also mine archived response **bodies** (and Wayback's `robots.txt` history) for URLs no index holds. Mined URLs are scope-checked and junk-extension filtered before they enter the scan, while index rows are passed through verbatim. Budgets are fixed constants rather than flags, since the phase runs unattended.
+`wayback` and `commoncrawl` also search archived response **bodies** (and Wayback's `robots.txt` history) for URLs no index holds. Vigolium checks those URLs against scope and filters junk extensions before they enter the scan. It passes index rows through verbatim. The budgets are fixed constants, not flags, because the phase runs unattended.
 
 ### `output` and `offline`
 
@@ -779,12 +779,12 @@ oast:
 ```
 
 <Note>
-  **`oast.fallback_to_default` (added in v0.5.5, off by default since v0.5.7)** re-registers against `oast.pro` when the configured `server_url` does not answer — **without carrying the configured token**, since that token belongs to your server and not to the public one. Left off, a dead private OAST server means no blind check can be confirmed in that run. Set it to `true` only if the run may reach the public collaborator.
+  **`oast.fallback_to_default` (added in v0.5.5, off by default since v0.5.7)** re-registers against `oast.pro` when the configured `server_url` does not answer. It does **not carry the configured token**, since that token belongs to your server. With the setting off, a dead private OAST server means the run cannot confirm any blind check. Set it to `true` only if the run may reach the public collaborator.
 </Note>
 
 ### `source_aware`
 
-Storage location for cloned source repositories. Used when `--source` receives a git URL (autopilot, swarm, audit, query). Static analysis tooling (ast-grep, semgrep, etc.) has been removed, for AI-driven code audit, use `vigolium agent audit` or `vigolium agent swarm --source --code-audit`.
+Storage location for cloned source repositories. Used when `--source` receives a git URL (autopilot, swarm, audit, query). Static analysis tools (ast-grep, semgrep, etc.) have been removed. For AI code audit, use `vigolium agent audit` or `vigolium agent swarm --source --code-audit`.
 
 ```yaml
 source_aware:
@@ -794,7 +794,7 @@ source_aware:
 
 ### `storage`
 
-Cloud storage integration for source code upload/download and scan result archival. Uses an S3-compatible API, supports GCS (via HMAC), AWS S3, and MinIO.
+Cloud storage for source code upload and download and for scan result archives. It uses an S3-compatible API and supports GCS (via HMAC), AWS S3, and MinIO.
 
 ```yaml
 storage:
@@ -809,7 +809,7 @@ storage:
   path_style: false            # required for some MinIO deployments
 ```
 
-When enabled, agent runs invoked with `--upload-results` archive their session bundle to `<bucket>/<project-uuid>/agentic-scans/<run-uuid>/results.tar.gz`. Native scans use `<bucket>/<project-uuid>/native-scans/<scan-uuid>/results.tar.gz`. See [Storage API](/api-references/storage) for upload/download endpoints.
+When enabled, agent runs with `--upload-results` archive their session bundle to `<bucket>/<project-uuid>/agentic-scans/<run-uuid>/results.tar.gz`. Native scans use `<bucket>/<project-uuid>/native-scans/<scan-uuid>/results.tar.gz`. See [Storage API](/api-references/storage) for upload/download endpoints.
 
 ### `notify`
 
@@ -828,9 +828,9 @@ notify:
     webhook_url: ""
 ```
 
-## Scanning Profiles
+## Scanning profiles
 
-Scanning profiles are YAML files stored in `~/.vigolium/profiles/` that override subsets of the main config. They can tune any combination of: `scanning_strategy`, `scanning_pace`, `discovery`, `spidering`, `known_issue_scan`, `audit`, `external_harvester`, `mutation_strategy`, and `scope`.
+Scanning profiles are YAML files in `~/.vigolium/profiles/` that override parts of the main config. They can set any of: `scanning_strategy`, `scanning_pace`, `discovery`, `spidering`, `known_issue_scan`, `audit`, `external_harvester`, `mutation_strategy`, and `scope`.
 
 Apply a profile with:
 
@@ -838,13 +838,13 @@ Apply a profile with:
 vigolium scan --scanning-profile aggressive
 ```
 
-This loads `~/.vigolium/profiles/aggressive.yaml` and overlays it onto the active config. Only non-zero fields in the profile override the base config; unspecified fields are left unchanged.
+This loads `~/.vigolium/profiles/aggressive.yaml` and overlays it onto the active config. Only non-zero fields in the profile override the base config. Other fields stay unchanged.
 
 Built-in profiles are bundled in `public/presets/profiles/`. See [native-scan/scanning-modes-overview](/native-scan/scanning-modes-overview) for details.
 
-## Project-Level Config
+## Project-level config
 
-Each project can have its own config overlay at `~/.vigolium/projects/<uuid>/config.yaml`. This uses the same format as scanning profiles and is automatically applied when the project is active.
+Each project can have its own config overlay at `~/.vigolium/projects/<uuid>/config.yaml`. It uses the same format as scanning profiles, and Vigolium applies it when the project is active.
 
 Print the path to edit with:
 

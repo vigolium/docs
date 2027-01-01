@@ -1,12 +1,12 @@
 ---
-title: "Vigolium API Reference, Scan"
-description: "Single-target scans, scan management, scan history, pause/resume, logs, selective record scans, and repository uploads."
+title: "Scan API reference"
+description: "Scan single targets, stored records, or source uploads, and manage scans: history, pause/resume, and logs."
 icon: "bolt"
 ---
 
-## Project Scoping
+## Project scoping
 
-All scan endpoints support multi-tenancy via the `X-Project-UUID` header. When provided, scans are created and queried within the specified project. Responses include the `project_uuid` field to confirm the project context.
+All scan endpoints accept the `X-Project-UUID` header. With it, Vigolium creates and queries scans within that project. Responses include the `project_uuid` field so you can confirm the project.
 
 ```bash
 # Scope a request to a specific project
@@ -20,11 +20,11 @@ If the header is omitted, the default project is used.
 
 ---
 
-## Single-Target Scans
+## Single-target scans
 
-### POST /api/scan-url, Scan a URL
+### POST /api/scan-url: Scan a URL
 
-Starts an asynchronous scan of a single URL. Equivalent to the CLI `scan-url` command. Returns `202 Accepted` immediately with a scan ID.
+Starts an asynchronous scan of a single URL, like the CLI `scan-url` command. Returns `202 Accepted` immediately with a scan ID.
 
 **Request body:**
 
@@ -73,24 +73,24 @@ curl -s -X POST http://localhost:9002/api/scan-url \
 ```
 
 <Warning>
-  **A target the scope refuses is `422`, not an accepted scan (v0.5.3).** `POST /api/scan-url` and `/api/scan-request` run the same scope-admission check the CLI does, before anything is sent, and answer `422` with `details: "no_targets_in_scope"` rather than returning a `202` for a scan that would do nothing. The response names the rule that refused it.
+  **A target outside the scope returns `422`, not an accepted scan (v0.5.3).** `POST /api/scan-url` and `/api/scan-request` run the same scope check as the CLI before they send anything. They answer `422` with `details: "no_targets_in_scope"`. Before, they returned a `202` for a scan that would do nothing. The response names the rule that refused the target.
 
-  **REST scans resolve their options the same way `vigolium scan` does** as of v0.5.3 — the two used to drift, so a profile or intensity that worked on the CLI could behave differently over the API.
+  **REST scans resolve their options the same way `vigolium scan` does** as of v0.5.3. Before, a profile or intensity that worked on the CLI could behave differently over the API.
 </Warning>
 
 ---
 
-### POST /api/scan-request, Scan a Raw HTTP Request
+### POST /api/scan-request: Scan a raw HTTP request
 
-Starts an asynchronous scan from a base64-encoded raw HTTP request. Equivalent to the CLI `scan-request` command. Returns `202 Accepted` immediately with a scan ID.
+Starts an asynchronous scan from a base64-encoded raw HTTP request, like the CLI `scan-request` command. Returns `202 Accepted` immediately with a scan ID.
 
-Since v0.5.3 it **settles a schemeless request like the CLI does**: when the raw request gives no hint of `http` vs `https`, the scheme is probed rather than guessed.
+Since v0.5.3 it **resolves a schemeless request like the CLI does**. When the raw request does not show whether it is `http` or `https`, Vigolium probes the target to find out.
 
 **Request body:**
 
 | Field         | Type   | Required | Description                                          |
 |---------------|--------|----------|------------------------------------------------------|
-| `http_request_base64` | string | Yes      | Base64-encoded raw HTTP request (preferred; `raw_request` is accepted as a legacy alias) |
+| `http_request_base64` | string | Yes      | Base64-encoded raw HTTP request. `raw_request` still works as a legacy alias |
 | `http_response_base64`| string | No       | Optional base64-encoded raw HTTP response to pair with the request |
 | `url`         | string | No       | URL hint when the raw request lacks scheme/host       |
 | `target_url`  | string | No       | Override target URL (scheme://host) for the request   |
@@ -131,11 +131,11 @@ Use `GET /api/scan/status` to check the progress of the scan.
 
 ---
 
-## Scan Management
+## Scan management
 
-### POST /api/scans/run, Run Target Scan
+### POST /api/scans/run: Run target scan
 
-Triggers a background scan against target URLs. Equivalent to `vigolium scan -t <url>`. At least one target URL is required, use `POST /api/scan-all-records` to scan existing DB records.
+Starts a background scan against target URLs, like `vigolium scan -t <url>`. You need at least one target URL. Use `POST /api/scan-all-records` to scan existing DB records.
 
 Returns `202 Accepted` on success, `200 OK` for dry runs, or `409 Conflict` if a scan is already running.
 
@@ -143,8 +143,8 @@ Returns `202 Accepted` on success, `200 OK` for dry runs, or `409 Conflict` if a
 
 | Field                  | Type              | Required | Description                                                                 |
 |------------------------|-------------------|----------|-----------------------------------------------------------------------------|
-| `targets`              | string[]          | Yes*     | Target URLs (like `-t`). Since v0.4.8 a schemeless entry (`example.com`) is normalized to `http://` by the runner, so an API caller need not prefix a hostname list. |
-| `urls`                 | string[]          | Yes*     | Alias for `targets`. Both fields are merged if provided.                    |
+| `targets`              | string[]          | Yes*     | Target URLs (like `-t`). Since v0.4.8 the runner normalizes a schemeless entry (`example.com`) to `http://`, so you don't need to add a prefix to a hostname list. |
+| `urls`                 | string[]          | Yes*     | Alias for `targets`. Vigolium merges both fields if you send both.          |
 | `dry_run`              | bool              | No       | Validate params and create scan record without launching the runner         |
 | `strategy`             | string            | No       | Strategy preset: `lite`, `balanced`, `deep`                                  |
 | `only`                 | string            | No       | Single phase isolation (like `--only`). Accepts aliases.                    |
@@ -155,17 +155,17 @@ Returns `202 Accepted` on success, `200 OK` for dry runs, or `409 Conflict` if a
 | `timeout`              | string            | No       | Request timeout as Go duration (e.g. `"30s"`)                               |
 | `max_per_host`         | int               | No       | Maximum concurrent requests per host                                        |
 | `rate_limit`           | int               | No       | Maximum request submissions per second                                      |
-| `scanning_max_duration`| string            | No       | Global max scan duration as Go duration. Per-phase durations are derived automatically using `duration_factor` from the scanning pace config (e.g. spidering gets `0.15 × max_duration`). |
-| `scope_origin`         | string            | No       | [Host scope](/native-scan/scan-scope#host-scope) mode: `all`, `relaxed`, `balanced`, `strict`. Default `balanced` since v0.4.9 (was `relaxed`). The resolved value is echoed back as `scope_origin_mode` on the scan object |
+| `scanning_max_duration`| string            | No       | Global max scan duration as Go duration. Vigolium derives per-phase durations from `duration_factor` in the scanning pace config (e.g. spidering gets `0.15 × max_duration`). |
+| `scope_origin`         | string            | No       | [Host scope](/native-scan/scan-scope#host-scope) mode: `all`, `relaxed`, `balanced`, `strict`. Default `balanced` since v0.4.9 (was `relaxed`). The scan object returns the resolved value as `scope_origin_mode` |
 | `heuristics_check`     | string            | No       | Heuristics check level: `none`, `basic`, `advanced`                         |
 | `headers`              | map[string]string | No       | Custom HTTP headers included in all requests                                |
 | `scanning_profile`     | string            | No       | Scanning profile name or path                                               |
 
-> Source-aware whitebox analysis lives in agent mode. Use `POST /api/agent/run/swarm` with a `source` field for AI-driven route extraction + code audit + targeted scanning, `POST /api/agent/run/autopilot` for autonomous pentest with code context, or `POST /api/agent/run/audit` (CLI: `vigolium agent audit`) for the unified source-audit driver dispatcher.
+> Agent mode does white-box source analysis. Use `POST /api/agent/run/swarm` with a `source` field for AI route extraction, code audit and targeted scanning. Use `POST /api/agent/run/autopilot` for an autonomous pentest with code context. Use `POST /api/agent/run/audit` (CLI: `vigolium agent audit`) for a source-code audit.
 
 **Phase duration factors:**
 
-The `scanning_max_duration` field sets the global max duration. Each phase derives its own limit by multiplying the global value by its `duration_factor` from the scanning pace config. Default factors:
+The `scanning_max_duration` field sets the global max duration. Each phase multiplies it by its `duration_factor` from the scanning pace config. Default factors:
 
 | Phase              | Default Factor | Example (2h global) |
 |--------------------|---------------|---------------------|
@@ -191,7 +191,7 @@ Per-phase `max_duration` overrides in the YAML config take precedence over the f
 | `dynamic-assessment` | `dast`, `audit`, `assessment`, `assess` |
 | `extension` | `ext`, `extensions` |
 
-> **Note:** `only` and `skip` are mutually exclusive, providing both returns `400`.
+> `only` and `skip` are mutually exclusive. Sending both returns `400`.
 
 ```bash
 # Scan a target with default strategy
@@ -247,7 +247,7 @@ curl -s -X POST http://localhost:9002/api/scans/run \
 }
 ```
 
-**Response, dry run (200):**
+**Response for a dry run (200):**
 
 ```json
 {
@@ -260,9 +260,9 @@ curl -s -X POST http://localhost:9002/api/scans/run \
 }
 ```
 
-**Scan Configuration output:**
+**Scan configuration output:**
 
-When a scan starts (via API or CLI), the runner logs a configuration summary to stderr showing the effective settings. This is useful for verifying that `scanning_max_duration` and per-phase duration factors are applied correctly.
+When a scan starts (via API or CLI), the runner logs the effective settings to stderr. Use this to check that `scanning_max_duration` and the per-phase duration factors apply as you expect.
 
 ```
 ✦ Scan Configuration
@@ -284,9 +284,9 @@ When a scan starts (via API or CLI), the runner logs a configuration summary to 
 
 ---
 
-### GET /api/scan/status, Scan Status
+### GET /api/scan/status: Scan status
 
-Returns the status of the current or most recent scan. The `status` field reflects pause state when applicable.
+Returns the status of the current or most recent scan. The `status` field shows when the scan is paused.
 
 ```bash
 curl -s http://localhost:9002/api/scan/status \
@@ -327,13 +327,13 @@ curl -s http://localhost:9002/api/scan/status \
 
 ---
 
-> To cancel a running scan, call `POST /api/scans/:uuid/stop` ([Stop a Running Scan](#post-apiscansuuidstop-stop-a-running-scan)). It stops that scan only.
+> To cancel a running scan, call `POST /api/scans/:uuid/stop` ([Stop a running scan](#post-apiscansuuidstop-stop-a-running-scan)). It stops only that scan.
 
 ---
 
-## Scan History
+## Scan history
 
-### GET /api/scans, List Scans
+### GET /api/scans: List scans
 
 Returns paginated scan history ordered by creation date (newest first).
 
@@ -381,7 +381,7 @@ curl -s 'http://localhost:9002/api/scans?limit=10&offset=0' \
 
 ---
 
-### GET /api/scans/:uuid, Get Scan Detail
+### GET /api/scans/:uuid: Get scan detail
 
 Returns a single scan by UUID.
 
@@ -400,12 +400,12 @@ curl -s http://localhost:9002/api/scans/scan-abc123 \
 
 #### Scan completeness
 
-Added in v0.5.2. `status` says whether the scan **process** reached its end. `completeness` says whether the run actually **covered the input it was given**. They are independent, and both are needed: a scan can reach its end having scanned half its records.
+Added in v0.5.2. `status` says whether the scan **process** reached its end. `completeness` says whether the run **covered the input you gave it**. You need both, because a scan can reach its end after scanning half its records.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `completeness` | string | `complete`, `partial`, or **absent** — absent means *unknown*, which is what a row written by an older binary honestly is. **Never read an absent value as `complete`.** |
-| `stop_reason` | string | The single most useful explanation for a partial run: `scan_budget`, `request_budget`, `cancelled`, `abandoned`, `no_targets_in_scope`, or the first reason the first incomplete phase recorded. Absent on a complete run |
+| `completeness` | string | `complete`, `partial`, or **absent**. Absent means *unknown*, as in a row written by an older binary. **Never read an absent value as `complete`.** |
+| `stop_reason` | string | The main explanation for a partial run: `scan_budget`, `request_budget`, `cancelled`, `abandoned`, `no_targets_in_scope`, or the first reason the first incomplete phase recorded. Absent on a complete run |
 | `phase_outcomes` | array | One object per phase that ran, plus one per planned phase that was never launched |
 
 Each phase outcome carries:
@@ -415,22 +415,22 @@ Each phase outcome carries:
 | `phase` | string | Canonical phase id, the same vocabulary `--only` / `--skip` use |
 | `state` | string | `completed`, `partial`, `failed`, or `skipped` |
 | `reasons` | array | Why coverage was lost. Sorted and deduplicated |
-| `limits` | array | Configured bounds that were reached. A limit is **designed behaviour** and never downgrades a phase — a per-target time box firing is the scan working as asked |
+| `limits` | array | Configured bounds that the phase reached. A limit is **expected behaviour** and never downgrades a phase. For example, a per-target time limit that fires is working as configured |
 | `errors` | int | How many failures the phase reported |
 | `message` | string | The first error's text, truncated to 512 bytes |
-| `unprocessed` | int | Work items a worker dequeued and deliberately did not acknowledge, so a later run re-serves them |
+| `unprocessed` | int | Work items a worker took from the queue and deliberately did not acknowledge, so a later run picks them up again |
 | `duration_ms` | int | Wall-clock time in the phase |
 | `persistence` | object | What became of the phase's writes: `accepted`, `committed`, `failed`, `unknown` (still in flight at the close deadline), `timed_out` |
 
-The same fields ride `--format jsonl` and the scan document `vigolium scan -j` prints, so one reading of "did this run cover the target" works across the CLI and the API.
+`--format jsonl` and the scan document that `vigolium scan -j` prints carry the same fields. You can therefore check "did this run cover the target" the same way in the CLI and the API.
 
 <Note>
-  **`reasons` and `limits` are different claims.** A `limit` is a bound you configured being honoured; a `reason` is coverage you asked for and did not get. Alerting on `limits` will page you for scans that worked exactly as specified.
+  **`reasons` and `limits` mean different things.** A `limit` is a bound you configured that took effect. A `reason` is coverage you asked for and did not get. If you alert on `limits`, you will get alerts for scans that worked as configured.
 </Note>
 
 ---
 
-### DELETE /api/scans/:uuid, Delete Scan
+### DELETE /api/scans/:uuid: Delete scan
 
 Deletes a scan record by UUID.
 
@@ -457,9 +457,9 @@ curl -s -X DELETE http://localhost:9002/api/scans/scan-abc123 \
 
 ---
 
-### POST /api/scans/:uuid/stop, Stop a Running Scan
+### POST /api/scans/:uuid/stop: Stop a running scan
 
-Stops a specific running scan by UUID. The scan must be the currently active scan. Workers finish their current tasks before fully stopping.
+Stops a specific running scan by UUID. The scan must be the active scan. Workers finish their current tasks before they stop.
 
 ```bash
 curl -s -X POST http://localhost:9002/api/scans/scan-abc123/stop \
@@ -485,9 +485,9 @@ curl -s -X POST http://localhost:9002/api/scans/scan-abc123/stop \
 
 ---
 
-### POST /api/scans/:uuid/pause, Pause a Running Scan
+### POST /api/scans/:uuid/pause: Pause a running scan
 
-Pauses a running scan. Workers finish their current item then block until resumed. The scan status is set to `"paused"` in the database.
+Pauses a running scan. Workers finish their current item, then block until you resume. Vigolium sets the scan status to `"paused"` in the database.
 
 ```bash
 curl -s -X POST http://localhost:9002/api/scans/scan-abc123/pause \
@@ -513,9 +513,9 @@ curl -s -X POST http://localhost:9002/api/scans/scan-abc123/pause \
 
 ---
 
-### POST /api/scans/:uuid/resume, Resume a Paused Scan
+### POST /api/scans/:uuid/resume: Resume a paused scan
 
-Resumes a previously paused scan. Blocked workers continue processing items and the scan status is set back to `"running"`.
+Resumes a paused scan. Blocked workers continue, and Vigolium sets the scan status back to `"running"`.
 
 ```bash
 curl -s -X POST http://localhost:9002/api/scans/scan-abc123/resume \
@@ -541,12 +541,12 @@ curl -s -X POST http://localhost:9002/api/scans/scan-abc123/resume \
 
 ---
 
-### GET /api/scans/:uuid/logs, Get Scan Logs
+### GET /api/scans/:uuid/logs: Get scan logs
 
-Returns log entries for a scan, ordered by creation time ascending. Logs are captured at multiple levels:
+Returns log entries for a scan, oldest first. Vigolium captures logs at several levels:
 
 - **Structured events** (`info`, `warn`, `error`): Phase lifecycle events (start, complete, fail, skip), scan start/finish, pause/resume, configuration snapshots, and panic recovery.
-- **Raw console output** (`trace`): Every line printed to the terminal during the scan, with ANSI color codes stripped. This includes phase headers, traffic lines (`❯ spider │ [200] GET ...`), progress feedback, and scan configuration banners.
+- **Raw console output** (`trace`): Every line printed to the terminal during the scan, without ANSI color codes. This includes phase headers, traffic lines (`❯ spider │ [200] GET ...`), progress messages, and scan configuration banners.
 
 **Query parameters:**
 
@@ -559,7 +559,7 @@ Returns log entries for a scan, ordered by creation time ascending. Logs are cap
 | `max_bytes` | int  | 2 MiB   | Cap on how much of `runtime.log` is read, up to 64 MiB (v0.4.2) |
 
 <Note>
-  **v0.4.2:** this endpoint returns the **last 2 MiB** of `runtime.log` by default rather than the whole file on every poll — a long-running scan's log grows without bound, and a dashboard polling it was re-reading all of it each time. Raise the window with `?max_bytes=` (hard cap 64 MiB).
+  **v0.4.2:** this endpoint returns the **last 2 MiB** of `runtime.log` by default. Before, it returned the whole file on every poll. A long-running scan's log has no size limit, so a dashboard re-read all of it each time. Raise the limit with `?max_bytes=` (hard cap 64 MiB).
 </Note>
 
 ```bash
@@ -588,7 +588,7 @@ curl -s 'http://localhost:9002/api/scans/scan-abc123/logs?level=info&phase=disco
   -H "X-Project-UUID: my-project-uuid" | jq .
 ```
 
-**Response, structured events (`level=info`):**
+**Response with structured events (`level=info`):**
 
 ```json
 {
@@ -695,7 +695,7 @@ curl -s 'http://localhost:9002/api/scans/scan-abc123/logs?level=info&phase=disco
 }
 ```
 
-**Response, raw console output (`level=trace`):**
+**Response with raw console output (`level=trace`):**
 
 ```json
 {
@@ -754,7 +754,7 @@ curl -s 'http://localhost:9002/api/scans/scan-abc123/logs?level=info&phase=disco
 }
 ```
 
-**Response, configuration snapshot (`phase=config`):**
+**Response with the configuration snapshot (`phase=config`):**
 
 ```json
 {
@@ -791,7 +791,7 @@ curl -s 'http://localhost:9002/api/scans/scan-abc123/logs?level=info&phase=disco
 | Phase                | Description                                                       |
 |----------------------|-------------------------------------------------------------------|
 | `config`             | Scan configuration snapshot (logged once at scan start)           |
-| `heuristics`         | Target root page probing to optimize phase selection              |
+| `heuristics`         | Probes target root pages to choose which phases to run           |
 | `harvest`            | External URL harvesting from intelligence sources                 |
 | `discovery`          | Input ingestion + content discovery                               |
 | `spidering`          | Browser-based crawling                                            |
@@ -803,7 +803,7 @@ curl -s 'http://localhost:9002/api/scans/scan-abc123/logs?level=info&phase=disco
 
 | Level   | Description                                                                                       |
 |---------|---------------------------------------------------------------------------------------------------|
-| `trace` | Raw console output lines (ANSI-stripped). High volume, includes traffic lines, phase banners, progress feedback. Buffered and batch-inserted every 2 seconds. |
+| `trace` | Raw console output lines without ANSI codes. High volume: traffic lines, phase banners, progress messages. Buffered and batch-inserted every 2 seconds. |
 | `info`  | Structured lifecycle events: phase start/complete/skip, config snapshots, scan start/finish.       |
 | `warn`  | Non-fatal issues: phase deduplication failures, heuristics warnings.                              |
 | `error` | Phase failures, panic recovery, critical errors.                                                  |
@@ -818,11 +818,11 @@ curl -s 'http://localhost:9002/api/scans/scan-abc123/logs?level=info&phase=disco
 
 ---
 
-## Selective Record Scan
+## Selective record scan
 
-### POST /api/scan-records, Scan Specific HTTP Records
+### POST /api/scan-records: Scan specific HTTP records
 
-Starts an asynchronous scan on specific HTTP records identified by UUID. Returns `202 Accepted` on success or `409 Conflict` if a scan is already running. Only one scan can run at a time.
+Starts an asynchronous scan on specific HTTP records by UUID. Returns `202 Accepted` on success or `409 Conflict` if a scan is already running. Only one scan can run at a time.
 
 **Request body:**
 
@@ -832,7 +832,7 @@ Starts an asynchronous scan on specific HTTP records identified by UUID. Returns
 | `enable_modules` | string[] | No       | Restrict scan to specific module IDs      |
 
 <Warning>
-  **Fixed in v0.4.2:** record UUIDs were validated **unscoped**, so a leaked UUID could pull another project's traffic into a scan. They are now resolved within the requesting project only. The endpoint also caps `record_uuids` at 10,000 and checks scan admission *before* enumerating them, so a rejected request costs nothing.
+  **Fixed in v0.4.2.** Vigolium validated record UUIDs **without project scoping**, so a leaked UUID could pull another project's traffic into a scan. It now resolves them only within the requesting project. The endpoint also caps `record_uuids` at 10,000 and checks scan admission *before* it reads them, so a rejected request costs nothing.
 </Warning>
 
 ```bash
@@ -878,9 +878,9 @@ Use `GET /api/scan/status` or `GET /api/scans/:uuid` to check scan progress.
 
 ---
 
-### POST /api/scan-all-records, Scan All DB Records
+### POST /api/scan-all-records: Scan all DB records
 
-Scans existing HTTP records from the database with optional filtering. Equivalent to the DB-record scan mode, but as a dedicated route with rich filtering options.
+Scans existing HTTP records from the database, with optional filters.
 
 Returns `202 Accepted` on success, `200 OK` for dry runs, or `409 Conflict` if a scan is already running.
 
@@ -904,7 +904,7 @@ Returns `202 Accepted` on success, `200 OK` for dry runs, or `409 Conflict` if a
 | `timeout`              | string            | No       | Request timeout as Go duration (e.g. `"30s"`)                               |
 | `max_per_host`         | int               | No       | Maximum concurrent requests per host                                        |
 | `rate_limit`           | int               | No       | Maximum request submissions per second                                      |
-| `scanning_max_duration`| string            | No       | Global max scan duration as Go duration. Per-phase durations are derived using `duration_factor` (see [phase duration factors](#post-apiscansrun-run-target-scan) above). |
+| `scanning_max_duration`| string            | No       | Global max scan duration as Go duration. Vigolium derives per-phase durations from `duration_factor` (see [phase duration factors](#post-apiscansrun-run-target-scan) above). |
 | `heuristics_check`     | string            | No       | Heuristics check level: `none`, `basic`, `advanced`                         |
 | `headers`              | map[string]string | No       | Custom HTTP headers included in all requests                                |
 | `scanning_profile`     | string            | No       | Scanning profile name or path                                               |
@@ -956,7 +956,7 @@ curl -s -X POST http://localhost:9002/api/scan-all-records \
 }
 ```
 
-**Response, dry run (200):**
+**Response for a dry run (200):**
 
 ```json
 {
@@ -979,12 +979,12 @@ curl -s -X POST http://localhost:9002/api/scan-all-records \
 
 ---
 
-## Source Code Upload
+## Source code upload
 
-Source code uploads for AI-driven analysis (swarm, autopilot, audit) are handled via the cloud-storage API. See [Storage API](/api-references/storage):
+The cloud-storage API handles source code uploads for AI analysis (swarm, autopilot, audit). See [Storage API](/api-references/storage):
 
 - `POST /api/storage/upload-source`: upload a source archive (zip, tar.gz, tar.bz2, tar.xz)
 - `GET  /api/storage/source/:key`: download a previously-uploaded archive
 - `POST /api/storage/presign`: get a presigned URL for direct client-side upload
 
-The returned `storage_url` (e.g. `gs://<project-uuid>/ugc/source.tar.gz`) can be passed to `--source` (CLI) or the `source` field on `POST /api/agent/run/{query,autopilot,swarm,audit}`.
+Pass the returned `storage_url` (e.g. `gs://<project-uuid>/ugc/source.tar.gz`) to `--source` (CLI) or the `source` field on `POST /api/agent/run/{query,autopilot,swarm,audit}`.

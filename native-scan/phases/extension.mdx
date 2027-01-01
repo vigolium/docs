@@ -1,12 +1,12 @@
 ---
-title: "Extension Scanning"
-description: "Run custom JavaScript or YAML extension modules against targets, alongside or instead of built-in scanner modules."
+title: "Extension scanning"
+description: "Run custom JavaScript or YAML extension modules against targets, alongside the built-in scanner modules or in place of them."
 icon: "puzzle-piece"
 ---
 
-Extension scanning runs custom JavaScript or YAML extension modules against your targets. The `extension` phase skips all built-in Go scanner modules and runs only your extensions, giving you full control over the scanning logic.
+Extension scanning runs your own JavaScript or YAML modules against your targets. The `extension` phase skips all built-in Go scanner modules and runs only your extensions.
 
-## Quick Start
+## Quick start
 
 ```bash
 # Run a single extension script
@@ -19,7 +19,7 @@ vigolium run extension -t https://example.com --ext-dir ./my-extensions/
 vigolium scan -t https://example.com --ext my-scanner.js
 ```
 
-## The Extension Phase
+## The extension phase
 
 When you use `--only extension` (or its alias `ext`), Vigolium:
 
@@ -35,16 +35,16 @@ vigolium scan -t https://example.com --only extension
 vigolium scan -t https://example.com --only ext
 ```
 
-## Loading Extensions
+## Loading extensions
 
-### CLI Flags
+### CLI flags
 
 | Flag | Description |
 |------|-------------|
 | `--ext <path>` | Load a specific extension script (repeatable) |
 | `--ext-dir <dir>` | Override the extensions directory |
 
-Both flags automatically enable extensions. They can be combined with any scan command.
+Both flags turn extensions on. You can combine them with any scan command.
 
 ```bash
 # Load multiple extension scripts
@@ -59,7 +59,7 @@ vigolium run extension -t https://example.com --ext-dir ~/my-extensions/
 vigolium scan -t https://example.com --ext-dir ~/extensions/ --ext ./extra-check.js
 ```
 
-### Config File
+### Config file
 
 Enable and configure extensions in `vigolium-configs.yaml`:
 
@@ -76,20 +76,20 @@ dynamic-assessment:
     sandbox_dir: "~/.vigolium/sandbox/"         # Sandbox for exec operations
 ```
 
-## Extension Types
+## Extension types
 
-Extensions plug into four points of the scanner pipeline:
+Extensions run at four points of the scanner pipeline:
 
 | Type | Runs When | Use For |
 |------|-----------|---------|
 | `active` | During dynamic assessment | Send payloads, detect vulnerabilities |
 | `passive` | Analyzing captured traffic | Inspect request/response without new traffic |
-| `pre_hook` | Before each request is sent | Modify requests, skip assets, inject headers |
+| `pre_hook` | Before Vigolium sends each request | Modify requests, skip assets, inject headers |
 | `post_hook` | After a finding is emitted | Escalate severity, drop false positives |
 
 Both JavaScript and YAML formats support all four types.
 
-## Managing Extensions
+## Managing extensions
 
 ```bash
 # List loaded extensions
@@ -117,7 +117,7 @@ vigolium ext eval --ext-file script.js
 echo 'vigolium.utils.md5("test")' | vigolium ext eval --stdin
 ```
 
-## Preset Extensions
+## Preset extensions
 
 Vigolium ships with starter extension presets. Install them with `vigolium ext preset`:
 
@@ -128,15 +128,15 @@ Vigolium ships with starter extension presets. Install them with `vigolium ext p
 | `ai_xss_scanner` | active | AI-augmented XSS scanning |
 | `sensitive_header_leak` | passive | Detect sensitive information in response headers |
 | `error_pattern_detector` | passive | Detect error patterns and stack traces |
-| `ai_false_positive_filter` | post_hook | AI-powered false positive filtering |
-| `ai_response_analyzer` | passive (YAML) | AI-augmented response analysis |
+| `ai_false_positive_filter` | post_hook | Filter false positives with AI |
+| `ai_response_analyzer` | passive (YAML) | Analyze responses with AI |
 | `add_auth_header` | pre_hook | Inject authorization headers |
 | `skip_static_assets` | pre_hook | Skip scanning of static asset URLs |
 | `tag_critical_domains` | post_hook | Tag findings from critical domains |
 
-Presets are installed to `~/.vigolium/extensions/`.
+Vigolium installs presets to `~/.vigolium/extensions/`.
 
-## Extensions vs Built-in Modules
+## Extensions vs built-in modules
 
 | | `--only extension` | `--ext` with normal scan |
 |-|-------------------|--------------------------|
@@ -145,9 +145,9 @@ Presets are installed to `~/.vigolium/extensions/`.
 | Discovery/Spidering | Disabled | Per strategy |
 | Use case | Test extensions in isolation | Augment built-in scanning |
 
-Use `--only extension` when developing or testing extensions. Use `--ext` with a normal scan to add extensions on top of built-in modules.
+Use `--only extension` when you develop or test extensions. Use `--ext` with a normal scan to run extensions on top of the built-in modules.
 
-## Common Scenarios
+## Common scenarios
 
 ```bash
 # Develop and test a new extension
@@ -170,8 +170,8 @@ vigolium run extension -t https://example.com --ext ./scanner-with-config.js
 vigolium scan-url https://example.com/api/users --ext ./idor_detector.js
 ```
 
-## Further Reading
+## Further reading
 
-- [Writing Extensions](/customization/writing-extensions), Full guide to writing JS and YAML extensions
-- [Extension API Reference](/api-references/extensions), Complete `vigolium.*` API surface
-- `vigolium ext docs`: Built-in API documentation with examples
+- [Writing extensions](/customization/writing-extensions): how to write JS and YAML extensions
+- [Extension API reference](/api-references/extensions): every `vigolium.*` function
+- `vigolium ext docs`: built-in API documentation with examples

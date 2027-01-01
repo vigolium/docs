@@ -1,28 +1,28 @@
 ---
-title: "Choosing a Scan Mode"
-description: "Vigolium ships several scan modes, native, native-via-Burp, audit agent, autopilot, and swarm. This page helps you pick the right one for the job, plus the intensity preset (quick / balanced / deep) that controls how far it goes."
+title: "Choosing a scan mode"
+description: "Vigolium has five scan modes: native, native via Burp, audit agent, autopilot, and swarm. This page compares them and explains the intensity preset (quick / balanced / deep)."
 icon: "signs-post"
 ---
 
-If you only remember one thing: **native scan covers breadth, audit agent covers depth, autopilot is for hands-off black-box, and swarm is for hand-crafted requests.** Pick one of the five below, then dial the intensity at the bottom of this page.
+**Use native scan for breadth, audit agent for depth, autopilot for hands-off black-box testing, and swarm for a single hand-picked request.** Pick one of the five below, then set the intensity at the bottom of this page.
 
 ## At a glance
 
 | Mode | Best for | Black-box / White-box | Needs source code? | Needs an LLM? |
 |---|---|---|---|---|
-| [Native Scan](#1-native-scan) | Maximum-speed full-coverage blackbox sweep | Black-box | No | No |
-| [Native Scan via Burp Plugin](#2-native-scan-via-burp-suite-plugin) | Precise scan against one request/URL with every parameter | Black-box | No | No |
-| [Audit Agent](#3-audit-agent-vigolium-audit--piolium) | Thorough whitebox source-code audit | White-box | **Yes** | Frontier LLM (Claude / Codex / Pi) |
-| [Autopilot Agent](#4-autopilot-agent) | Hands-off black-box scan with a real browser + JIT extensions | Black-box (optionally source-aware) | Optional | Yes |
-| [Swarm Agent](#5-swarm-agent) | Generate tailored payloads against a single request | Black-box | No | Yes |
+| [Native scan](#1-native-scan) | Fastest full-coverage black-box scan | Black-box | No | No |
+| [Native scan via Burp plugin](#2-native-scan-via-burp-suite-plugin) | Precise scan of one request or URL with every parameter | Black-box | No | No |
+| [Audit agent](#3-audit-agent-vigolium-audit--piolium) | White-box source-code audit | White-box | **Yes** | Frontier LLM (Claude / Codex / Pi) |
+| [Autopilot agent](#4-autopilot-agent) | Hands-off black-box scan with a real browser and extensions written during the run | Black-box (optionally source-aware) | Optional | Yes |
+| [Swarm agent](#5-swarm-agent) | Payloads generated for a single request | Black-box | No | Yes |
 
 ---
 
-## 1. Native Scan
+## 1. Native scan
 
-Think of it as a supercharged version of **Burp Active Scanner + Nuclei + ffuf + Katana + Wayback Machine**, all driven by one binary, in parallel, with shared state.
+One binary does the work of **Burp Active Scanner, Nuclei, ffuf, Katana, and the Wayback Machine** in parallel, and the phases share state.
 
-Reach for it when you want the broadest possible blackbox sweep against a target as fast as possible: external-data harvest, content discovery, browser-driven spidering (SPA-aware), known-issue scanning, and active/passive dynamic assessment across **337 scanner modules**, all in one run.
+Use it for the broadest black-box scan of a target in the least time. One run covers external-data harvest, content discovery, browser spidering (SPA-aware), known-issue scanning, and active and passive dynamic assessment with **337 scanner modules**.
 
 ```bash
 # Balanced full pipeline
@@ -37,17 +37,17 @@ vigolium scan -t https://example.com --strategy deep
 
 **When to pick it**
 
-- You're scoping a fresh target and want everything turned up.
+- You're scoping a new target and want every phase enabled.
 - You need repeatable, deterministic output for CI/CD.
 - You don't have (or don't want to use) an LLM.
 
-See [Native Scan & Stateless Scanning](/getting-started/native-scan) and [Strategies](/native-scan/strategies).
+See [Native scan & stateless scanning](/getting-started/native-scan) and [Strategies](/native-scan/strategies).
 
 ---
 
-## 2. Native Scan via Burp Suite Plugin
+## 2. Native scan via Burp Suite plugin
 
-Same native scanner, but invoked from a Burp Suite tab against a single request or URL with **every parameter fuzzed** (headers, cookies, body fields, path segments). Use it when you already have the request in front of you in Burp and want a precise, single-shot scan rather than spidering the entire app.
+This is the same native scanner, started from a Burp Suite tab against a single request or URL. It **fuzzes every parameter**: headers, cookies, body fields, and path segments. Use it when you already have the request in Burp and want to scan it without spidering the whole app.
 
 ```bash
 # Equivalent CLI: scan a raw request or curl from the clipboard
@@ -60,20 +60,20 @@ vigolium scan-url "https://example.com/api/users?id=1"
 
 **When to pick it**
 
-- You have one request you care about and want the deepest possible parameter coverage on *just that*.
+- You have one request and want the deepest parameter coverage on it.
 - You're triaging a Burp finding and want an automated second opinion.
 - You want native scan output in your existing Burp workflow.
 
-The plugin is a thin wrapper around `scan-url` / `scan-request`, see [Native Scan & Stateless Scanning](/getting-started/native-scan).
+The plugin is a thin wrapper around `scan-url` / `scan-request`. See [Native scan & stateless scanning](/getting-started/native-scan).
 
 ---
 
-## 3. Audit Agent (Vigolium Audit + Piolium)
+## 3. Audit agent (Vigolium Audit + Piolium)
 
-A whitebox source-code audit driven by frontier LLMs. Vigolium ships two drivers, both reachable through the unified `vigolium agent audit` dispatcher:
+A white-box source-code audit run by frontier LLMs. Vigolium ships two drivers, and `vigolium agent audit` can run either one or both:
 
 - **Vigolium Audit**: drives the `claude` or `codex` CLI. Up to 12 phases at `deep`. Its helper is downloaded from npm on the first run.
-- **[Piolium](https://www.npmjs.com/package/@vigolium/piolium)**: Pi-coding-agent extension. Up to 17 phases at `deep`. Requires the `pi` runtime + `pi install piolium`. Supports any provider Pi supports, including **local models**.
+- **[Piolium](https://www.npmjs.com/package/@vigolium/piolium)**: a Pi coding-agent extension. Up to 17 phases at `deep`. Requires the `pi` runtime and `pi install piolium`. Supports any provider Pi supports, including **local models**.
 
 ```bash
 # Auto (default): Vigolium Audit, fall back to piolium only if audit is unavailable
@@ -91,23 +91,23 @@ vigolium agent audit --driver both --source ~/src/your-app
 
 **When to pick it**
 
-- You have access to the source and want the deepest possible vulnerability coverage.
-- You want findings tied back to specific file/line ranges, not just URLs.
-- You're willing to pay frontier-model token cost, or run Pi + Piolium against a local model if budget matters.
+- You have the source and want the deepest vulnerability coverage.
+- You want each finding tied to a file and line range as well as a URL.
+- You accept the token cost of a frontier model, or you run Pi + Piolium against a local model.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  The audit agent only delivers its best results on frontier models (Claude Opus, GPT-5.x, etc.). The Piolium path is the only way to drive an audit against a local model, via Pi's own provider config.
+  The audit agent needs a frontier model (Claude Opus, GPT-5.x, etc.) to give its best results. Piolium is the only driver that can audit with a local model, through Pi's own provider config.
 </Callout>
 
-See [Setting Up the Agent](/getting-started/setup-agent) and [Agentic Security Audit](/getting-started/agentic-security-audit).
+See [Setting up the agent](/getting-started/setup-agent) and [Agentic security audit](/getting-started/agentic-security-audit).
 
 ---
 
-<Callout icon="message" color="#FFC107" iconType="regular">Autopilot and Swarm Mode are still in the early stages. We would greatly appreciate your feedback on any false positives or bug reports</Callout>
+<Callout icon="message" color="#FFC107" iconType="regular">Autopilot and swarm are at an early stage. Please report false positives and bugs.</Callout>
 
-## 4. Autopilot Agent
+## 4. Autopilot agent
 
-Hands-off black-box scanning where the **olium** runtime drives a real Chromium browser, generates custom JavaScript scanner extensions on the fly, and decides itself which CLI subcommands and modules to run. You can hand it a source-code path too, autopilot becomes source-aware and uses code context to guide its scanning.
+The **olium** runtime drives a real Chromium browser, writes custom JavaScript scanner extensions during the run, and decides which CLI subcommands and modules to run. You can also give it a source-code path. Autopilot then uses the code to guide its scanning.
 
 ```bash
 # Pure black-box
@@ -122,17 +122,17 @@ vigolium agent autopilot -t https://example.com --source ~/src/your-app --audit=
 
 **When to pick it**
 
-- You want to throw a target at the scanner and walk away.
-- The target is JS-heavy / auth-walled, a real browser is the only way to reach it.
-- You want the agent to write its own scanner extensions for app-specific quirks.
+- You want to start a scan and leave it to run unattended.
+- The target is JS-heavy or behind a login, and only a real browser can reach it.
+- You want the agent to write its own scanner extensions for behavior specific to the app.
 
 See [Autopilot](/agentic-scan/autopilot).
 
 ---
 
-## 5. Swarm Agent
+## 5. Swarm agent
 
-Guided multi-phase scanning where the agent's job is to **generate tailored payloads against a specific request**. Works best when you have a known-good request from Burp (or anywhere) and want bespoke fuzzing, not a generic active-scanner pass.
+Guided multi-phase scanning where the agent **generates payloads for a specific request**. It works best when you have a known-good request, from Burp or elsewhere, and want fuzzing written for that request.
 
 ```bash
 # Swarm against a single URL
@@ -147,9 +147,9 @@ vigolium agent swarm --input https://example.com --discover --triage
 
 **When to pick it**
 
-- You have a single request and want an LLM to design payloads specifically for it.
-- Native scan's stock payloads aren't getting hits and you suspect there's something there.
-- You want AI checkpoints (planning → triage → JS-extension generation) without giving the agent full autonomy.
+- You have a single request and want an LLM to design payloads for it.
+- Native scan's stock payloads find nothing and you suspect a vulnerability is there.
+- You want AI checkpoints for planning, triage, and JS-extension generation without giving the agent full autonomy.
 
 See [Swarm](/agentic-scan/swarm).
 
@@ -157,26 +157,26 @@ See [Swarm](/agentic-scan/swarm).
 
 ## Intensity matrix
 
-`--intensity quick|balanced|deep` is the cross-cutting dial that controls how far each mode goes. For native scan it also aliases `--strategy`. For agent modes it maps to per-driver phase counts.
+`--intensity quick|balanced|deep` controls how far every mode goes. For native scan it also aliases `--strategy`. For agent modes it maps to per-driver phase counts.
 
 | | `quick` | `balanced` (default) | `deep` |
 |---|---|---|---|
-| **Native Scan** | `dynamic-assessment` only, no discovery, no spidering, no known-issue scan. Best for stateless / CI gates. | Full pipeline: discovery + spidering + known-issue + dynamic-assessment. Sensible defaults for everything. | Adds external harvest, recursive discovery, extra modules, longer per-phase durations. The full hammer. |
-| **Native via Burp** | One-shot `scan-url` / `scan-request`, active modules only. | Active + passive, all insertion points. | Active + passive + heavy mutation strategy and longer timeouts. |
-| **Vigolium Audit** | **3 phases**, recon, triage, quick scan. CI-friendly. | **9 phases**, adds deep-dive, exploit-design, validation. | **12 phases**, full audit including secondary review and cross-file analysis. |
-| **Piolium Audit** | **4 phases**, quick triage. | **9 phases**, standard audit. | **17 phases**, exhaustive: recon, primary, longshot, revisit, confirm, merge, diff. |
-| **Autopilot** | Short max-duration cap, conservative module budget, fewer turns. Smoke-test territory. | Default turn / duration budget. | Larger turn budget, JS-extension generation enabled, runs vigolium-audit in the background if `--source` is provided. Browser tooling is available at every intensity. |
-| **Swarm** | Single-pass payload generation, no discover, no triage. | Generates + triages payloads; one feedback round. | Full multi-round generate / triage / refine across every insertion point. |
+| **Native scan** | `dynamic-assessment` only. No discovery, spidering, or known-issue scan. Best for stateless runs and CI gates. | Full pipeline: discovery, spidering, known-issue, and dynamic-assessment. | Adds external harvest, recursive discovery, extra modules, and longer per-phase durations. |
+| **Native via Burp** | One-shot `scan-url` / `scan-request`, active modules only. | Active + passive, all insertion points. | Active + passive, with more mutations per value and longer timeouts. |
+| **Vigolium Audit** | **3 phases**: recon, triage, quick scan. Fits in CI. | **9 phases**: adds deep-dive, exploit-design, validation. | **12 phases**: full audit including secondary review and cross-file analysis. |
+| **Piolium Audit** | **4 phases**: quick triage. | **9 phases**: standard audit. | **17 phases**: recon, primary, longshot, revisit, confirm, merge, diff. |
+| **Autopilot** | Short max-duration cap, small module budget, fewer turns. Use it as a smoke test. | Default turn and duration budget. | Larger turn budget, with JS-extension generation enabled. Runs vigolium-audit in the background if you pass `--source`. Browser tooling is available at every intensity. |
+| **Swarm** | Single-pass payload generation, no discover, no triage. | Generates and triages payloads, with one feedback round. | Multiple rounds of generate, triage, and refine across every insertion point. |
 
 ### Rule of thumb
 
-- **CI / pre-merge gates** → `quick`. Fast enough to block a PR; catches the obvious.
-- **Daily regression / scheduled scans** → `balanced`. The default for a reason.
-- **Pentest engagements / pre-release audits** → `deep`. Time-budget hours, not minutes.
+- **CI and pre-merge gates**: use `quick`. It is fast enough to block a PR and catches obvious issues.
+- **Daily regression and scheduled scans**: use `balanced`, the default.
+- **Pentest engagements and pre-release audits**: use `deep`. Plan for hours, not minutes.
 
 ### Combining intensity with strategy
 
-For native scans you can also reach for `--strategy lite|balanced|deep` directly, same phase-toggle effect, finer control over which phases run. `--intensity` is a higher-level alias that *also* tunes the scanning profile (pace, module budget, mutation aggression).
+For native scans you can also use `--strategy lite|balanced|deep`. It turns on the same phases and gives you finer control over which ones run. `--intensity` is a higher-level alias that also sets the scanning profile: pace, module budget, and how many mutations to try.
 
 ```bash
 # Native scan, deep depth
@@ -190,16 +190,16 @@ vigolium scan -t https://example.com --strategy deep --scanning-profile aggressi
 
 ## Decision shortcuts
 
-- **"I just want to scan a URL right now."** → [Native Scan](#1-native-scan), `vigolium scan-url`.
-- **"I have a Burp request in my hand."** → [Native via Burp Plugin](#2-native-scan-via-burp-suite-plugin) or `vigolium scan-request`.
-- **"I have the source code and time to spare."** → [Audit Agent](#3-audit-agent-vigolium-audit--piolium).
-- **"I want the scanner to drive itself overnight."** → [Autopilot Agent](#4-autopilot-agent).
-- **"I want LLM-crafted payloads against this one endpoint."** → [Swarm Agent](#5-swarm-agent).
+- **"I just want to scan a URL right now."** Use [native scan](#1-native-scan) with `vigolium scan-url`.
+- **"I have a Burp request."** Use [native scan via the Burp plugin](#2-native-scan-via-burp-suite-plugin) or `vigolium scan-request`.
+- **"I have the source code and time to spare."** Use the [audit agent](#3-audit-agent-vigolium-audit--piolium).
+- **"I want the scanner to run on its own overnight."** Use the [autopilot agent](#4-autopilot-agent).
+- **"I want LLM-written payloads against this one endpoint."** Use the [swarm agent](#5-swarm-agent).
 
 ## Next steps
 
-- [Quickstart](/getting-started/quickstart), run your first scan in under a minute.
-- [Native Scan & Stateless Scanning](/getting-started/native-scan), every CLI scan recipe.
-- [Setting Up the Agent](/getting-started/setup-agent), wire up providers before reaching for the agent modes.
-- [Strategies](/native-scan/strategies), the full strategy / pace / profile reference.
-- [Scanning Modes Overview](/native-scan/scanning-modes-overview), compare every native-scan command in detail.
+- [Quickstart](/getting-started/quickstart): run your first scan in under a minute.
+- [Native scan & stateless scanning](/getting-started/native-scan): every CLI scan recipe.
+- [Setting up the agent](/getting-started/setup-agent): connect providers before you use the agent modes.
+- [Strategies](/native-scan/strategies): the full strategy / pace / profile reference.
+- [Scanning modes overview](/native-scan/scanning-modes-overview): compare every native-scan command in detail.

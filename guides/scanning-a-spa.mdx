@@ -1,25 +1,25 @@
 ---
-title: "Scanning a Single-Page Application (SPA)"
-description: "How Vigolium handles SPAs built with React, Angular, or Vue using browser-based spidering."
+title: "Scanning a single-page application (SPA)"
+description: "How Vigolium crawls SPAs built with React, Angular, or Vue in a real browser."
 icon: "globe"
 ---
 
 ## Overview
 
-Single-page applications built with frameworks like React, Angular, or Vue render content dynamically in the browser. Traditional crawlers that parse raw HTML will miss most endpoints because routes, API calls, and UI interactions are driven by JavaScript. Vigolium addresses this with browser-based spidering that executes JavaScript and captures network traffic as it navigates the application.
+Single-page applications built with React, Angular, or Vue render their content in the browser. A crawler that parses only raw HTML misses most endpoints, because JavaScript drives the routes, API calls, and UI. Vigolium crawls these apps in a real browser, which runs the JavaScript and captures the network traffic.
 
-## How Vigolium Handles SPAs
+## How Vigolium handles SPAs
 
 Vigolium's browser-based spidering engine (Spitolas) uses Chromium via the Chrome DevTools Protocol (CDP) to:
 
-- **Render JavaScript**: Pages are fully rendered in a headless browser, allowing Vigolium to discover routes that only exist after JS execution.
-- **Capture network traffic**: All HTTP requests made by the application (XHR, fetch, WebSocket upgrades) are intercepted via CDP and fed into the scanner as inputs.
-- **Interact with the DOM**: The spider clicks buttons, fills forms, and triggers UI events to discover endpoints behind user interactions.
-- **Exercise JS-driven POST forms**: Beyond filling forms, the crawl now triggers same-origin POST-form submit handlers — surfacing the JS-driven POST endpoints (a common home for XXE and body/cookie SQLi) that never appear in the raw HTML. Destructive submits (delete/logout, `_method`-override forms) are skipped, and the pass is disabled by `--no-forms`.
-- **Confirm DOM-based XSS in the browser**: On the reflected client routes it visited, the crawl runs a browser-confirmed DOM-XSS probe — an execution canary must actually fire in the browser before it reports the finding **"DOM-based XSS (Browser-Confirmed)"** (`spider-dom-xss`). It is bounded so it corroborates real DOM-XSS without dominating the crawl.
-- **Extract client-side routes**: SPA router configurations and navigation links are identified even when they do not result in full page loads.
+- **Render JavaScript.** A headless browser renders each page fully, so Vigolium finds routes that exist only after the JavaScript runs.
+- **Capture network traffic.** Vigolium intercepts every HTTP request the application makes (XHR, fetch, WebSocket upgrades) through CDP and passes it to the scanner.
+- **Interact with the DOM.** The spider clicks buttons, fills forms, and triggers UI events to find the endpoints behind them.
+- **Submit JS-driven POST forms.** The crawl triggers same-origin POST-form submit handlers. It finds JS-driven POST endpoints, which never appear in the raw HTML and are common places for XXE and body/cookie SQLi. It skips destructive submits (delete/logout, `_method`-override forms). `--no-forms` turns this pass off.
+- **Confirm DOM-based XSS in the browser.** On the client routes that reflected input, the crawl runs a browser-confirmed DOM-XSS probe. A payload must execute in the browser before Vigolium reports the finding **"DOM-based XSS (Browser-Confirmed)"** (`spider-dom-xss`). The probe has a fixed budget, so it takes little of the crawl's time.
+- **Extract client-side routes.** The spider finds router configurations and navigation links even when they don't cause a full page load.
 
-## Running a SPA Scan
+## Running an SPA scan
 
 The default `balanced` strategy includes browser spidering automatically:
 
@@ -27,37 +27,37 @@ The default `balanced` strategy includes browser spidering automatically:
 vigolium scan -t https://spa.example.com
 ```
 
-For deeper coverage, use the `deep` strategy which increases spidering depth and interaction aggressiveness:
+For more coverage, use the `deep` strategy, which crawls deeper and interacts more:
 
 ```bash
 vigolium scan -t https://spa.example.com --strategy deep
 ```
 
-If you only want the spidering phase (e.g., for reconnaissance), isolate it with `--only`:
+To run only the spidering phase (e.g., for reconnaissance), use `--only`:
 
 ```bash
 vigolium scan -t https://spa.example.com --only spidering
 ```
 
-## Browser Requirements
+## Browser requirements
 
-Vigolium requires a Chromium-based browser for spidering. On first use, it automatically downloads a compatible Chromium binary. No manual installation is needed in most cases.
+Vigolium needs a Chromium-based browser for spidering. On first use, it downloads a compatible Chromium binary. Most setups need no manual installation.
 
-For environments where auto-download is not possible (air-gapped systems, containers), pre-install Chromium and point Vigolium to it via the `spidering.browser_path` config option.
+If auto-download is not possible (air-gapped systems, containers), install Chromium first and set the `spidering.browser_path` config option to its path.
 
 <Note>
-**Launch tries candidates in priority order and falls through on failure.** Instead of resolving a single browser binary and aborting the scan if it crashes, spidering enumerates candidates in priority order — configured `spidering.browser_path` → the embedded engine binary → system Google Chrome → system Chromium → Chrome for Testing (cached, then downloaded) → rod auto-download — and moves to the next whenever one fails the launch/DevTools handshake. So a crash-on-startup distro Chromium auto-recovers to a working browser (in practice Chrome for Testing) rather than aborting; only when *every* candidate fails does launch return an aggregated error.
+**Vigolium tries several browsers in order and moves on when one fails.** The order is the configured `spidering.browser_path`, the embedded engine binary, system Google Chrome, system Chromium, Chrome for Testing (cached, then downloaded), and rod auto-download. It moves to the next whenever one fails the launch/DevTools handshake. If a distro Chromium crashes on startup, Vigolium ends up on a working browser, usually Chrome for Testing, and does not abort. Launch returns an aggregated error only when *every* candidate fails.
 </Note>
 
-To verify the browser is available:
+To check that the browser is available:
 
 ```bash
 vigolium scan -t https://example.com --only spidering --dry-run
 ```
 
-## Tuning Spidering
+## Tuning spidering
 
-Spidering behavior is configurable via `vigolium-configs.yaml` or CLI flags:
+Configure spidering in `vigolium-configs.yaml` or with CLI flags:
 
 ```yaml
 spidering:
@@ -72,21 +72,21 @@ spidering:
     submit_forms: true   # Submit the forms it fills
 ```
 
-For large SPAs, increase `max_states` and `max_depth` to ensure full coverage. For quick assessments, reduce them to keep scan times short. `tabs` is usually the cheaper win: it raises throughput without widening the crawl.
+For large SPAs, increase `max_states` and `max_depth` to cover more of the app. For quick assessments, lower them to keep scans short. Try `tabs` first, because it crawls faster without widening the crawl.
 
-Two v0.5.3 additions matter specifically for SPAs:
+Two v0.5.3 additions help with SPAs:
 
-- **Client routes found in JavaScript seed the crawl** (`route_seeds`). The router table a SPA ships in its bundle names views the crawler would otherwise only reach by guessing the right click path.
-- **The crawler clicks into shadow DOM and web components**, so an app built on a custom-element design system is no longer a blank page to it.
+- **Client routes found in JavaScript seed the crawl** (`route_seeds`). The router table in an SPA's bundle names views the crawler would otherwise reach only by guessing the right click path.
+- **The crawler clicks into shadow DOM and web components**, so it can crawl an app built on custom elements.
 
-Discovery also reconstructs **webpack/Vite lazy chunks** — the ones named only at runtime from a manifest inside the entry bundle — so routes that load after a user navigates into a section are reachable without driving the UI there.
+Discovery also reconstructs **webpack/Vite lazy chunks**, which are named only at runtime from a manifest inside the entry bundle. It therefore reaches routes that load after a user opens a section, without using the UI.
 
 ## What the crawler will and will not do
 
 <Warning>
-  **The crawler stopped taking side-effectful actions in v0.5.2.** It no longer **creates accounts**, **uploads files** or **downloads files**, and it **cancels** `confirm()` dialogs instead of accepting them. These used to happen on an ordinary crawl — so scanning a staging environment could leave real accounts and real uploads behind.
+  **The crawler stopped taking actions with side effects in v0.5.2.** It no longer **creates accounts**, **uploads files** or **downloads files**, and it **cancels** `confirm()` dialogs instead of accepting them. These used to happen on an ordinary crawl, so scanning a staging environment could leave real accounts and real uploads behind.
 
-  Each is individually restorable under `spidering.interaction.*`, and `--intensity deep` no longer enables self-registration by itself:
+  You can turn each one back on under `spidering.interaction.*`. `--intensity deep` no longer turns on self-registration by itself:
 
   ```yaml
   spidering:
@@ -97,20 +97,20 @@ Discovery also reconstructs **webpack/Vite lazy chunks** — the ones named only
       dialogs: accept-all      # accept confirm() instead of cancelling it
   ```
 
-  Generated identities use `example.com` (`spidering.identity_email_domain`), so an escaped signup cannot mail a real address.
+  Generated identities use `example.com` (`spidering.identity_email_domain`), so a signup cannot mail a real address.
 </Warning>
 
 <Note>
-  **The browser sandbox is on by default** as of v0.5.2; `--browser-insecure` restores the old posture for a target that genuinely needs it. **Crawl graphs** are written as `crawl-graph-<host>-<scan>-<seq>.json`, redacted and owner-only — widen any glob written against the old name. Redaction matters because a crawl graph records the form values used, including whatever the fill context put in a password field; `spidering.graph_include_values` turns it off.
+  **The browser sandbox is on by default** as of v0.5.2. `--browser-insecure` turns it off for a target that needs that. The crawler writes **crawl graphs** as `crawl-graph-<host>-<scan>-<seq>.json`, redacted and owner-only. Widen any glob written against the old name. A crawl graph records the form values used, including anything the crawler typed in a password field, so the files need redaction. `spidering.graph_include_values` turns it off.
 </Note>
 
-## Common Issues
+## Common issues
 
-### Browser Not Found
+### Browser not found
 
 If you see an error about a missing browser executable:
 
-- Ensure you have internet access for the auto-download, or set `spidering.browser_path` to a local Chromium installation.
+- Check that you have internet access for the auto-download, or set `spidering.browser_path` to a local Chromium installation.
 - In Docker containers, use the embedded build or install Chromium in the image.
 
 ### Timeouts
@@ -118,12 +118,12 @@ If you see an error about a missing browser executable:
 SPAs with heavy client-side rendering or slow APIs may cause page load timeouts:
 
 - Give the crawl more time with `spidering.max_duration` (the per-target deadline) in the config, or `--spider-max-time` on the scan.
-- Ensure the target application is responsive and accessible from the scanner host.
+- Check that the scanner host can reach the target application and that it responds quickly.
 
-### Headless Detection
+### Headless detection
 
-Some applications block headless browsers. Vigolium applies common evasion techniques by default, but if the application still blocks requests:
+Some applications block headless browsers. Vigolium applies common evasion techniques by default. If the application still blocks requests:
 
 - Try setting `browser.headless: false` for headed mode (requires a display server or Xvfb).
 - Use a custom user agent via `browser.user_agent` in the config.
-- Consider feeding pre-recorded traffic (HAR, Burp XML) as input instead of relying on live spidering.
+- Use recorded traffic (HAR, Burp XML) as input instead of live spidering.

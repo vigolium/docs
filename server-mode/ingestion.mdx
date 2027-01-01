@@ -1,23 +1,23 @@
 ---
-title: "Ingesting HTTP Traffic"
-description: "Get HTTP requests into Vigolium's database via API, CLI, or transparent proxy for vulnerability scanning."
+title: "Ingesting HTTP traffic"
+description: "Get HTTP requests into Vigolium's database through the API, the CLI, or the proxy, so it can scan them."
 icon: "upload"
 ---
 
 ## Overview
 
-Before Vigolium can scan for vulnerabilities, it needs HTTP traffic data. Ingestion is the process of getting HTTP requests (and optionally responses) into Vigolium's database. There are four ingestion methods:
+Before Vigolium can scan for vulnerabilities, it needs HTTP traffic. Ingestion puts HTTP requests (and optionally responses) into Vigolium's database. There are four ways to do it:
 
-1. **API ingestion** -POST to `/api/ingest-http` on a running server
-2. **CLI ingestion** -Use `vigolium ingest` to send to a server or store directly in the local database
-3. **Transparent proxy** -Route traffic through Vigolium's built-in proxy (see [Proxy](/server-mode/proxy))
-4. **Live proxy bridge** -Pull traffic straight from a running Burp Suite or Caido over the loopback bridge (see [Burp Suite](/getting-started/burp-suite) / [Caido](/getting-started/caido-plugin))
+1. **API ingestion**: POST to `/api/ingest-http` on a running server
+2. **CLI ingestion**: use `vigolium ingest` to send to a server or store directly in the local database
+3. **Transparent proxy**: route traffic through Vigolium's built-in proxy (see [Proxy](/server-mode/proxy))
+4. **Live proxy bridge**: pull traffic from a running Burp Suite or Caido over the loopback bridge (see [Burp Suite](/getting-started/burp-suite) / [Caido](/getting-started/caido-plugin))
 
-## API Ingestion
+## API ingestion
 
 The `/api/ingest-http` endpoint accepts multiple input modes. All requests use `POST` with a JSON body.
 
-### Ingest a Single URL
+### Ingest a single URL
 
 ```bash
 curl -X POST http://localhost:9002/api/ingest-http \
@@ -29,7 +29,7 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }'
 ```
 
-### Ingest Multiple URLs (url_file mode)
+### Ingest multiple URLs (url_file mode)
 
 Pass a newline-separated list of URLs. Lines starting with `#` are treated as comments.
 
@@ -43,7 +43,7 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }'
 ```
 
-### Ingest a curl Command
+### Ingest a curl command
 
 ```bash
 curl -X POST http://localhost:9002/api/ingest-http \
@@ -70,7 +70,7 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }"
 ```
 
-### Ingest a Raw HTTP Request (Burp-style)
+### Ingest a raw HTTP request (Burp-style)
 
 Send a base64-encoded raw HTTP request, optionally with its response:
 
@@ -103,7 +103,7 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }"
 ```
 
-### Ingest a Raw HTTP Request with a URL Hint
+### Ingest a raw HTTP request with a URL hint
 
 Raw HTTP requests don't contain the scheme (`https` vs `http`), and the `Host` header may not match the public hostname (e.g. behind a load balancer). Use the `url` field to provide the correct scheme and host:
 
@@ -120,7 +120,7 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }"
 ```
 
-### Ingest an OpenAPI / Swagger Spec
+### Ingest an OpenAPI / Swagger spec
 
 ```bash
 curl -X POST http://localhost:9002/api/ingest-http \
@@ -146,7 +146,7 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }"
 ```
 
-### Ingest a Postman Collection
+### Ingest a Postman collection
 
 ```bash
 COLLECTION=$(base64 < collection.json)
@@ -160,11 +160,11 @@ curl -X POST http://localhost:9002/api/ingest-http \
   }"
 ```
 
-## CLI Ingestion
+## CLI ingestion
 
-The `vigolium ingest` command supports both remote (server) and local (direct-to-database) modes.
+The `vigolium ingest` command can send to a remote server or write directly to the local database.
 
-### Remote Ingestion (to a running server)
+### Remote ingestion (to a running server)
 
 Use the `-s` flag to send traffic to a running Vigolium server:
 
@@ -186,9 +186,9 @@ vigolium ingest -s http://localhost:9002 \
   --input urls.txt --concurrency 20 -r 200
 ```
 
-### Local Ingestion (direct to database)
+### Local ingestion (direct to database)
 
-When `-s`/`--server` is omitted, requests are fetched and stored directly in the local database:
+Without `-s`/`--server`, Vigolium fetches the requests and stores them directly in the local database:
 
 ```bash
 # Ingest URLs (fetches each and stores request + response)
@@ -212,7 +212,7 @@ vigolium ingest --input urls.txt --project-uuid a1b2c3d4-...
 
 ### Auto-detection (stdin / file content)
 
-`vigolium ingest` auto-detects the content shape of stdin and `--input` files. You no longer need `-I/--input-mode` for the common formats:
+`vigolium ingest` detects the format of stdin and `--input` files. You do not need `-I/--input-mode` for the common formats:
 
 | Auto-detected | Sample input |
 |---|---|
@@ -221,9 +221,9 @@ vigolium ingest --input urls.txt --project-uuid a1b2c3d4-...
 | Burp request+response pair | concatenated raw request and response separated by the standard delimiter |
 | Curl command | `curl -X POST https://example.com/api -d '…'` |
 
-When a Burp pair already includes a response, the record is saved as-is (no live re-fetch). A short stderr preview and JSON summary report what was detected and ingested. Use `-I` only when you want to force a specific format (e.g. parsing a Postman/OpenAPI/HAR file).
+When a Burp pair already includes a response, Vigolium saves the record as is and does not fetch it again. A short stderr preview and JSON summary report what it detected and ingested. Use `-I` only to force a specific format (e.g. parsing a Postman/OpenAPI/HAR file).
 
-## Input Modes Reference
+## Input modes reference
 
 | Mode | Content Field | Description |
 |------|--------------|-------------|

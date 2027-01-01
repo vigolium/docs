@@ -1,12 +1,12 @@
 ---
-title: "Probe - Host Sweep at Scale"
-description: "One request per target with passive fingerprinting and attack-surface scoring, built for host lists in the thousands."
+title: "Probe: sweep a host list"
+description: "One request per target with passive fingerprinting and a score for each host, built for lists of thousands of hosts."
 icon: "radar"
 ---
 
-The probe phase is Vigolium's native host sweep: **one request per target**, passive technology fingerprinting and attack-surface scoring, and nothing else. No content discovery, no fuzzing, no crawling.
+The probe phase sweeps a list of hosts. It sends **one request per target**, fingerprints the technology passively and scores each page. It does no content discovery, no fuzzing and no crawling.
 
-It exists because `run discover` spends its whole budget on the first handful of hosts. A sweep has the opposite shape - you want a shallow answer about *thousands* of hosts, so you can decide which few deserve a real scan.
+It exists because `run discover` spends its whole budget on the first few hosts. In a sweep you want a shallow answer about *thousands* of hosts, so you can decide which few deserve a real scan.
 
 ```bash
 vigolium run probe -T hosts.txt
@@ -18,15 +18,15 @@ vigolium run probe -T hosts.txt
 
 ## When to use it
 
-| You want | Reach for |
+| You want | Use |
 |----------|-----------|
 | "Which of these 4,000 hosts are alive, and what do they run?" | `run probe` |
-| "What *is* this origin — stack, favicon hash, well-known paths, not-found baseline?" | [`vigolium fingerprint`](/others/cli-references#host-facts-fingerprint-hosts-dns) |
+| "What *is* this origin: stack, favicon hash, well-known paths, not-found baseline?" | [`vigolium fingerprint`](/others/cli-references#host-facts-fingerprint-hosts-dns) |
 | "What endpoints exist under this one host?" | [`run discovery`](/native-scan/phases/discovery) |
 | "Crawl this app the way a browser would" | [`run spidering`](/native-scan/phases/spidering) |
 | "Actually test this target for vulnerabilities" | `vigolium scan` |
 
-The intended flow is probe first, rank by `surface_score`, then point a full scan at the top of that list.
+Probe first, rank by `surface_score`, then run a full scan on the top of that list.
 
 ## Quick start
 
@@ -45,11 +45,11 @@ vigolium run probe -T hosts.txt -S --format sqlite -o sweep
 ```
 
 <Warning>
-  `-T/--target-file` reads its file as **one target URL per line**. A spec or an export goes through `-i/--input` instead - see [Input Modes](/others/cli-references#input-modes).
+  `-T/--target-file` reads its file as **one target URL per line**. A spec or an export goes through `-i/--input` instead. See [Input modes](/others/cli-references#input-modes).
 </Warning>
 
 <Note>
-  **Bare hostnames are fine.** A subdomain list with no schemes is normalized per line before the sweep starts, so `hosts.txt` straight out of a recon tool needs no pre-processing. Since v0.4.9 a schemeless probe target **resolves its scheme by TCP connect** - plus a TLS handshake on a non-standard port - rather than defaulting to `http://` and recording a redirect to the real one. Since v0.6.2 it also asks `https` on a host whose `http` page does not lead there; `--both-schemes=false` turns that off. See [Schemeless targets](/others/cli-references#schemeless-targets).
+  **Bare hostnames are fine.** Vigolium normalizes a subdomain list with no schemes line by line before the sweep starts, so you can use `hosts.txt` from a recon tool as it is. Since v0.4.9 a schemeless probe target **resolves its scheme by TCP connect**, plus a TLS handshake on a non-standard port. Before, it defaulted to `http://` and recorded a redirect to the real scheme. Since v0.6.2 it also asks `https` on a host whose `http` page does not lead there. `--both-schemes=false` turns that off. See [Schemeless targets](/others/cli-references#schemeless-targets).
 </Note>
 
 ## Output
@@ -86,7 +86,7 @@ vigolium run probe -T hosts.txt --format jsonl --no-response 2>/dev/null \
 A sweep where no target answers exits `1` with the error code `no_targets_reachable`. A host whose WAF refused the request counts as answered and is kept with the remark `blocked:<reason>`.
 
 <Note>
-  **A sweep produces records, not findings.** A `0 findings` summary is the expected result - the answer lives in the record's `surface_score`, `technology`, and `status_code` columns.
+  **A sweep produces records, not findings.** A `0 findings` summary is the expected result. Read the record's `surface_score`, `technology`, and `status_code` columns instead.
 </Note>
 
 ## Probe flags
@@ -94,9 +94,9 @@ A sweep where no target answers exits `1` with the error code `no_targets_reacha
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--probe` | bool | `false` | Enable the host-sweep phase inside a wider scan (same phase `vigolium run probe` runs alone) |
-| `--tls-probe` | bool | `false` | Complete a TLS handshake per HTTPS endpoint; report the negotiated version/cipher and the leaf certificate |
+| `--tls-probe` | bool | `false` | Complete a TLS handshake per HTTPS endpoint. Reports the negotiated version/cipher and the leaf certificate |
 | `--http2` | bool | `false` | Record whether each HTTPS endpoint speaks HTTP/2. Implies `--tls-probe` |
-| `--ports` | string | - | Probe these ports on every host: a list of ports and ranges with an optional scheme (`80,443,8000-8010,https:8443`), or `web` for the common web ports. One TCP connect per port; every open one is swept |
+| `--ports` | string | None | Probe these ports on every host: a list of ports and ranges with an optional scheme (`80,443,8000-8010,https:8443`), or `web` for the common web ports. One TCP connect per port. Every open one is swept |
 | `--both-schemes` | bool | on in `run probe` | Also ask `https` when the `http` page of a schemeless target does not lead there |
 | `--probe-names` | bool | `false` | Also probe the in-scope hostnames named by certificates and Content-Security-Policies (at most 500). Implies `--tls-probe` |
 | `--deep-top` | int | `0` | After the sweep, run the [fingerprint](/others/cli-references#host-facts-fingerprint-hosts-dns) reads on the N highest-scoring origins |
@@ -104,64 +104,64 @@ A sweep where no target answers exits `1` with the error code `no_targets_reacha
 | `--redirect-mode` | string | `in-scope` | `off` \| `same-host` \| `same-apex` \| `in-scope` \| `any`. Applies to **every** phase. A probe-only run uses `same-apex` |
 | `--record-redirect-chain` | bool | `false` | Store each followed hop as its own `http_records` row, chained through `parent_uuid` |
 | `--no-response` | bool | `false` | Drop raw request/response bytes, keep every derived field (alias of `--omit-response`) |
-| `-c, --concurrency` | int | `512` | Request workers in a probe-only run; `100` behind a proxy |
-| `--export-only` | list | - | Limit the `--format jsonl` envelope to chosen record types (`http`, `findings`, …) |
+| `-c, --concurrency` | int | `512` | Request workers in a probe-only run. `100` behind a proxy |
+| `--export-only` | list | None | Limit the `--format jsonl` envelope to chosen record types (`http`, `findings`, …) |
 
-`--tls-probe` and `--record-redirect-chain` on a run that has no probe phase **warn that they are inert** rather than silently doing nothing.
+`--tls-probe` and `--record-redirect-chain` **warn that they have no effect** on a run without a probe phase.
 
 ### `--tls-probe`
 
-Reports the negotiated TLS version and cipher plus the leaf certificate - subject/CN, SANs, issuer, validity window, serial, and MD5/SHA-1/SHA-256 fingerprints - under an httpx-shaped `tls` key.
+Reports the negotiated TLS version and cipher plus the leaf certificate: subject/CN, SANs, issuer, validity window, serial, and MD5/SHA-1/SHA-256 fingerprints. They appear under an httpx-shaped `tls` key.
 
 <Note>
-  **Validation is deliberately off.** An expired or self-signed certificate *is* the result you came for, so the handshake records it instead of refusing it.
+  **Certificate validation is off on purpose.** The handshake records an expired or self-signed certificate as a result and does not refuse it.
 </Note>
 
 <Note>
-  **The certificates are stored, so you can read them back later (v0.5.5).** `vigolium hosts --has tls -j` lists every endpoint whose handshake was recorded, and `vigolium hosts --has tls --sans` prints the distinct SANs one per line — a ready `-T` file for the next sweep. The fingerprint phase probes HTTPS unconditionally; `--tls-probe` is what turns it on for `run probe`. See [Host facts](/others/cli-references#host-facts-fingerprint-hosts-dns).
+  **Vigolium stores the certificates, so you can read them back later (v0.5.5).** `vigolium hosts --has tls -j` lists every endpoint whose handshake was recorded. `vigolium hosts --has tls --sans` prints the distinct SANs one per line, ready to use as a `-T` file for the next sweep. The fingerprint phase always probes HTTPS. In `run probe`, `--tls-probe` turns it on. See [Host facts](/others/cli-references#host-facts-fingerprint-hosts-dns).
 </Note>
 
 ### `--redirect-mode`
 
-Replaces the old `FollowRedirects` / `FollowHostRedirects` bool pair, which had no spelling for what a host sweep actually needs.
+This flag replaces the old `FollowRedirects` / `FollowHostRedirects` bool pair, which could not express what a host sweep needs.
 
 | Mode | Follows |
 |------|---------|
-| `off` | Nothing - the 3xx itself is the result |
+| `off` | Nothing. The result is the 3xx itself |
 | `same-host` | Only an exact host match |
-| `same-apex` | Within the registrable domain: `www.example.com` -> `example.com` **yes**, `example.com` -> `tracker.example.net` **no** |
+| `same-apex` | Within the registrable domain: `www.example.com` to `example.com` **yes**, `example.com` to `tracker.example.net` **no** |
 | `in-scope` | Only to a host the scan scope admits (default outside a probe-only run) |
 | `any` | Every redirect |
 
-`same-apex` fails closed to exact-host equality when either side has no registrable domain. A hop to another host never carries the session or credential headers.
+When either side has no registrable domain, `same-apex` requires an exact host match. A hop to another host never carries the session or credential headers.
 
 <Warning>
-  **Every mode also stops at a login/SSO wall (v0.4.9)**, whatever host the wall lives on, and records the 3xx instead of following it. A walled scan used to spend its entire budget crawling - and credential-POSTing - a third-party identity provider. Each phase reports the walls it hit, with an example target.
+  **Every mode also stops at a login/SSO wall (v0.4.9)**, whatever host the wall is on, and records the 3xx without following it. Before, a scan could spend its entire budget crawling a third-party identity provider and sending credential POSTs to it. Each phase reports the walls it hit, with an example target.
 </Warning>
 
 ### `--record-redirect-chain`
 
-Each followed hop becomes its own `http_records` row, chained through the existing `parent_uuid` column. `a.example` (301) -> `www.a.example` (302) -> the 200 that answered is three rows, not one.
+Each followed hop becomes its own `http_records` row, chained through the existing `parent_uuid` column. If `a.example` (301) redirects to `www.a.example` (302), which redirects to the page that answered 200, that is three rows.
 
-A 3xx also stores its `Location` header verbatim in `response_location`, so `traffic --tree` prints the destination (`↪ https://…`) off the row instead of hydrating response bytes.
+A 3xx also stores its `Location` header verbatim in `response_location`, so `traffic --tree` prints the destination (`↪ https://…`) from the row and does not load response bytes.
 
-Since v0.4.9 the flag gates **only the hop rows**: the request/response re-pairing happens regardless, so a redirected record always names the server whose bytes it carries. Stored chains also **collapse canonical hops** - scheme upgrade, trailing slash, `www.`, default port - into their destination row and cap at **4 rows**, keeping both ends; `chain_truncated` on the record marks the ones that hit the cap, and `root_uuid` resolves the chain's first hop in O(1). See the [records API](/api-references/http-records#redirect-lineage-v049).
+Since v0.4.9 the flag controls **only the hop rows**. Vigolium always re-pairs the request and response, so a redirected record names the server whose bytes it carries. Stored chains also **merge canonical hops** (scheme upgrade, trailing slash, `www.`, default port) into their destination row. They stop at **4 rows** and keep both ends. `chain_truncated` marks the records that hit the cap, and `root_uuid` resolves the chain's first hop in O(1). See the [records API](/api-references/http-records#redirect-lineage-v049).
 
 ## Probe-only defaults
 
-A standalone probe run - `vigolium run probe`, `vigolium scan --only probe`, or REST `{"only": "probe"}` - flips its own defaults. **Each one yields to an explicit flag**, and none of them apply when the probe rides along inside a wider scan.
+A standalone probe run is `vigolium run probe`, `vigolium scan --only probe`, or REST `{"only": "probe"}`. It changes its own defaults. **An explicit flag overrides each one.** None of them apply when the probe runs inside a wider scan.
 
 | Default | Why |
 |---------|-----|
 | `--record-redirect-chain` on | The hop chain is most of what a sweep learns |
-| `--redirect-mode same-apex` | Follow `www.` -> apex, don't wander onto a tracker domain |
+| `--redirect-mode same-apex` | Follows `www.` to the apex and does not follow a redirect to a tracker domain |
 | 512 workers | One request per host leaves each host idle almost all the time. Failed hosts are asked again at the end |
-| Many-hosts connection profile | Keep-alives off, short header timeout - one request per host reuses nothing |
+| Many-hosts connection profile | Keep-alives off and a short header timeout, because one request per host reuses nothing |
 | At most 4 MiB read per response body | Enough to fingerprint a page |
-| **Proactive WAF pacing off** | A sweep sends one request per host, so there is no burst to pre-empt. The pre-arm would switch adaptive feedback on for the whole run and print a pacing notice *per host* |
-| JSONL envelope narrowed to `http_record` | Every finding a sweep produces is a "Technology Detected" one, already carried on the record's `technology` field |
+| **Proactive WAF pacing off** | A sweep sends one request per host, so there is no burst to prevent. Pacing would turn adaptive feedback on for the whole run and print a notice *per host* |
+| JSONL envelope narrowed to `http_record` | Every finding a sweep produces is a "Technology Detected" one, which the record's `technology` field already carries |
 
-Reactive back-off after a **confirmed** WAF block is untouched. To restore either default: `--no-waf-pacing=false` re-enables proactive pacing, `--export-only http,findings` puts the findings back in the envelope.
+Vigolium still backs off after a **confirmed** WAF block. To restore either default, use `--no-waf-pacing=false` for proactive pacing, or `--export-only http,findings` to put the findings back in the envelope.
 
 ## Attack-surface scoring
 
@@ -173,17 +173,17 @@ Every record gets a `surface_score` from **0 to 100** that says what to open fir
 | 25 to 49 | Login, upload form, `401`, device panel |
 | Under 10 | WAF block, parked domain, default page, maintenance page, `404` |
 
-Input the request itself carried adds up to 30, which a bare sweep never sends. Compare sweep scores against each other, not against scores from a full scan.
+Input that the request carried adds up to 30, and a bare sweep never sends any. Compare sweep scores with each other, not with scores from a full scan.
 
 <Warning>
   **The scale changed in v0.6.2.** It was the percentage of a fixed signal set before, so older scores are not comparable and a threshold such as `--min-surface 50` needs another look. `25` is a good start.
 </Warning>
 
-`surface_score` is **not** `risk_score`. See [`--min-surface` vs `--min-risk`](/others/cli-references#surface-score-vs-risk-score) for the full comparison - the short version is that surface is absolute and reproducible, while risk is a rank within whichever batch the record was flushed alongside.
+`surface_score` is **not** `risk_score`. See [`--min-surface` vs `--min-risk`](/others/cli-references#surface-score-vs-risk-score) for the full comparison. In short, `surface_score` is absolute and reproducible. `risk_score` is a rank within the batch the record was flushed with.
 
 ## Reading a sweep back
 
-Probe rows are labelled `source: probe`, so a sweep is separable from a real scan in the same project:
+Probe rows carry `source: probe`, so you can separate a sweep from a real scan in the same project:
 
 ```bash
 # Rank a finished sweep, one row per distinct page
@@ -212,8 +212,8 @@ vigolium hosts --has tls --sans      # certificate names, ready to use as a -T f
 
 ## Related
 
-- [Offensive Toolkit](/getting-started/offensive-toolkit) - where the sweep fits between recon and fuzzing
-- [Scanning Modes Overview](/native-scan/scanning-modes-overview) - phase control, aliases, and `--only` / `--skip`
-- [Running Phases Independently](/guides/native-scan-phases) - chaining phases into a custom pipeline
-- [CLI Reference -> Scanning](/others/cli-references#scanning) - the full flag surface
-- [Discovery](/native-scan/phases/discovery) - the depth-first counterpart to this breadth-first sweep
+- [Offensive toolkit](/getting-started/offensive-toolkit): where the sweep fits between recon and fuzzing
+- [Scanning modes overview](/native-scan/scanning-modes-overview): phase control, aliases, and `--only` / `--skip`
+- [Running phases independently](/guides/native-scan-phases): how to chain phases into a custom pipeline
+- [CLI reference: scanning](/others/cli-references#scanning): every flag
+- [Discovery](/native-scan/phases/discovery): looks deep into one host, where a sweep looks briefly at many

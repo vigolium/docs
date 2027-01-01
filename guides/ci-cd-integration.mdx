@@ -1,51 +1,51 @@
 ---
-title: "CI/CD Integration"
-description: "Integrate Vigolium into CI/CD pipelines to automatically scan applications for vulnerabilities on every deployment."
+title: "CI/CD integration"
+description: "Run Vigolium in CI/CD pipelines to scan applications for vulnerabilities on every deployment."
 icon: "arrows-spin"
 ---
 
 ## Overview
 
-Vigolium can be integrated into CI/CD pipelines to automatically scan applications for vulnerabilities on every deployment or pull request. This guide covers common patterns for running scans in automated environments.
+You can run Vigolium in a CI/CD pipeline to scan an application on every deployment or pull request. This guide covers the common patterns.
 
-## Basic CI Scan
+## Basic CI scan
 
-A minimal CI scan using the `lite` strategy for speed and JSONL output for machine parsing:
+This minimal CI scan uses the `lite` strategy for speed and JSONL output for scripts:
 
 ```bash
 vigolium scan -t $TARGET_URL --strategy lite --format jsonl -o results.jsonl
 ```
 
-The `lite` strategy skips browser spidering and heavy discovery, making it suitable for time-constrained CI environments. JSONL output produces one JSON object per line, which is straightforward to parse in scripts.
+The `lite` strategy skips browser spidering and heavy discovery, so it suits CI jobs with a time limit. JSONL output has one JSON object per line.
 
-## Exit-Code Gating with `--fail-on`
+## Exit-code gating with `--fail-on`
 
-Use `--fail-on <severity>` to make a scan exit non-zero when it finds anything at or above a severity threshold — the cleanest way to gate a pipeline without post-processing JSONL. It accepts `info`, `low`, `medium`, `high`, or `critical`:
+Use `--fail-on <severity>` to make a scan exit non-zero when it finds anything at or above a severity threshold. You then don't need to parse JSONL to gate a pipeline. It accepts `info`, `low`, `medium`, `high`, or `critical`:
 
 ```bash
 # Fail the build if any high or critical finding is present
 vigolium scan -t $TARGET_URL --strategy lite --fail-on high --format jsonl -o results.jsonl
 ```
 
-- Output is always written **before** the gate is evaluated, so your report and exit status stay consistent.
-- The gate is scoped to the scan it runs in. Under `-P/--parallel`, it is evaluated **per child process**, and the parent batch fails only when every target fails.
+- Vigolium writes output **before** it evaluates the gate, so your report and exit status agree.
+- The gate covers only the scan it runs in. Under `-P/--parallel`, **each child process** evaluates it, and the parent batch fails only when every target fails.
 - It works on `scan`, `scan-url`, `scan-request`, and `run`.
 
 ### The exit-code table
 
-Since **v0.4.5** the exit status distinguishes outcomes a pipeline has to react to differently:
+Since **v0.4.5** the exit status separates outcomes that a pipeline must handle differently:
 
 | Code | Meaning | What CI should do |
 |-----:|---------|-------------------|
 | `0` | Success | Continue |
-| `1` | Error — the command failed to do its job | Investigate: this is breakage, not a result |
-| `2` | Usage error — bad flag, bad value, rejected combination | Fix the invocation |
-| `3` | `fuzz --fail-on-match` matched | A fuzz gate fired |
+| `1` | Error. The command failed to do its job | Investigate. This is a failure of the tool, not a scan result |
+| `2` | Usage error: bad flag, bad value, rejected combination | Fix the command |
+| `3` | `fuzz --fail-on-match` matched | Handle the `fuzz` match |
 | `4` | A `--fail-on <severity>` (or `scan diff --fail-on-new`) gate tripped | **Fail the build on findings** |
-| `5` | Incomplete — the work ran but did not finish (`timed_out`, `budget_exhausted`, `partial`) | Read the results; the run finalized. Common on agent runs |
+| `5` | Incomplete. The work ran but did not finish (`timed_out`, `budget_exhausted`, `partial`) | Read the results. The run saved them. Common on agent runs |
 
 <Warning>
-  **Upgrading from v0.4.4 or earlier: check your `if` statements.** `--fail-on` used to exit `1`, the same code the scanner returns when it *crashes*. A pipeline written as `vigolium scan … || exit 1` treated an unreachable target, a bad flag, and a critical finding identically. Now a findings gate is `4`, so you can report the finding and escalate a genuine outage separately:
+  **Upgrading from v0.4.4 or earlier: check your `if` statements.** `--fail-on` used to exit `1`, the same code the scanner returns when it *crashes*. A pipeline written as `vigolium scan … || exit 1` handled an unreachable target, a bad flag, and a critical finding the same way. A findings gate now exits `4`, so you can report the finding and handle an outage separately:
 
   ```bash
   vigolium scan -t "$TARGET_URL" --fail-on high --format sarif -o results.sarif
@@ -58,24 +58,24 @@ Since **v0.4.5** the exit status distinguishes outcomes a pipeline has to react 
   ```
 </Warning>
 
-To keep a wrapping script or CI step from being interrupted while still surfacing the error on stderr, add `--soft-fail`, which forces exit code `0` even when `--fail-on` (or any other error) would otherwise fail the command:
+Add `--soft-fail` to keep a wrapping script or CI step running while the error still prints on stderr. It forces exit code `0` even when `--fail-on` (or any other error) would fail the command:
 
 ```bash
 # Record findings and never break the pipeline, even on critical findings
 vigolium scan -t $TARGET_URL --fail-on critical --soft-fail --format jsonl -o results.jsonl
 ```
 
-If you need finer control than a single severity threshold, fall back to parsing JSONL with `jq` (see below).
+If you need more than a single severity threshold, parse JSONL with `jq` (see below).
 
 <Warning>
-  **Dismissed findings are left out of the gate as of v0.5.3.** A finding marked `false_positive` or `accepted_risk` with [`vigolium finding mark`](/others/cli-references#finding-lifecycle-finding-mark-finding-verify) no longer trips `--fail-on`, and is also excluded from `scan diff` and `finding --new-since`. Pass `--include-dismissed` to count them again.
+  **The gate leaves out dismissed findings as of v0.5.3.** A finding marked `false_positive` or `accepted_risk` with [`vigolium finding mark`](/others/cli-references#finding-lifecycle-finding-mark-finding-verify) no longer trips `--fail-on`. `scan diff` and `finding --new-since` also exclude it. Pass `--include-dismissed` to count them again.
 
-  This is the change most likely to move your build's numbers after upgrading: a gate that used to fire on a known-good finding stops firing once someone retires it — which is the point, but it should not surprise you.
+  This change is the most likely one to alter your build's numbers after an upgrade. A gate that used to fire on a known finding stops firing once someone dismisses it.
 </Warning>
 
 ## CI-shaped report formats
 
-v0.5.3 added three formats aimed squarely at pipelines:
+v0.5.3 added three formats for pipelines:
 
 ```bash
 # JUnit XML — failures at or above --fail-on, for a test-report widget
@@ -88,15 +88,15 @@ vigolium scan -t $TARGET_URL --format github
 vigolium scan -t $TARGET_URL --format csv -o findings.csv
 ```
 
-`github` writes to **stdout** without `-o`, which is what makes the annotations land. `junit` reports a failure per finding at or above `--fail-on`, so the severity threshold drives both the exit code and the test report.
+`github` writes to **stdout** without `-o`, because GitHub reads annotations from there. `junit` reports a failure per finding at or above `--fail-on`, so the severity threshold sets both the exit code and the test report.
 
 <Note>
-  `db export --format csv` uses standard CSV quoting and **neutralizes formula injection** — a cell beginning `=`, `+`, `-` or `@` is prefixed so a spreadsheet treats it as text rather than evaluating a value a target chose.
+  `db export --format csv` uses standard CSV quoting and **neutralizes formula injection**. It prefixes a cell beginning `=`, `+`, `-` or `@`, so a spreadsheet treats it as text and does not evaluate a value the target chose.
 </Note>
 
 ## Gating on *new* findings only
 
-A full scan of a mature application returns the same backlog every run, so a severity gate either fires forever or gets turned off. [`vigolium scan diff`](/others/cli-references#comparing-two-scans-scan-diff) (v0.5.3) gates on the delta instead:
+A full scan of a mature application returns the same backlog every run, so a severity gate fires every time until someone turns it off. [`vigolium scan diff`](/others/cli-references#comparing-two-scans-scan-diff) (v0.5.3) gates on what changed:
 
 ```bash
 # Scan, then fail only if this run introduced something high or above
@@ -104,37 +104,37 @@ vigolium scan -t $TARGET_URL --scan-uuid "$SCAN_ID" --format jsonl -o results.js
 vigolium scan diff previous latest --fail-on-new high
 ```
 
-`latest` is the most recently started finished scan and `previous` is the one before it, so the invocation does not change between runs. Findings land in four buckets — `new`, `unchanged`, `fixed` and `not_reobserved` — and only `new` drives `--fail-on-new`.
+`latest` is the most recently started finished scan and `previous` is the one before it, so the command stays the same between runs. Findings go into four buckets: `new`, `unchanged`, `fixed` and `not_reobserved`. Only `new` drives `--fail-on-new`.
 
 <Warning>
-  **Do not report `not_reobserved` as fixed.** It means the head scan was *not comparable* — it was curtailed, covered fewer targets, or skipped a phase the base scan ran — so the finding's absence is evidence of nothing. `fixed` is the bucket that carries the warrant.
+  **Do not report `not_reobserved` as fixed.** It means the head scan was *not comparable*. It was cut short, covered fewer targets, or skipped a phase the base scan ran, so the missing finding proves nothing. Only `fixed` means the finding is gone.
 </Warning>
 
 ## Watching a scan from the pipeline (`--events ndjson`)
 
-A CI scan is opaque until it finishes. `--events ndjson` streams one JSON object per line to **stdout** while the scan runs, leaving the human console on stderr — so a log collector or a progress reporter can read structured events with `2>/dev/null` and get zero non-JSON lines:
+A CI scan shows nothing until it finishes. `--events ndjson` streams one JSON object per line to **stdout** while the scan runs and leaves the human console on stderr. A log collector or a progress reporter can read structured events with `2>/dev/null` and get no non-JSON lines:
 
 ```bash
 vigolium scan -t "$TARGET_URL" --events ndjson 2>/dev/null | tee events.ndjson | jq -c 'select(.type=="finding.new")'
 ```
 
-The types you'll care about in CI:
+These types matter most in CI:
 
 | Type | Use it for |
 |---|---|
-| `scan.started` | The canonical `phases[]` the aliases resolved to, the `db_path` to query afterwards, and the `pace` that actually applied |
-| `phase.progress` | Liveness — `requests_sent` every 5s distinguishes a working crawl from a wedged one, so a job can time out on real evidence |
-| `waf.block` | The edge started filtering. **Results for that host are incomplete** — don't publish a thin surface as a clean bill of health |
+| `scan.started` | The canonical `phases[]` the aliases resolved to, the `db_path` to query afterwards, and the `pace` that applied |
+| `phase.progress` | Progress. `requests_sent` every 5s tells a working crawl from a stuck one, so a job can time out on real evidence |
+| `waf.block` | The edge started filtering. **Results for that host are incomplete.** Don't read a short result as a clean one |
 | `finding.new` | Metadata as findings land, for streaming to a dashboard |
 | `scan.finished` | Terminal: `status`, `findings_by_severity`, `records_written` |
 
-Three contracts worth building on: every line carries `scan_uuid` (a sweep is several invocations), `v` is the event-schema version, and `scan.finished` is **always last** — including `status:"interrupted"` on SIGINT/SIGTERM. Its *absence* means the process was killed outright (SIGKILL can't be caught), which is exactly what a CI timeout looks like; treat a stream that stops without a terminal event as a hard kill, not a completed scan.
+You can rely on three rules. Every line carries `scan_uuid`, because a sweep is several commands. `v` is the event-schema version. `scan.finished` is **always last**, including `status:"interrupted"` on SIGINT/SIGTERM. If it is *missing*, something killed the process outright (SIGKILL can't be caught), as a CI timeout does. Treat a stream that stops without `scan.finished` as a hard kill, not a completed scan.
 
 <Note>
-  `--events` is refused under `-P/--parallel`. Each child's stdout is captured to its own per-target console log, so the parent's stdout — the one you're reading — would receive nothing. Refusing beats silently producing an empty stream.
+  Vigolium refuses `--events` under `-P/--parallel`. Each child's stdout goes to its own per-target console log, so the parent's stdout would receive nothing. You get an error and not an empty stream.
 </Note>
 
-## JSONL Output for Parsing
+## JSONL output for parsing
 
 Use `jq` to filter findings by severity:
 
@@ -157,7 +157,7 @@ jq '{name: .name, severity: .severity, url: .url}' results.jsonl
 
 ## GitHub code scanning (SARIF)
 
-`--format sarif` writes a SARIF 2.1.0 log, so findings land in the repository's **Security → Code scanning** tab instead of only in build output. Code findings anchor to a file and line, which is what lets GitHub annotate them onto the pull-request diff; HTTP findings anchor to their URL and carry the proof exchange in the standard `webRequest`/`webResponse` fields.
+`--format sarif` writes a SARIF 2.1.0 log, so findings appear in the repository's **Security > Code scanning** tab as well as in build output. Code findings point to a file and line, so GitHub can annotate them on the pull-request diff. HTTP findings point to their URL and carry the proof exchange in the standard `webRequest`/`webResponse` fields.
 
 ```yaml
 - name: Vigolium scan
@@ -169,7 +169,7 @@ jq '{name: .name, severity: .severity, url: .url}' results.jsonl
     sarif_file: results.sarif
 ```
 
-Combine it with the other formats in one run — the scan is executed once and each format is materialized from the same result set:
+Combine it with the other formats in one run. Vigolium scans once and writes each format from the same results:
 
 ```bash
 vigolium scan -S -t "$TARGET_URL" --format sarif,html,jsonl -o results
@@ -177,37 +177,37 @@ vigolium scan -S -t "$TARGET_URL" --format sarif,html,jsonl -o results
 ```
 
 <Note>
-  Use `--soft-fail` (or run the upload with `if: always()`) when you also pass `--fail-on`, so a failing gate still publishes the SARIF before the job exits non-zero. Findings carry a stable `partialFingerprints` hash, so GitHub tracks one alert across re-scans rather than reopening it every run.
+  Use `--soft-fail` (or run the upload with `if: always()`) when you also pass `--fail-on`, so a failing gate still publishes the SARIF before the job exits non-zero. Findings carry a stable `partialFingerprints` hash, so GitHub tracks one alert across scans and does not reopen it every run.
 </Note>
 
-The same format is available on stored data — `vigolium export --format sarif -o project.sarif` — and on `vigolium import --format sarif`, which is the path for publishing an agentic [source audit](/getting-started/agentic-security-audit) into code scanning.
+You can write the same format from stored data with `vigolium export --format sarif -o project.sarif` and with `vigolium import --format sarif`. Use `import` to publish an agentic [source audit](/getting-started/agentic-security-audit) to code scanning.
 
-## With Source Code (Agent Mode)
+## With source code (agent mode)
 
-Source-aware analysis lives in agent mode now. When the source code is available in the CI workspace, run an AI-driven swarm with `--source` for route extraction and AI-generated extensions:
+Agent mode analyzes source code. When the source code is in the CI workspace, run a swarm with `--source` for route extraction and AI-generated extensions:
 
 ```bash
 vigolium agent swarm -t $TARGET_URL --source . --intensity quick
 vigolium export --format jsonl --only findings -o results.jsonl
 ```
 
-This is particularly effective in CI because the source code is always present in the checkout directory.
+The source code is always present in the CI checkout directory, so this needs no extra setup.
 
-## Agent Mode in CI
+## Agent mode in CI
 
-### Code Review (Query)
+### Code review (query)
 
-Run an AI-powered security code review on the current source tree, single LLM call, predictable runtime:
+Run an AI security code review on the current source tree. It makes a single LLM call, so the runtime is predictable:
 
 ```bash
 vigolium agent query --prompt-template security-code-review --source . --json
 ```
 
-This produces structured JSON output with findings that can be parsed and posted as PR comments.
+This produces structured JSON output that you can parse and post as PR comments.
 
-### Diff-Focused Review (Autopilot)
+### Diff-focused review (autopilot)
 
-Focus on changed code only, perfect for PR gates:
+To check a pull request, review only the changed code:
 
 ```bash
 # GitHub PR diff (auto-fetches changed files via REST API)
@@ -219,15 +219,15 @@ vigolium agent autopilot -t $TARGET_URL --source . \
 vigolium agent autopilot -t $TARGET_URL --source . --last-commits 5 --intensity quick
 ```
 
-### Full-Scope Swarm with Discovery
+### Full-scope swarm with discovery
 
-For a more thorough AI-driven scan with automatic endpoint discovery:
+For a longer AI scan with automatic endpoint discovery:
 
 ```bash
 vigolium agent swarm -t $TARGET_URL --discover --intensity balanced --max-duration 20m
 ```
 
-The `--max-duration` flag ensures the scan does not run indefinitely in CI. Swarm coordinates planning, native scanning, and optional triage with `--triage`.
+The `--max-duration` flag limits how long the scan runs in CI. Swarm coordinates planning, native scanning, and, with `--triage`, triage.
 
 ## Docker
 
@@ -237,7 +237,7 @@ Run a scan in a container:
 docker run --rm vigolium scan -t $TARGET_URL --strategy lite --format jsonl
 ```
 
-For scans that require source code access, mount the workspace:
+For scans that need source code, mount the workspace:
 
 ```bash
 docker run --rm -v $(pwd):/workspace vigolium scan -t $TARGET_URL --source /workspace --format jsonl
@@ -245,9 +245,9 @@ docker run --rm -v $(pwd):/workspace vigolium scan -t $TARGET_URL --source /work
 
 ## Tips
 
-- **Keep scans fast**: Use `--strategy lite` and `--skip spidering` in CI to avoid long-running browser-based crawling. Save deep scans for staging or nightly runs.
-- **Set timeouts**: Always use `--timeout` in CI to prevent scans from blocking the pipeline indefinitely.
-- **Cache the binary**: Download and cache the Vigolium binary in your CI cache (e.g., GitHub Actions cache, GitLab CI cache) to avoid re-downloading on every run.
-- **Use projects**: Create a dedicated project for CI scans with `vigolium project create ci-scans` to keep findings organized and track trends across builds.
-- **Incremental scanning**: When scanning the same target repeatedly, previous scan data in the project can help Vigolium avoid redundant checks.
-- **Secrets management**: Pass API keys and authentication tokens via environment variables rather than hardcoding them in CI config files. Use `--header "Authorization: Bearer $API_TOKEN"` at runtime.
+- **Keep scans fast.** Use `--strategy lite` and `--skip spidering` in CI to avoid long browser crawls. Run deep scans on staging or at night.
+- **Set timeouts.** Always use `--timeout` in CI so a scan can't block the pipeline.
+- **Cache the binary.** Keep the Vigolium binary in your CI cache (e.g., GitHub Actions cache, GitLab CI cache) so you don't download it on every run.
+- **Use projects.** Create a project for CI scans with `vigolium project create ci-scans` to keep those findings together and compare builds.
+- **Scan incrementally.** When you scan the same target repeatedly, earlier scan data in the project can help Vigolium avoid repeated checks.
+- **Keep secrets out of files.** Pass API keys and authentication tokens through environment variables, not in CI config files. Use `--header "Authorization: Bearer $API_TOKEN"` at runtime.

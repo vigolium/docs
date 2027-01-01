@@ -1,16 +1,16 @@
 ---
-title: "Transparent Proxy"
-description: "Use Vigolium's built-in HTTP proxy to passively record traffic for scanning, including HTTPS via optional MITM interception."
+title: "Transparent proxy"
+description: "Use Vigolium's built-in HTTP proxy to record traffic for scanning, including HTTPS with optional MITM interception."
 icon: "network-wired"
 ---
 
 ## Overview
 
-Vigolium's server mode includes a built-in transparent HTTP proxy that passively records all traffic flowing through it. This lets you point any HTTP-capable tool at Vigolium and have its traffic automatically ingested for scanning.
+Vigolium's server mode includes an HTTP proxy that records the traffic passing through it. You can point any HTTP tool at it, and Vigolium ingests the traffic for scanning.
 
-## Starting the Proxy
+## Starting the proxy
 
-Start the server with `--ingest-proxy-port` to enable the transparent proxy alongside the REST API:
+Start the server with `--ingest-proxy-port` to run the proxy next to the REST API:
 
 ```bash
 export VIGOLIUM_API_KEY=my-secret-key
@@ -21,15 +21,15 @@ This starts two listeners:
 - **REST API** on port `9002` (default)
 - **HTTP proxy** on port `9003`
 
-## How It Works
+## How it works
 
-The proxy sits between your tools and the target. All HTTP traffic passing through is automatically recorded in the database as HTTP records, ready for scanning.
+The proxy sits between your tools and the target. It records all HTTP traffic in the database as HTTP records, ready for scanning.
 
-By default, HTTPS CONNECT tunneling is passed through without recording — the proxy cannot inspect encrypted traffic without acting as a MITM, so TLS tunnels are forwarded transparently. To record HTTPS too, enable [MITM interception](#https-interception-mitm).
+By default, the proxy passes HTTPS CONNECT tunnels through without recording them, because it cannot read encrypted traffic without acting as a MITM. To record HTTPS too, turn on [MITM interception](#https-interception-mitm).
 
-## HTTPS Interception (MITM)
+## HTTPS interception (MITM)
 
-Add `--proxy-mitm` to intercept HTTPS through the ingest proxy using a generated CA. TLS traffic is decrypted, recorded as HTTP records, and (with `--scan-on-receive`) scanned — just like plain HTTP.
+Add `--proxy-mitm` to intercept HTTPS through the ingest proxy with a generated CA. The proxy decrypts TLS traffic, saves it as HTTP records, and (with `--scan-on-receive`) scans it, as it does for plain HTTP.
 
 ```bash
 vigolium server --ingest-proxy-port 9003 --proxy-mitm
@@ -39,10 +39,10 @@ vigolium server --ingest-proxy-port 9003 --proxy-mitm --scan-on-receive
 ```
 
 <Note>
-  **`-S` is no longer an alias for `--scan-on-receive`** — as of v0.5.3 it is a usage error on `server` and `ingest`, because it collided with the global `-S/--stateless`. Spell the flag out.
+  **`-S` is no longer an alias for `--scan-on-receive`.** As of v0.5.3 it is a usage error on `server` and `ingest`, because it collided with the global `-S/--stateless`. Write the flag out.
 </Note>
 
-On startup the server prints the path to the generated CA certificate (default `~/.vigolium/ca/vigolium-ca.pem`). **Your client must trust this CA** or HTTPS requests will fail certificate validation. Install it into your OS/browser trust store, or point your tool at it directly:
+On startup the server prints the path to the generated CA certificate (default `~/.vigolium/ca/vigolium-ca.pem`). **Your client must trust this CA**, or HTTPS requests fail certificate validation. Install it in your OS/browser trust store, or point your tool at it directly:
 
 ```bash
 # curl trusting the CA explicitly
@@ -51,8 +51,8 @@ curl --cacert ~/.vigolium/ca/vigolium-ca.pem -x http://localhost:9003 https://ex
 
 | Flag | Description |
 |------|-------------|
-| `--proxy-mitm` | Intercept HTTPS through `--ingest-proxy-port` using a generated CA so TLS traffic is recorded (and scanned with `--scan-on-receive`). |
-| `--proxy-insecure` | When intercepting HTTPS, skip verification of the **upstream** server's TLS certificate (useful for self-signed targets). |
+| `--proxy-mitm` | Intercept HTTPS through `--ingest-proxy-port` with a generated CA, so Vigolium records TLS traffic (and scans it with `--scan-on-receive`). |
+| `--proxy-insecure` | When intercepting HTTPS, skip verification of the **upstream** server's TLS certificate (for self-signed targets). |
 | `--proxy-token <secret>` | Require this secret on every ingest-proxy request, as `Proxy-Authorization` (Basic with any username, or Bearer). Config: `server.ingest_proxy_token` |
 | `--proxy-allow <cidr\|ip>` | Accept ingest-proxy clients only from this CIDR or IP (repeatable). Config: `server.ingest_proxy_allow` |
 
@@ -68,17 +68,17 @@ vigolium server ca install --yes                   # …and run them
 vigolium server ca uninstall --yes                 # remove that trust
 ```
 
-Added in v0.5.3, replacing the old `--export-ca` flag. `install` / `uninstall` **print** the OS-specific trust commands by default so you can read them before anything touches your trust store; `--yes` runs them.
+Added in v0.5.3, replacing the old `--export-ca` flag. By default, `install` / `uninstall` only **print** the OS-specific trust commands, so you can read them first. `--yes` runs them.
 
 <Warning>
-  **A non-loopback ingest proxy requires access control (v0.5.3).** Bound anywhere but loopback, the proxy refuses to start without `--proxy-token` or `--proxy-allow`. An open MITM proxy on a routable address is an open relay that also decrypts TLS for anyone who finds it.
+  **A proxy on a non-loopback address requires access control (v0.5.3).** On such an address, the proxy refuses to start without `--proxy-token` or `--proxy-allow`. An open MITM proxy on a routable address relays traffic and decrypts TLS for anyone who finds it.
 </Warning>
 
 <Callout icon="triangle-alert" color="#F59E0B" iconType="regular">
-  Only trust the Vigolium MITM CA on machines you control during testing, and remove it afterward with `vigolium server ca uninstall` — any party holding the CA private key can forge TLS certificates for those clients.
+  Trust the Vigolium MITM CA only on machines you control during testing, and remove it afterward with `vigolium server ca uninstall`. Anyone who holds the CA private key can forge TLS certificates for those clients.
 </Callout>
 
-## Usage Examples
+## Usage examples
 
 ### curl
 
@@ -100,13 +100,13 @@ nuclei -u https://example.com -proxy http://localhost:9003
 
 ### Browser
 
-Configure your browser's HTTP proxy to `localhost:9003`. In most browsers this is under network or proxy settings. For Firefox, go to Settings > Network Settings > Manual proxy configuration and set the HTTP Proxy to `localhost` with port `9003`.
+Set your browser's HTTP proxy to `localhost:9003`. Most browsers have this under network or proxy settings. In Firefox, go to **Settings > Network Settings > Manual proxy configuration** and set the HTTP Proxy to `localhost` with port `9003`.
 
-## Querying Ingested Data
+## Querying ingested data
 
-After routing traffic through the proxy, use the REST API to inspect what was recorded and view any scan findings.
+After you route traffic through the proxy, use the REST API to see what it recorded and any scan findings.
 
-### List HTTP Records
+### List HTTP records
 
 ```bash
 # All records (paginated, default limit=50)
@@ -130,7 +130,7 @@ curl -s "http://localhost:9002/api/http-records?limit=20&offset=40" \
   -H "Authorization: Bearer my-secret-key" | jq .
 ```
 
-### List Findings
+### List findings
 
 ```bash
 # All findings
@@ -150,13 +150,13 @@ curl -s "http://localhost:9002/api/findings?domain=example.com" \
   -H "Authorization: Bearer my-secret-key" | jq .
 ```
 
-### Server Info
+### Server info
 
 ```bash
 curl -s http://localhost:9002/server-info | jq .
 ```
 
-`/server-info` is public — no `Authorization` header needed. Response:
+`/server-info` is public and needs no `Authorization` header. Response:
 
 ```json
 {
