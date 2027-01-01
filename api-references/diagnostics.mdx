@@ -1,12 +1,12 @@
 ---
 title: "Diagnostics API reference"
-description: "System readiness check covering database connectivity, agent provider, third-party tools, and directory configuration."
+description: "Readiness check for the database, agent provider, third-party tools, and directories."
 icon: "stethoscope"
 ---
 
-## GET /api/diagnostics, System readiness check
+## GET /api/diagnostics: System readiness check
 
-Returns a diagnostic report checking database connectivity, agent provider readiness, third-party tools, and directory configuration. Useful for verifying the scanner is ready to operate before starting scans.
+Returns a report on database connectivity, agent provider readiness, third-party tools, and directory configuration. Use it to check that the scanner is ready before you start a scan.
 
 **Auth:** Viewer (requires Bearer token)
 
@@ -63,7 +63,7 @@ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:9002/api/diagnostics 
 
 ### Check statuses
 
-Each individual check returns one of: `ok`, `warning`, `error`.
+Each check returns one of `ok`, `warning`, `error`.
 
 ### Checks performed
 
@@ -73,18 +73,18 @@ Each individual check returns one of: `ok`, `warning`, `error`.
 | `agent` | Yes | Resolves the configured olium provider and confirms credentials are available |
 | `queue` | No | Reports queue depth and error counts |
 | `browser` | No | Checks `agent-browser` binary if enabled in config |
-| `tools.chromium` | No | Resolves the chromium/chrome binary (fallbacks: `chromium-browser`, `google-chrome`, `google-chrome-stable`). On the one-shot CLI paths it also smoke-launches the browser. See the note below |
-| `tools.piolium` | No | Reports whether the optional piolium harness is installed under `~/.piolium` |
+| `tools.chromium` | No | Resolves the chromium/chrome binary (fallbacks: `chromium-browser`, `google-chrome`, `google-chrome-stable`). The one-shot CLI paths also test-launch the browser. See the note below |
+| `tools.piolium` | No | Reports whether the optional piolium install exists under `~/.piolium` |
 | `templates_dir` | No | Verifies prompt templates directory exists and contains `.md` files |
 | `sessions_dir` | No | Verifies agent sessions directory exists and is writable |
 
 <Note>
-**Browser smoke-test on the CLI paths.** On the one-shot CLI paths, `vigolium doctor` and the first-run dependency check, the `tools.chromium` check goes beyond reading the `--version` banner: it *actually launches* the resolved Chromium headless, performing the same DevTools remote-debugging handshake the spider relies on, in an isolated self-cleaning user-data dir, bounded to ~30s. A binary that prints a version but SIGTRAPs / crashes on real launch (seen with some distro Chromium builds) or is missing a runtime shared library is downgraded from `ok` to `warning`, carrying a remedy: run `vigolium doctor --fix --only chrome` to download a working Chrome for Testing, or point `spidering.browser_path` at a working browser. The server `GET /api/diagnostics` endpoint leaves this heavy probe **off** to stay a cheap, poll-safe readout.
+**Browser launch test on the CLI paths.** `vigolium doctor` and the first-run dependency check do more than read the `--version` banner. They *launch* the resolved Chromium headless and perform the same DevTools remote-debugging handshake the spider needs. The launch uses an isolated user-data dir that cleans itself up, and takes at most ~30s. Some distro Chromium builds print a version but crash on a real launch (SIGTRAP), and others lack a runtime shared library. Vigolium downgrades these from `ok` to `warning` and suggests a fix: run `vigolium doctor --fix --only chrome` to download a working Chrome for Testing, or point `spidering.browser_path` at a working browser. The server `GET /api/diagnostics` endpoint **skips** this test, so you can poll it cheaply.
 </Note>
 
 ### CLI equivalent
 
-The same checks are available via the CLI without a running server:
+You can run the same checks from the CLI without a running server:
 
 ```bash
 # Colored console output
@@ -94,4 +94,4 @@ vigolium doctor
 vigolium doctor --json
 ```
 
-The CLI version omits the `queue` check since the queue is only available when the server is running.
+The CLI version omits the `queue` check, because the queue exists only when the server is running.

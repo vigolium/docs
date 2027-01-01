@@ -1,14 +1,14 @@
 ---
 title: "Projects API reference"
-description: "Manage projects for multi-tenant data isolation. All scan data is scoped to a project via project_uuid."
+description: "Manage projects, which keep the data of separate engagements apart. Every scan row carries a project_uuid."
 icon: "folder-open"
 ---
 
-Manage projects for multi-tenant data isolation. All scan data (HTTP records, findings, scopes, scans) is scoped to a project via `project_uuid`.
+Projects keep data apart. Vigolium scopes all scan data (HTTP records, findings, scopes, scans) to a project with `project_uuid`.
 
-> **Note:** These endpoints manage project records themselves. To scope API operations to a specific project, use the `X-Project-UUID` request header on other endpoints.
+> These endpoints manage the project records themselves. To scope other API operations to a project, send the `X-Project-UUID` request header.
 
-## GET /api/projects, List projects
+## GET /api/projects: List projects
 
 Returns all projects with aggregated statistics. Optionally filter by owner UUID.
 
@@ -86,7 +86,7 @@ curl -s 'http://localhost:9002/api/projects?owner=00000000-0000-0000-0000-000000
 
 ---
 
-## POST /api/projects, Create project
+## POST /api/projects: Create project
 
 **Request body:**
 
@@ -122,7 +122,7 @@ curl -s -X POST http://localhost:9002/api/projects \
 
 ---
 
-## GET /api/projects/:uuid, Get project
+## GET /api/projects/:uuid: Get project
 
 Retrieve a single project by UUID with aggregated statistics.
 
@@ -170,9 +170,9 @@ curl -s http://localhost:9002/api/projects/a1b2c3d4-e5f6-7890-abcd-ef1234567890 
 
 ---
 
-## GET /api/projects/:uuid/stats, Get project statistics
+## GET /api/projects/:uuid/stats: Get project statistics
 
-Returns only the aggregate statistics object, for refreshing a dashboard without fetching project metadata.
+Returns only the aggregate statistics object, so you can refresh a dashboard without fetching project metadata.
 
 ```bash
 curl -s http://localhost:9002/api/projects/a1b2c3d4-e5f6-7890-abcd-ef1234567890/stats | jq .
@@ -180,9 +180,9 @@ curl -s http://localhost:9002/api/projects/a1b2c3d4-e5f6-7890-abcd-ef1234567890/
 
 ---
 
-## PUT /api/projects/:uuid, Update project
+## PUT /api/projects/:uuid: Update project
 
-Update fields on an existing project. Only non-empty fields are applied.
+Updates fields on an existing project. Vigolium applies only non-empty fields.
 
 **Request body:**
 
@@ -219,9 +219,9 @@ curl -s -X PUT http://localhost:9002/api/projects/a1b2c3d4-e5f6-7890-abcd-ef1234
 
 ---
 
-## DELETE /api/projects/:uuid, Delete project
+## DELETE /api/projects/:uuid: Delete project
 
-Delete a project by UUID. The default project (`00000000-0000-0000-defa-c01001000001`) cannot be deleted. All data (scans, HTTP records, findings, scopes, source repos, OAST interactions, scan logs) belonging to the deleted project is automatically reassigned to the default project.
+Deletes a project by UUID. You cannot delete the default project (`00000000-0000-0000-defa-c01001000001`). Vigolium moves all data of the deleted project (scans, HTTP records, findings, scopes, source repos, OAST interactions, scan logs) to the default project.
 
 ```bash
 curl -s -X DELETE http://localhost:9002/api/projects/a1b2c3d4-e5f6-7890-abcd-ef1234567890 | jq .

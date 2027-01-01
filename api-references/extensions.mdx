@@ -1,14 +1,14 @@
 ---
 title: "Extensions API reference"
-description: "Manage JavaScript and YAML extensions that add custom scanning logic, including listing, editing, and API docs."
+description: "List, read, and edit the JavaScript and YAML extensions that add custom scanning logic, and search the JS API docs."
 icon: "puzzle-piece"
 ---
 
-Manage JavaScript (`.js`) and YAML (`.vgm.yaml`) extensions that add custom scanning logic. Extensions must be enabled and configured in `vigolium-configs.yaml` under `audit.extensions`.
+Manage JavaScript (`.js`) and YAML (`.vgm.yaml`) extensions that add custom scanning logic. Turn extensions on in `vigolium-configs.yaml` under `audit.extensions`.
 
-## GET /api/extensions, List extensions
+## GET /api/extensions: List extensions
 
-Returns metadata for all loaded extensions. Raw file content is excluded, use `GET /api/extensions/:name` to fetch the content of a specific extension.
+Returns metadata for all loaded extensions, without raw file content. Use `GET /api/extensions/:name` to fetch the content of one extension.
 
 **Query parameters:**
 
@@ -66,7 +66,7 @@ curl -s 'http://localhost:9002/api/extensions?search=xss' | jq .
 }
 ```
 
-When extensions are not configured, returns `extensions_enabled: false` and an empty list.
+When extensions are not configured, it returns `extensions_enabled: false` and an empty list.
 
 ### Declaring tags in extensions
 
@@ -94,7 +94,7 @@ tags:
 
 ---
 
-## GET /api/extensions/:name, Get extension
+## GET /api/extensions/:name: Get extension
 
 Returns full metadata plus raw file content for a single extension, looked up by filename.
 
@@ -136,7 +136,7 @@ curl -s http://localhost:9002/api/extensions/sensitive_header_leak.vgm.yaml | jq
 
 ---
 
-## PUT /api/extensions/:name, Edit extension
+## PUT /api/extensions/:name: Edit extension
 
 Overwrites the content of an extension file identified by its filename (e.g. `reflected_param_scanner.js` or `my_check.vgm.yaml`). The file must already exist as a loaded extension.
 
@@ -186,9 +186,9 @@ curl -s -X PUT http://localhost:9002/api/extensions/ai_xss_scanner.vgm.yaml \
 
 ---
 
-## GET /api/extensions/docs, List JS API functions
+## GET /api/extensions/docs: List JS API functions
 
-Returns the full JS extension API catalog, all built-in `vigolium.*` functions available to extension scripts.
+Returns the full JS extension API catalog: every built-in `vigolium.*` function that extension scripts can call.
 
 **Query parameters:**
 

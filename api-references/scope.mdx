@@ -1,12 +1,12 @@
 ---
 title: "Scope API reference"
-description: "View and update the scope configuration that controls which HTTP records are in scope for scanning."
+description: "View and update the scope configuration, which controls which HTTP records Vigolium scans."
 icon: "crosshairs"
 ---
 
-## GET /api/scope, View scope config
+## GET /api/scope: View scope config
 
-Returns the current scope configuration that controls which HTTP records are in scope for scanning.
+Returns the current scope configuration, which controls which HTTP records Vigolium scans.
 
 ```bash
 curl -s http://localhost:9002/api/scope | jq .
@@ -26,9 +26,9 @@ curl -s http://localhost:9002/api/scope | jq .
 
 ---
 
-## POST /api/scope, Update scope config
+## POST /api/scope: Update scope config
 
-Partially updates the scope configuration. Only provided fields are overwritten. Omitted fields keep their current values. Changes are persisted to the config file on disk.
+Updates part of the scope configuration. Vigolium overwrites only the fields you send and saves the change to the config file on disk.
 
 **Scope rules:**
 

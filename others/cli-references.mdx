@@ -1,10 +1,10 @@
 ---
 title: "CLI references"
-description: "Common usage examples for the vigolium CLI, scanning, agentic runs, ingestion, server, database, and more."
+description: "Common usage examples for the vigolium CLI: scanning, agentic runs, ingestion, server, database, and more."
 icon: "terminal"
 ---
 
-A curated tour of the most common `vigolium` invocations, grouped by command. For the full flag list of any command, run `vigolium <command> --help`. For the same examples in your terminal, run `vigolium --full-example`.
+This page shows the most common `vigolium` commands, grouped by command. For every flag of a command, run `vigolium <command> --help`. For the same examples in your terminal, run `vigolium --full-example`.
 
 ## Top-level commands
 
@@ -18,7 +18,7 @@ vigolium --full-example      # Curated tour of all common usage
 vigolium version             # Build and version info
 ```
 
-`vigolium man` with no command prints an overview with one example per command, and `-j` prints a page as data. It was added in v0.6.2. `vigolium status` makes no network calls and stays under 2 KB with `-j`, so it is the cheap first call for a coding agent.
+`vigolium man` with no command prints an overview with one example per command, and `-j` prints a page as data. It was added in v0.6.2. `vigolium status` makes no network calls and prints less than 2 KB with `-j`, so a coding agent can call it first at little cost.
 
 To check a command line without running it, put it after `--`:
 
@@ -26,34 +26,34 @@ To check a command line without running it, put it after `--`:
 vigolium explain-argv -j -- scan-url https://app.example.com/login --include-stored
 ```
 
-The answer names the canonical command, its targets and how far it reaches (`none`, `line`, `store` or `unbounded`). Nothing is sent.
+The answer names the canonical command, its targets and how far it reaches (`none`, `line`, `store` or `unbounded`). It sends nothing.
 
 ### Exit codes
 
-Since v0.4.5 the exit status is a **table**, not two values:
+Since v0.4.5 there are six exit codes:
 
 | Code | Meaning |
 |-----:|---------|
 | `0` | Success (or `--soft-fail` forced it) |
 | `1` | Error. The command failed to do its job. `error.code` says how (`source_missing`, `export_failed`, `no_targets_in_scope`, `no_targets_reachable`, …) |
-| `2` | Usage error, bad flag, bad value, rejected combination, a search that matched nothing (`module enable`), or a mutation that needed `--force` with no terminal to ask. `error.code: "usage_error"`, except a scan whose `--ext` extension failed to load before any request: `extension_load_failed` |
+| `2` | Usage error: bad flag, bad value, rejected combination, a search that matched nothing (`module enable`), or a mutation that needed `--force` with no terminal to ask. `error.code: "usage_error"`, except when a scan's `--ext` extension fails to load before any request, which is `extension_load_failed` |
 | `3` | `fuzz --fail-on-match` (or `kit secret-scan --fail-on-match` / `kit jwt-crack --fail-on-crack`) matched |
 | `4` | A `--fail-on <severity>` (or `scan diff --fail-on-new <severity>`) gate tripped |
-| `5` | **Incomplete**. The work ran but did not finish. `error.code` is `timed_out`, `budget_exhausted` or `partial` |
+| `5` | **Incomplete.** The work ran but did not finish. `error.code` is `timed_out`, `budget_exhausted` or `partial` |
 
 <Warning>
-  **`3`, `4` and `5` are not failures.** The command ran, wrote its output, and is telling you what it found, the opposite outcome from `1`, where it never got that far. Before v0.4.5 these all returned `1`, so a CI job could not tell "the scanner crashed" from "the scanner worked and found a critical". Branch on them separately: treating every non-zero as breakage either ignores real outages or reports every finding as one.
+  **`3`, `4` and `5` are not failures.** The command ran, wrote its output, and is telling you what it found. With `1`, it never got that far. Before v0.4.5 these all returned `1`, so a CI job could not tell "the scanner crashed" from "the scanner worked and found a critical". Handle them separately. If you treat every non-zero code the same, you either ignore real outages or report every finding as one.
 </Warning>
 
 <Note>
-  **`5` is the agent-run outcome (v0.5.3).** `agent autopilot` / `swarm` / `audit` exit `5` when the run stopped short of finishing: a `--max-duration` stop, a `--max-commands` / `--token-budget` / `--max-cost-usd` budget exhausted, or an audit in which some drivers failed. `agent query` and `agent triage` exit `5` past `--max-duration`. The run still finalized, summary, triage and transcript were all written, so read the results rather than retrying blind.
+  **`5` is the agent-run outcome (v0.5.3).** `agent autopilot` / `swarm` / `audit` exit `5` when the run stopped early: a `--max-duration` stop, an exhausted `--max-commands` / `--token-budget` / `--max-cost-usd` budget, or an audit in which some drivers failed. `agent query` and `agent triage` exit `5` past `--max-duration`. The run still wrote its summary, triage and transcript, so read the results before you retry.
 
-  A **native** scan that is merely partial still exits `0`; read `completeness` and `stop_reason` on the scan document instead. `scan wait --fail-on-partial` is the opt-in that turns that into a `5`.
+  A **native** scan that is only partial still exits `0`. Read `completeness` and `stop_reason` on the scan document instead. To get a `5` for it, use `scan wait --fail-on-partial`.
 </Note>
 
-`--fail-on <info|suspect|low|medium|high|critical>` works on `scan`, `scan-url`, `scan-request`, and `run`, and **output is always written first**. The gate only changes the exit code. Under `-P/--parallel` the gate is evaluated per child, and the parent batch fails only when every target fails.
+`--fail-on <info|suspect|low|medium|high|critical>` works on `scan`, `scan-url`, `scan-request`, and `run`. **Vigolium always writes the output first**, and the gate changes only the exit code. Under `-P/--parallel`, each child evaluates the gate, and the parent batch fails only when every target fails.
 
-The global `--soft-fail` flag forces an exit code of `0` even when a command fails (the error is still printed to stderr), and overrides `--fail-on`. It keeps a failing `vigolium` call from interrupting the wrapping script or CI pipeline:
+The global `--soft-fail` flag forces exit code `0` even when a command fails (the error still prints to stderr), and overrides `--fail-on`. It keeps a failing `vigolium` call from stopping a script or CI pipeline:
 
 ```bash
 vigolium scan -t https://example.com --soft-fail
@@ -61,33 +61,33 @@ vigolium scan -t https://example.com --soft-fail
 
 ### Global flags
 
-These work on every command (run `vigolium --help` for the authoritative list):
+These work on every command (run `vigolium --help` for the current list):
 
 | Flag | What it does |
 |---|---|
-| `-j, --json` | Machine-readable JSON for agent / programmatic use (compact bodies; pairs with `--fields` / `--compact` / `--full-body`). Every command emits the [same envelope](/getting-started/cheat-sheet#the-json-envelope) |
+| `-j, --json` | Machine-readable JSON for agents and scripts (compact bodies). Works with `--fields` / `--compact` / `--full-body`. Every command emits the [same envelope](/getting-started/cheat-sheet#the-json-envelope) |
 | `--pretty` | Indent the `-j` document for reading. Since v0.5.3 `-j` is **compact (one line) by default**. Env: `VIGOLIUM_JSON_PRETTY=1`. `--watch` stays one compact document per line |
-| `--json-legacy-keys` | Restore the pre-envelope row aliases (`records`, `findings`, `scans`, `rows`, `stats`) alongside `items`, and flatten a single-object answer back to the top level. Since v0.4.6 they are **off by default**. They shipped a second full copy of every row on the wire. Env: `VIGOLIUM_JSON_LEGACY_KEYS=1` |
+| `--json-legacy-keys` | Restore the pre-envelope row aliases (`records`, `findings`, `scans`, `rows`, `stats`) alongside `items`, and flatten a single-object answer back to the top level. **Off by default** since v0.4.6, because they sent a second full copy of every row. Env: `VIGOLIUM_JSON_LEGACY_KEYS=1` |
 | `--max-output-bytes <n>` | *(read commands, with `-j`)* Cap the document at N bytes by dropping whole trailing items. The JSON stays valid and gains an `output_budget` object naming how many items came back, how many were omitted, and the next `--offset`. `0` = unlimited. Since v0.5.5 also on `fuzz`, `replay`, `endpoints`, `params`, `log ls`, `hosts` and `dns` |
-| `--fields <list>` | *(read commands, with `-j`)* Restrict each row to these keys. Since v0.5.5 the names are a **shared vocabulary** across commands, aliases (`status`, `length`, `title`) are accepted and emitted under the name you passed, and an unknown name is an **error with the nearest match suggested**, never a silent drop. New keys: `uuid_short`, `response_headers` |
-| `--usage` | *(any command, v0.5.5)* Print that command's flags, one line each, and exit. With `-j` it prints the [`schema flags`](#vigolium-schema-the-generated-contract) document, the same list as data |
-| `-S, --stateless` | Run against a throwaway/standalone database. Since v0.4.5 it means the same thing on **every** command, and is accepted as a harmless no-op where it has none |
+| `--fields <list>` | *(read commands, with `-j`)* Restrict each row to these keys. Since v0.5.5 all commands **share the same names**. Aliases (`status`, `length`, `title`) work, and the output uses the name you passed. An unknown name is an **error that suggests the nearest match**. New keys: `uuid_short`, `response_headers` |
+| `--usage` | *(any command, v0.5.5)* Print that command's flags, one line each, and exit. With `-j` it prints the [`schema flags`](#vigolium-schema-the-generated-contract) document, which is the same list as data |
+| `-S, --stateless` | Run against a temporary/standalone database. Since v0.4.5 it means the same thing on **every** command, and does nothing where it has no meaning |
 | `--events ndjson` | *(scan / run / scan-url / scan-request)* Stream machine events on stdout while the scan runs |
 | `-v, --verbose` / `--debug` | Verbose logging / debug-level logging (debug also prints outgoing HTTP request lines) |
 | `--silent` | Suppress everything except findings |
 | `--dump-traffic` | Print every request/response pair to stderr, Burp-style (bypasses the logger) |
 | `--log-file <path>` | Write all log output to a file, in JSON |
-| `--color auto\|always\|never` | Since v0.5.3 colour is **automatic**, not always on: `auto` emits ANSI only when stdout *and* stderr are both terminals. `-j` and `--events` force `never`. `NO_COLOR`, `FORCE_COLOR` and `CLICOLOR_FORCE` are honoured under `auto` |
+| `--color auto\|always\|never` | Since v0.5.3 colour is **automatic**, not always on. `auto` emits ANSI only when stdout *and* stderr are both terminals. `-j` and `--events` force `never`. `auto` honours `NO_COLOR`, `FORCE_COLOR` and `CLICOLOR_FORCE` |
 | `--no-color` | Same as `--color=never` (also honoured via `NO_COLOR`) |
 | `--width <n>` | Maximum column width for table output (default `70`) |
-| `-o, --output <path>` | *(read commands, with `-j`)* Write the result document to a file and print a receipt instead; `-` forces stdout. See [Saving a `-j` result](#saving-a-j-result-to-a-file) |
-| `--read-only` | Open the database without modifying it, no directory creation, no journal-mode change, no WAL checkpoint, and no `-wal`/`-shm` siblings left behind. Read commands only (exit `2` elsewhere). Use it when the source file is evidence |
+| `-o, --output <path>` | *(read commands, with `-j`)* Write the result document to a file and print a receipt instead. `-` forces stdout. See [Saving a `-j` result](#saving-a-j-result-to-a-file) |
+| `--read-only` | Open the database without modifying it: no directory creation, no journal-mode change, no WAL checkpoint, and no leftover `-wal`/`-shm` files. Read commands only (exit `2` elsewhere). Use it when the source file is evidence |
 | `--config <path>` / `--db <path>` | Override the config file / SQLite database path |
 | `--project-uuid` / `--project-name` | Scope every operation to a project (see [Projects](/others/projects)) |
 | `--scan-uuid <uuid>` | Pin the scan UUID for this session. Use it to sync results across nodes |
 | `--proxy <url>` | Route all requests through an HTTP/SOCKS5 proxy |
 | `--format <list>` | Output format(s), comma-separated: `console`, `jsonl`, `html`, `report`, `pdf`, `markdown` (`md`), `sarif`, `csv`, `junit`, `github`, `sqlite` (needs `-S`), `fs`. Since v0.5.3 `import` and `js` use this global flag instead of local ones of their own. Since v0.5.5 the read commands also take **`tsv`**. See below |
-| `--format tsv` | *(v0.5.5, on `traffic`, `finding`, `endpoints`, `params`, `hosts`, `dns`)* One tab-separated row per item, header line first (`--no-header` omits it). Pair it with `--fields` to pick the columns and their order. This is the shape to pipe into `cut`, `awk`, `sort` or a spreadsheet without a JSON parser in the way |
+| `--format tsv` | *(v0.5.5, on `traffic`, `finding`, `endpoints`, `params`, `hosts`, `dns`)* One tab-separated row per item, header line first (`--no-header` omits it). Use `--fields` to pick the columns and their order. You can pipe this into `cut`, `awk`, `sort` or a spreadsheet without a JSON parser |
 | `--ext <file>` / `--ext-dir <dir>` | Load a JavaScript extension / override the extension directory |
 | `--mem-limit <size>` | Soft heap ceiling (`GOMEMLIMIT`) for scans: empty = auto (⅓ of RAM, scaled down by `-P/--parallel`), `off`, or an explicit `6GiB` / `50%`. An existing `GOMEMLIMIT` env var wins. |
 | `--force` | Skip confirmation prompts |
@@ -96,60 +96,60 @@ These work on every command (run `vigolium --help` for the authoritative list):
 
 <Note>
 {/* doccheck: skip */}
-Mistype a long flag and Vigolium suggests the nearest match instead of a bare "unknown flag" error, e.g. `--module` yields `unknown flag: --module. Did you mean --modules? (run 'vigolium scan --help' for all flags)`. Added in v0.3.0. Since v0.4.7 a short name has to be within **one** edit of a candidate before it is offered, and a name with no near match points at the command's help rather than inventing one, `--url` used to be answered with "did you mean `--all`?".
+If you mistype a long flag, Vigolium suggests the nearest match. For example, `--module` yields `unknown flag: --module. Did you mean --modules? (run 'vigolium scan --help' for all flags)`. Added in v0.3.0. Since v0.4.7 a short name must be within **one** edit of a candidate. A name with no near match points you to the command's help. Before, `--url` got the answer "did you mean `--all`?".
 </Note>
 
 ### Error codes under `-j`
 
-A failed command under `-j` writes a parseable object to stdout and exits non-zero. Branch on `error.code`, never on the message. It is a **closed set**, shared with the REST API, and values are added but never re-worded. Print the authoritative enum with [`vigolium schema error`](#vigolium-schema-the-generated-contract).
+With `-j`, a failed command writes a parseable object to stdout and exits non-zero. Check `error.code`, never the message. The codes are a **fixed list** shared with the REST API. New releases may add values but never rename them. Print the full list with [`vigolium schema error`](#vigolium-schema-the-generated-contract).
 
-The ones worth branching on:
+These are the ones to handle:
 
 | `error.code` | Exit | What it means |
 |---|---:|---|
 | `usage_error` | `2` | Bad flag, bad value, rejected combination. The message lists the valid set |
-| `extension_load_failed` | `2` | A `--ext` extension failed to load. The scan was refused **before any request**. `--ext-allow-failures` scans without it |
+| `extension_load_failed` | `2` | A `--ext` extension failed to load. Vigolium refused the scan **before any request**. `--ext-allow-failures` scans without it |
 | `source_missing` | `1` | Nothing at the pinned `--db` path. **Nothing is created** |
 | `source_unreadable` | `1` | Not a database, or corrupt |
-| `source_incompatible` | `1` | Valid SQLite that is **not** a Vigolium store. You are pointed at the wrong file. No tables are added to it |
+| `source_incompatible` | `1` | Valid SQLite that is **not** a Vigolium store, so you probably chose the wrong file. Vigolium adds no tables to it |
 | `no_targets_in_scope` | `1` | Scope refused **every** target, and no request was sent. The message names each target, the rule that refused it, and the config key to fix |
 | `no_targets_reachable` | `1` | Every admitted target failed its reachability preflight. `--skip preflight` disables the check |
 | `record_not_found` | `1` | *(`traffic body`/`headers`)* No record carries that `--uuid` |
 | `body_unavailable` | `1` | *(same)* The record exists, but that side was never captured |
-| `body_decode_failed` | `1` | *(same)* The announced encoding could not be undone, try `--representation stored` |
+| `body_decode_failed` | `1` | *(same)* Vigolium could not undo the announced encoding. Try `--representation stored` |
 | `body_incomplete` | `1` | *(same)* Only a prefix is available. `--allow-incomplete` takes it anyway |
 | `export_failed` | `1` | The run finished but a requested artifact was not written. **Retry the export, not the scan** |
 | `pdf_failed` | `1` | The more specific `export_failed`: the headless-Chrome PDF render failed |
-| `config_invalid` | `1` | *(`config validate`, and any run with a broken `--config`)* A setting breaks or silently weakens scans |
+| `config_invalid` | `1` | *(`config validate`, and any run with a broken `--config`)* A setting breaks scans, or weakens them without a warning |
 | `lint_failed` | `1` | *(`ext lint`, `auth lint`)* The file has errors. The document still lists every issue with line and column |
 | `login_failed` | `1` | *(`auth load`, `auth check`, a scan with `--require-auth`)* The login flow did not authenticate |
 | `not_ready` | `1` | *(`doctor`)* The environment is not ready. `--strict` also exits `1` on `degraded` |
 | `not_found` | `1` | No such project, scan, skill or schema. `project use <unknown-uuid>` creates nothing. Pass `--create` |
 | `scan_not_found` | `1` | *(`scan status` / `wait` / `diff`)* No scan row carries that UUID |
 | `scan_abandoned` | `1` | *(`scan wait`)* The row says `running` but nothing has written for 2 minutes, or its process is gone |
-| `wait_timeout` | `1` | *(`scan wait`)* `--timeout` elapsed (default `30m`; `0` waits forever) |
+| `wait_timeout` | `1` | *(`scan wait`)* `--timeout` elapsed (default `30m`, `0` waits forever) |
 | `gate_tripped` | `4` | A `--fail-on <severity>` gate matched. Output was written first |
-| `budget_exhausted` | `5` | *(agent runs)* `--max-commands`, `--token-budget` or `--max-cost-usd` ran out. The run still finalized |
+| `budget_exhausted` | `5` | *(agent runs)* `--max-commands`, `--token-budget` or `--max-cost-usd` ran out. The run still wrote its results |
 | `timed_out` | `5` | The work ran past `--max-duration` and stopped |
 | `partial` | `5` | The work ran but did not cover everything it was asked to |
 | `output_too_large` | `1` | The document could not be produced within `--max-output-bytes` |
 | `failed` | `1` | Everything else |
 
 <Warning>
-  **A requested artifact that was never written fails the run (v0.5.0).** An export failure, an unwritable `-o`, a query that failed mid-stream, used to exit `0`, report `scan.finished status=completed` and leave no file: three success signals at once. `scan`, `run`, `scan-url`, `scan-request` and an agentic `-S` run now exit `1` with `error.code: "export_failed"`.
+  **If Vigolium can't write an artifact you asked for, the run fails (v0.5.0).** An export failure, an unwritable `-o`, or a query that failed mid-stream used to exit `0`, report `scan.finished status=completed` and leave no file. `scan`, `run`, `scan-url`, `scan-request` and an agentic `-S` run now exit `1` with `error.code: "export_failed"`.
 
-  **`export_failed` outranks `gate_tripped`.** The gate's whole premise is that the output was written before the code was chosen. When it wasn't, exit `4` would send a CI job to read a file that does not exist. Each `--format` is attempted independently, so with `--format jsonl,sqlite` one of them may well be on disk, the **Exports** summary on stderr lists the ones that landed. The findings reached the database either way.
+  **`export_failed` outranks `gate_tripped`.** The gate assumes that the output already exists. If it doesn't, exit `4` would send a CI job to read a missing file. Vigolium tries each `--format` independently, so with `--format jsonl,sqlite` one of them may be on disk. The **Exports** summary on stderr lists the files it wrote. The findings are in the database either way.
 </Warning>
 
 <Warning>
-  **A wrong `--db` path errors as of v0.4.7. It no longer reads as empty.** Opening a database used to create it, so a pure read against a typo'd or not-yet-scanned path returned `{"total":0,"items":[]}` with exit `0`, the same answer as a target nobody had scanned, and pointing `--db` at another tool's SQLite file wrote Vigolium's tables into it. Both now refuse, on `finding`, `traffic`, `traffic body`, `traffic headers`, `db list`, `db stats`, `db export`, `log`, `log ls` and `export`.
+  **A wrong `--db` path is an error as of v0.4.7.** Opening a database used to create it. A read against a mistyped or not-yet-scanned path returned `{"total":0,"items":[]}` with exit `0`, the same answer as a target nobody had scanned. Pointing `--db` at another tool's SQLite file wrote Vigolium's tables into it. Vigolium now refuses both, on `finding`, `traffic`, `traffic body`, `traffic headers`, `db list`, `db stats`, `db export`, `log`, `log ls` and `export`.
 
-  `replay` and `fuzz` are exempt: they send traffic and record what they send, so bringing a store into being is a legitimate outcome for them. The built-in default database is also still created on first use.
+  `replay` and `fuzz` are exempt. They record the traffic they send, so they may create a store. Vigolium also still creates the built-in default database on first use.
 </Warning>
 
 ### `vigolium schema`: the generated contract
 
-Added in v0.5.3. Every shape above is published as **JSON Schema (draft 2020-12)**, reflected from the same Go types the commands emit, so a driver can validate what it parses instead of trusting this page.
+Added in v0.5.3. Vigolium publishes every shape above as **JSON Schema (draft 2020-12)**, generated from the same Go types the commands emit. Your script can validate what it parses against it.
 
 ```bash
 vigolium schema                          # what has a schema: commands, event types, error, documents
@@ -162,7 +162,7 @@ vigolium schema plan                     # the scan plan (scan --dry-run, the sc
 vigolium schema all > vigolium.schema.json
 ```
 
-v0.5.5 adds the two views that describe the *tool* rather than its output:
+v0.5.5 adds two views that describe the *tool* and not its output:
 
 ```bash
 vigolium schema flags fuzz -j            # one entry per flag: name, shorthand, type, default, inherited
@@ -171,21 +171,21 @@ vigolium schema storage                  # every table of the DB this invocation
 vigolium schema storage http_records -j  # one table: columns, row count, -j field names
 ```
 
-- **`schema flags <command>`** takes the command path without `vigolium` (`schema flags traffic body`). `--usage` on any command prints the same thing, and under `-j` prints this exact document, so a driver can discover a command's flags without scraping `--help`.
-- **`schema storage [table]`** maps the database: tables, columns, row counts, what each table holds, and the `-j` field a column surfaces as **where the two names differ** (`http_records.hostname` is `host` in `traffic -j`). It reads whichever store the invocation would read, the project DB, `--db`, or `$VIGOLIUM_DB_PATH`.
+- **`schema flags <command>`** takes the command path without `vigolium` (`schema flags traffic body`). `--usage` on any command prints the same thing, and with `-j` prints this exact document. A script can read a command's flags without parsing `--help`.
+- **`schema storage [table]`** describes the database: tables, columns, row counts, and what each table holds. It also gives the `-j` field for a column **where the two names differ** (`http_records.hostname` is `host` in `traffic -j`). It reads the store the command would read: the project DB, `--db`, or `$VIGOLIUM_DB_PATH`.
 
 <Note>
-  `schema storage` exists for the cases where SQL is the only way. Prefer the read commands: they apply project scoping, the severity and record-kind vocabulary, and the `-j` envelope that `--fields` and `--max-output-bytes` act on. A raw `SELECT` gets none of that.
+  Use `schema storage` only when you need SQL. The read commands are better in most cases, because they apply project scoping, the severity and record-kind names, and the `-j` envelope that `--fields` and `--max-output-bytes` act on. A raw `SELECT` has none of that.
 </Note>
 
-- Without `-j` the output is the **bare schema**, ready to hand to a validator. With `-j` it is the usual envelope, whose `items` are `{name, kind, envelope_kind, description, schema}`.
-- Command schemas pin `schema_version` (`2`), `command`, `ok: true` and `kind`. A mutation's schema also requires `changed` and `action`.
-- Objects are **closed** (`additionalProperties: false`), so a key the schema does not name is a contract change rather than a silent addition. Keys marked optional are omitted when empty.
-- `--fields` may drop any item key, and `--json-legacy-keys` documents sit outside the contract.
+- Without `-j` the output is the **bare schema**, which you can pass to a validator. With `-j` it is the usual envelope, whose `items` are `{name, kind, envelope_kind, description, schema}`.
+- Command schemas fix `schema_version` (`2`), `command`, `ok: true` and `kind`. A mutation's schema also requires `changed` and `action`.
+- Objects are **closed** (`additionalProperties: false`), so a key that the schema does not name is a contract change. Vigolium omits keys marked optional when they are empty.
+- `--fields` may drop any item key, and the contract does not cover `--json-legacy-keys` documents.
 - The same files are committed under [`docs/schema/`](https://github.com/vigolium/vigolium/tree/main/docs/schema) in the main repository, and a test fails when they drift from the code.
 
 <Note>
-  **Gate on the contract at startup, not on a parse error in production.** `vigolium schema command <name>` is the strong form; `vigolium version --json` remains the cheap one. It reports `schema_version` and `db_schema_version` without printing a schema.
+  **Check the contract at startup, before a parse error finds the problem in production.** `vigolium schema command <name>` is the full check. `vigolium version --json` is the cheap one. It reports `schema_version` and `db_schema_version` without printing a schema.
 </Note>
 
 ## Scanning
@@ -281,34 +281,34 @@ vigolium scan -t https://example.com --dry-run
 ```
 
 <Warning>
-  **`scan` and `run` no longer fall back to the database on their own (v0.5.3).** With no `-t` / `-T` / `-i` / stdin they exit `2`, and the message names the database and project a rescan would touch. Pass **`--all-records`** to rescan every HTTP record in the active project. It cannot be combined with `-t`, `-T`, `-i` or `-S` (exit `2`).
+  **`scan` and `run` no longer fall back to the database on their own (v0.5.3).** With no `-t` / `-T` / `-i` / stdin they exit `2`, and the message names the database and project a rescan would touch. Pass **`--all-records`** to rescan every HTTP record in the active project. You cannot combine it with `-t`, `-T`, `-i` or `-S` (exit `2`).
 
-  On an interactive terminal the bare form still rescans for one release, with a deprecation warning. Under `-j`, `--events`, or when stdout or stderr is not a terminal, it is **already** an error, so a CI job or agent harness sees the new behavior today.
+  On an interactive terminal the bare form still rescans for one release, with a deprecation warning. With `-j`, with `--events`, or when stdout or stderr is not a terminal, it is **already** an error, so CI jobs and agents see the new behavior today.
 
-  **`vigolium scan <uuid>` exits `2`** as a mistyped subcommand rather than treating the UUID as a target.
+  **`vigolium scan <uuid>` exits `2`** as a mistyped subcommand. Vigolium does not treat the UUID as a target.
 </Warning>
 
 <Warning>
-  **A scan that cannot reach anything is now an error, not a clean empty result.**
+  **A scan that cannot reach anything is now an error, not an empty result.**
 
-  - **Scope admission** runs before a single request leaves, with the same matcher the scan then enforces. If **every** target is refused: exit `1`, `error.code: "no_targets_in_scope"`, nothing sent. The message names each target with the rule that refused it (`scope.host.include`, `scope.host.exclude`, `scope.path.include`, `scope.path.exclude`, `scope.cli_origin_mode`, `static_file`) and the config key to fix. If *some* are refused the rest are scanned, the scan is `partial` with reason `targets_out_of_scope`, and the exit code stays `0`.
-  - **Reachability preflight** then sends one GET per admitted target. If none answer: exit `1`, `error.code: "no_targets_reachable"`. `--skip preflight` disables the check.
-  - `scan-url` / `scan-request` **enforce scope without `-S`** as of v0.5.3; `--ignore-scope` scans a target the scope refuses. REST `POST /api/scan-url` and `/api/scan-request` answer **422** with `details: "no_targets_in_scope"` rather than accepting a scan that would do nothing.
+  - **Scope admission** runs before Vigolium sends any request, with the same matcher the scan then enforces. If it refuses **every** target, the scan sends nothing and exits `1` with `error.code: "no_targets_in_scope"`. The message names each target with the rule that refused it (`scope.host.include`, `scope.host.exclude`, `scope.path.include`, `scope.path.exclude`, `scope.cli_origin_mode`, `static_file`) and the config key to fix. If it refuses *some* targets, Vigolium scans the rest, the scan is `partial` with reason `targets_out_of_scope`, and the exit code stays `0`.
+  - **Reachability preflight** then sends one GET per admitted target. If none answer, the scan exits `1` with `error.code: "no_targets_reachable"`. `--skip preflight` turns the check off.
+  - `scan-url` / `scan-request` **enforce scope without `-S`** as of v0.5.3. `--ignore-scope` scans a target the scope refuses. REST `POST /api/scan-url` and `/api/scan-request` answer **422** with `details: "no_targets_in_scope"` and do not accept a scan that would do nothing.
 
-  Both verdicts land on the scan row as the `preflight` phase outcome, and `scan.started` / `scan.finished` carry `targets_admitted` and `targets_rejected`.
+  The scan row stores both verdicts as the `preflight` phase outcome, and `scan.started` / `scan.finished` carry `targets_admitted` and `targets_rejected`.
 </Warning>
 
-**Request budgets.** `--max-requests` stops the scan after N requests to the targets (`0` = unlimited), and `--max-requests-per-host` does the same per host; config keys `scanning_pace.max_requests` and `scanning_pace.max_requests_per_host`. The cap is exact for gated traffic, the browser crawl is held to it within 500 ms, and **nuclei is not counted** (`request_cap_enforcement` on `scan.started` says so). A scan the budget stops is `partial` with `stop_reason: request_budget`. `--max-per-host` now defaults to `40` everywhere.
+**Request budgets.** `--max-requests` stops the scan after N requests to the targets (`0` = unlimited), and `--max-requests-per-host` does the same per host. The config keys are `scanning_pace.max_requests` and `scanning_pace.max_requests_per_host`. The cap is exact for gated traffic. The browser crawl may run over by up to 500 ms, and **nuclei is not counted** (`request_cap_enforcement` on `scan.started` says so). A scan the budget stops is `partial` with `stop_reason: request_budget`. `--max-per-host` now defaults to `40` everywhere.
 
-The repeatable "opaque" flags, `-H/--header`, `--auth`, `--auth-file`, `-t/--target`, `-T/--target-file`, `--spec-header`, and `--cookie`, take each value **verbatim**: commas are **literal**, not separators. So a target URL with a query like `?ids=1,2,3`, or a header/cookie whose value contains a comma, survives intact. To pass several values, **repeat the flag** (`-t https://a -t https://b`) rather than comma-joining them.
+These repeatable flags take each value **verbatim**: `-H/--header`, `--auth`, `--auth-file`, `-t/--target`, `-T/--target-file`, `--spec-header`, and `--cookie`. Commas are **literal**, not separators, so a target URL with `?ids=1,2,3` or a header with a comma in its value works. To pass several values, **repeat the flag** (`-t https://a -t https://b`).
 
-**Speed control, WAF-aware pacing.** The per-host rate limiter now **proactively pre-throttles** a host the first time earlier-phase traffic fingerprints it behind a recognized CDN/WAF edge (CloudFront, Cloudflare, Akamai, Imperva/Incapsula, Sucuri, or Azure Front Door, detected from headers on ordinary 200s), dropping that host's concurrency to `MaxPerHost/4` and ramping back up on healthy responses. This keeps an aggressive active phase from bursting the edge into a rate-based block that would hide findings. A one-time-per-host `[waf-pacing-armed]` notice prints the drop (e.g. `40→10`) to stderr and the session log. `--no-waf-pacing` disables this **proactive** pacing; the **reactive** back-off after a *confirmed* WAF block still applies. It's a Speed Control flag, available on `scan` / `scan-url` / `scan-request` / `run` / `ingest`.
+**Speed control: WAF-aware pacing.** The per-host rate limiter **slows down in advance** the first time earlier traffic shows that a host is behind a known CDN/WAF edge. It recognizes CloudFront, Cloudflare, Akamai, Imperva/Incapsula, Sucuri, and Azure Front Door from headers on ordinary 200s. It drops that host's concurrency to `MaxPerHost/4` and raises it again on healthy responses. Otherwise a fast active phase could trigger a rate-based block that hides findings. A `[waf-pacing-armed]` notice prints the drop (e.g. `40→10`) once per host to stderr and the session log. `--no-waf-pacing` turns off only this proactive pacing. Vigolium still backs off after a *confirmed* WAF block. The flag works on `scan` / `scan-url` / `scan-request` / `run` / `ingest`.
 
-**Discovery, alternate-port sweep.** `--port-sweep-ports` overrides the alternate HTTP(S) ports swept on the CLI target hosts (comma-separated). The sweep runs when `--intensity deep` is set or `--follow-subdomains` is on, so a host reachable on `8080`/`8443` (or any port you list) is discovered and scanned alongside the standard `80`/`443`.
+**Discovery: alternate-port sweep.** `--port-sweep-ports` sets the alternate HTTP(S) ports to sweep on the CLI target hosts (comma-separated). The sweep runs with `--intensity deep` or `--follow-subdomains`. Vigolium then finds and scans a host on `8080`/`8443` (or any port you list) as well as on `80`/`443`.
 
 ### Pace: per-phase rate limits
 
-The three speed dials, `-c/--concurrency`, `--rate-limit`, `--max-per-host`, each take an **optional phase qualifier** (v0.4.5), repeatable and mixable with the bare form:
+The three speed flags, `-c/--concurrency`, `--rate-limit`, and `--max-per-host`, each take an **optional phase qualifier** (v0.4.5). You can repeat them and mix them with the bare form:
 
 ```bash
 # Cap the nuclei phase without capping the native modules, which pace themselves
@@ -318,17 +318,17 @@ vigolium scan -t https://example.com --rate-limit known-issue-scan=20
 vigolium scan -t https://example.com --rate-limit 50 --rate-limit kis=20
 ```
 
-Qualifiers accept the same phase aliases `--only`/`--skip` do (`kis`, `cve`, `deparos`, `dast`, …). Resolution per phase is **phase-scoped, then global, then strategy/config default**. A qualifier naming a phase the run doesn't execute warns loudly rather than failing. A cap you believe is in force and isn't is worse than an error.
+Qualifiers accept the same phase aliases as `--only`/`--skip` (`kis`, `cve`, `deparos`, `dast`, …). For each phase, the **phase qualifier wins, then the global value, then the strategy/config default**. If a qualifier names a phase the run doesn't execute, Vigolium prints a warning and continues, so you know the cap has no effect.
 
 <Warning>
   **The default is 100 requests per second per server and 500 in all (v0.6.2).** A rate you set, with the flag or in the config, is one limit for the whole scan, even if it is 100. `--rate-limit 0` turns the limit off, and a negative value exits `2`. See [Rate limit](/getting-started/configuration#rate-limit).
 </Warning>
 
-Under `--events ndjson`, `scan.started` reports the `pace` that actually applied plus a `phase_pace` table for any phase that differs, so you can **assert** what was in force rather than inferring it from the flags you passed.
+With `--events ndjson`, `scan.started` reports the `pace` that applied plus a `phase_pace` table for any phase that differs. You can **check** what was in force without working it out from the flags you passed.
 
 ### Machine event stream
 
-`--events ndjson` on `scan` / `run` / `scan-url` / `scan-request` writes one JSON object per line to **stdout** while the scan runs. The human console keeps stderr byte-for-byte unchanged, so `2>/dev/null` yields clean NDJSON with zero non-JSON lines, and an interactive operator sees no difference.
+`--events ndjson` on `scan` / `run` / `scan-url` / `scan-request` writes one JSON object per line to **stdout** while the scan runs. The human console on stderr does not change, so `2>/dev/null` gives you clean NDJSON, and a person at the terminal sees no difference.
 
 ```bash
 vigolium scan -t https://example.com --events ndjson 2>/dev/null | jq -c .
@@ -348,47 +348,47 @@ vigolium scan -t https://example.com --events ndjson 2>/dev/null | jq -c .
 {"v":1,"ts":"…","seq":11,"scan_uuid":"…","type":"scan.finished","status":"completed","stop_reason":"","duration_ms":903000,"findings_by_severity":{"high":3,"medium":11},"records_written":4820,"module_errors":3,"exports":[…]}
 ```
 
-The full vocabulary is **20 types**. Print the generated schema for any of them with [`vigolium schema event <type>`](#vigolium-schema-the-generated-contract), `vigolium schema event` alone gives every line as a `oneOf` keyed on `type`.
+There are **20 event types**. Print the generated schema for any of them with [`vigolium schema event <type>`](#vigolium-schema-the-generated-contract). `vigolium schema event` alone gives every line as a `oneOf` keyed on `type`.
 
-| Type | Read it for |
+| Type | What it tells you |
 |---|---|
-| `scan.started` | The canonical `phases[]` the aliases resolved to, the `db_path` to query afterwards, the `pace` and `budgets` that actually applied, and `targets_admitted` / `targets_rejected` from scope admission |
+| `scan.started` | The canonical `phases[]` the aliases resolved to, the `db_path` to query afterwards, the `pace` and `budgets` that applied, and `targets_admitted` / `targets_rejected` from scope admission |
 | `scan.plan` | **Always the second line**, before any request. Its `plan` is the object [`--dry-run`](#planning-a-scan-without-sending-anything) prints, with `scan_uuid` set |
-| `scan.setup` | A first-run dependency is being fetched (`component` = `chromium` / `nuclei-templates`, `state` = `started` / `finished` / `failed`). Progress itself goes to stderr, so a cold machine's first `--events` run is still clean NDJSON |
-| `phase.started` / `phase.finished` | Phase boundaries. `finished` carries `status`, `duration_ms`, `requests_sent`, `findings`, plus `reasons` and `limits` naming what curtailed it |
-| `phase.progress` | Liveness. `requests_sent` every 5s is the real slope. A crawl that is working versus one that is wedged. `done` / `total` / `unit` when the phase can count itself |
-| `finding.new` | Metadata only. Evidence lives in `db_path`; query it with `finding -j --with-records` afterwards |
-| `module.error` | One module errored, timed out or panicked; `count` aggregates repeats. The scan carries on, and the total lands on the scan row as `module_errors` |
+| `scan.setup` | Vigolium is fetching a first-run dependency (`component` = `chromium` / `nuclei-templates`, `state` = `started` / `finished` / `failed`). Progress goes to stderr, so a new machine's first `--events` run is still clean NDJSON |
+| `phase.started` / `phase.finished` | Phase boundaries. `finished` carries `status`, `duration_ms`, `requests_sent`, `findings`, plus `reasons` and `limits` that say what cut it short |
+| `phase.progress` | Progress. `requests_sent` every 5s tells a working crawl from a stuck one. `done` / `total` / `unit` when the phase can count itself |
+| `finding.new` | Metadata only. Evidence is in `db_path`. Query it with `finding -j --with-records` afterwards |
+| `module.error` | One module errored, timed out or panicked. `count` adds up repeats. The scan carries on, and the scan row stores the total as `module_errors` |
 | `extension.failed` | A JS/YAML extension failed to load or threw. `explicit: true` means it came from `--ext`, which **aborts the scan** unless `--ext-allow-failures` is set |
-| `waf.block` | The edge started filtering. Results for that host are **incomplete**. Do not read a thin surface as a clean target |
-| `waf.pacing` | Vigolium slowed itself down on purpose. Attribute the slowdown here, not to the target |
+| `waf.block` | The edge started filtering. Results for that host are **incomplete**. Do not read a short result as a clean target |
+| `waf.pacing` | Vigolium slowed down on purpose. The target did not cause this slowdown |
 | `host.dead` / `host.quarantined` / `host.recovered` | The per-`host:port` circuit breaker opened, tripped or closed again. A quarantined host stops receiving traffic until it recovers |
-| `auth.relogin` / `auth.session_suspect` | A session was detected as logged out and re-authenticated mid-scan (`ok` says whether it worked), or looks suspect but was kept |
+| `auth.relogin` / `auth.session_suspect` | Vigolium found a session logged out and logged in again mid-scan (`ok` says whether it worked), or the session looked suspect but Vigolium kept it |
 | `oast.unavailable` | The OAST endpoint could not be reached, so out-of-band confirmations are not running |
 | `import.summary` | *(`import`)* Totals for an import that streamed its work |
-| `error` | A phase failed and the scan **carried on**, non-fatal by construction. A failure that ends the run rides on `scan.finished{status:"failed"}` instead |
-| `scan.interrupting` | **Nonterminal.** SIGINT/SIGTERM arrived (`message` names the signal). Graceful shutdown then runs and the real terminal event still follows |
-| `scan.finished` | Terminal: `status`, `stop_reason`, `findings_by_severity`, `records_written`, `module_errors`, `exports` |
+| `error` | A phase failed and the scan **carried on**. This event is never fatal. A failure that ends the run arrives as `scan.finished{status:"failed"}` instead |
+| `scan.interrupting` | **Not the last event.** SIGINT/SIGTERM arrived (`message` names the signal). The scan then shuts down gracefully, and the final event still follows |
+| `scan.finished` | The last event: `status`, `stop_reason`, `findings_by_severity`, `records_written`, `module_errors`, `exports` |
 
-Contracts you can build on:
+You can rely on these rules:
 
-- **Every line carries `scan_uuid`**, stamped centrally so no call site can forget it. A sweep is several `vigolium scan` invocations. This is how you attribute an event to one.
-- **`seq` is the stream's total order**: 1-based, stamped under the write lock, one per line. Order by it, not by `ts`: timestamps are millisecond-precision and a busy scan emits several events per millisecond, so sorting by `ts` reorders them. **A gap in `seq` means a line was lost.**
-- **`v` is the event-schema version.** Gate on it.
-- **`scan.finished` is always last**, including `status:"interrupted"` on SIGINT/SIGTERM, and it arrives **after finalization**. Its totals are read back from the persisted scan row, so a run whose results never landed reports `failed` rather than `completed`.
-- **Its absence means the process was killed outright** (SIGKILL can't be caught). Treat a stream that stops without a terminal event as a hard kill, not a completed scan.
-- **New types and fields are added, never renamed.** A type you don't recognise is safe to ignore.
+- **Every line carries `scan_uuid`.** A sweep is several `vigolium scan` commands, and this field ties an event to one of them.
+- **`seq` gives the order of the stream.** It starts at 1 and increases by one per line. Order by it, not by `ts`. Timestamps have millisecond precision and a busy scan emits several events per millisecond, so sorting by `ts` reorders them. **A gap in `seq` means a line was lost.**
+- **`v` is the event-schema version.** Check it before you parse.
+- **`scan.finished` is always last**, including `status:"interrupted"` on SIGINT/SIGTERM, and it arrives **after Vigolium saves the results**. Its totals come from the saved scan row, so a run whose results were not saved reports `failed`, not `completed`.
+- **If it is missing, something killed the process outright** (SIGKILL can't be caught). Treat a stream that stops without `scan.finished` as a hard kill, not a completed scan.
+- **New releases add types and fields but never rename them.** You can ignore a type you don't recognise.
 
-This replaces scraping `vigolium log` for `[waf-block-detected]` / `[waf-pacing-armed]` markers. Every notice that reaches the log also reaches the stream. The WAF notifiers are deliberately **not** gated on `--silent`: that flag asks for a quiet terminal, and a driver passing `--silent --events` wants exactly that.
+You no longer need to search `vigolium log` for `[waf-block-detected]` / `[waf-pacing-armed]` markers, because every notice in the log also reaches the stream. `--silent` does **not** suppress the WAF events. That flag only quiets the terminal, so you can combine `--silent --events`.
 
 <Warning>
-  **`--events` owns stdout exclusively.** Combining it with another writer of stdout, `-j/--json`, `--format jsonl` without `-o`, `--print-finding`, `--print-traffic`, `--print-traffic-tree`, is **rejected before any work starts**, exit `2` naming the conflict. It used to produce a corrupt interleaved stream and exit `0`. Exactly one protocol on stdout, always.
+  **Only `--events` may write to stdout.** If you combine it with another writer of stdout (`-j/--json`, `--format jsonl` without `-o`, `--print-finding`, `--print-traffic`, `--print-traffic-tree`), Vigolium **rejects the command before any work starts** and exits `2`, naming the conflict. Before, this produced a corrupt, interleaved stream and exit `0`.
 </Warning>
 
 <Note>
-  **A closed consumer does not kill the scan.** `vigolium scan --events ndjson | head -5` runs to completion and exits on its own merit. The truncated stream is reported on stderr as `event stream delivery failed: …; the scan ran to completion`, and the exit code is unaffected. SIGTERM shuts a native scan down gracefully with or without `--events`, including during setup before the first request.
+  **A closed consumer does not kill the scan.** `vigolium scan --events ndjson | head -5` runs to completion, and its exit code does not change. Vigolium reports the truncated stream on stderr as `event stream delivery failed: …; the scan ran to completion`. SIGTERM shuts a native scan down gracefully with or without `--events`, including during setup before the first request.
 
-  `--events` is refused under `-P/--parallel`. Each child's stdout is captured to its own per-target console log, so the parent's stdout, the one you're reading, would receive nothing, and the NDJSON would contaminate a file meant to be a human transcript.
+  Vigolium refuses `--events` under `-P/--parallel`. Each child's stdout goes to its own per-target console log, so the parent's stdout would receive nothing, and the NDJSON would end up in a log meant for people.
 </Note>
 
 ### Planning a scan without sending anything
@@ -402,13 +402,13 @@ vigolium run discovery -t https://example.com --dry-run
 
 Added in v0.5.3. `--dry-run` resolves everything a real run would and prints it: the phases (with **why** each disabled one is off), budgets, pace, modules, scope, auth session names, the scope-admission verdict and a rough request estimate.
 
-It is inert by construction. It **mints no scan UUID, writes no output file or scan row, materializes no wordlist, runs no login and registers no OAST**. An existing database is only read. Under `-j` the document carries `items` (the phases), `plan` (the whole object) and `dry_run: true`.
+It changes nothing. It **creates no scan UUID, writes no output file or scan row, writes no wordlist, runs no login and registers no OAST**. It only reads an existing database. With `-j` the document carries `items` (the phases), `plan` (the whole object) and `dry_run: true`.
 
-The same object rides a real run's event stream as `scan.plan`, always the second line, before any request, and is stored on the scan row, so `scan status` and the finished scan document hand it back afterwards. `vigolium schema plan` prints its schema.
+A real run emits the same object on its event stream as `scan.plan`, always the second line, before any request. It also stores the object on the scan row, so `scan status` and the finished scan document return it later. `vigolium schema plan` prints its schema.
 
 ### Watching a scan from elsewhere: `scan status`, `scan wait`
 
-When the scan was launched in the background, by another tool, or on a `--scan-uuid` you chose, poll it instead of holding its stream.
+If you started the scan in the background, another tool started it, or you chose its `--scan-uuid`, you can poll it without holding its stream.
 
 ```bash
 # Where is it, and is it still alive?
@@ -429,28 +429,28 @@ vigolium scan wait $ID --fail-on high --fail-on-partial
 vigolium scan wait $ID --events ndjson
 ```
 
-Every native scan keeps a **heartbeat**, whether or not `--events` or `persist_logs` is set: every 10s and on each phase change it atomically rewrites `<sessions_dir>/<uuid>/status.json` (phase, requests sent, findings, progress, PID, host) and stamps the scan row's `heartbeat_at`, `current_phase`, `pid`, `runner_host` and `total_requests`. That file is what answers for a `-S` or `--db-isolate` scan, whose row is not in the store you are reading until the run ends.
+Every native scan keeps a **heartbeat**, whether or not you set `--events` or `persist_logs`. Every 10s and on each phase change it rewrites `<sessions_dir>/<uuid>/status.json` atomically (phase, requests sent, findings, progress, PID, host). It also updates the scan row's `heartbeat_at`, `current_phase`, `pid`, `runner_host` and `total_requests`. For a `-S` or `--db-isolate` scan, `scan status` reads that file, because the scan's row is not in the store you are reading until the run ends.
 
 `scan status -j` returns one item: `status` (stored) and `effective_status` (`running` / `abandoned` / `completed` / `failed` / `cancelled`), `liveness {last_write_at, stale, sources, process_gone}`, `phase`, `phases_done`, `requests_sent`, `findings`, `findings_by_severity`, `progress`, `eta`, `plan` (the stored plan, verbatim), `completeness`, `stop_reason`, `started_at`, `duration_ms`, `db_path`.
 
 <Note>
-  **The ETA is never invented.** `eta.upper_bound_ms` is the tighter of the remaining `--scanning-max-duration` budget and the stored plan's ceilings for what is left. `eta.estimate_ms` extrapolates the current phase's own rate, `elapsed × (total−done)/done`, which needs a known total, and adds the later phases at 0.6 of their ceilings, clamped to the upper bound. **Either is `null`** when something it rests on is unknown; `eta.basis` names what the figures stand on (`phase_rate`, `plan_ceilings`, `scan_budget`, or `unknown`). A finished scan reports `0`/`0` with `basis: "finished"`.
+  **Vigolium never guesses the ETA.** `eta.upper_bound_ms` is the smaller of the remaining `--scanning-max-duration` budget and the stored plan's ceilings for what is left. `eta.estimate_ms` extrapolates the current phase's own rate, `elapsed × (total−done)/done`, which needs a known total. It adds the later phases at 0.6 of their ceilings, up to the upper bound. **Either is `null`** when something it depends on is unknown. `eta.basis` names what the figures come from (`phase_rate`, `plan_ceilings`, `scan_budget`, or `unknown`). A finished scan reports `0`/`0` with `basis: "finished"`.
 </Note>
 
-**Abandoned** means the row says `running` but nothing has written for 2 minutes (heartbeat, `status.json`, `runtime.log`, the newest `scan_logs` line), or the scan ran on this host and its PID is gone, in which case immediately. The same verdict feeds `log ls -j` (`last_write_at`, `stale`, `effective_status`, `liveness_sources` per row) and `log <uuid>`'s auto-follow.
+**Abandoned** means the row says `running` but nothing has written for 2 minutes (heartbeat, `status.json`, `runtime.log`, the newest `scan_logs` line). If the scan ran on this host and its PID is gone, Vigolium calls it abandoned immediately. `log ls -j` (`last_write_at`, `stale`, `effective_status`, `liveness_sources` per row) and `log <uuid>`'s auto-follow use the same verdict.
 
-`scan wait` polls through the **read-only** database pool, so it never contends for the write lock the running scan needs. It prints progress to stderr and, on a terminal state, prints the finished [scan document](/getting-started/cheat-sheet#the-scan-document) on stdout under `-j`. The same envelope `scan -j` prints, rebuilt from the row, so a driver that *waited* parses exactly what one that *ran* the scan would. `-n/--limit`, `--fields` and `--compact` shape it the same way. Then it exits:
+`scan wait` polls through the **read-only** database pool, so it never competes for the write lock the running scan needs. It prints progress to stderr. When the scan ends, it prints the finished [scan document](/getting-started/cheat-sheet#the-scan-document) on stdout with `-j`. It rebuilds this from the row in the same envelope that `scan -j` prints, so a script that *waited* parses the same document as one that *ran* the scan. `-n/--limit`, `--fields` and `--compact` shape it the same way. Then it exits:
 
 | Exit | When |
 |---:|---|
 | `0` | completed |
-| `1` | failed or cancelled (`failed`), the process died while the row still said running (`scan_abandoned`), or `--timeout` elapsed (`wait_timeout`, default `30m`; `0` waits forever) |
+| `1` | failed or cancelled (`failed`), the process died while the row still said running (`scan_abandoned`), or `--timeout` elapsed (`wait_timeout`, default `30m`, `0` waits forever) |
 | `4` | `--fail-on <severity>` matched a finding of the finished scan |
 | `5` | `--fail-on-partial` and the scan completed with partial coverage (`partial`) |
 
-An unknown UUID is tolerated for 30s, the row may not exist yet, then fails `not_found`. `--events ndjson` streams `phase.progress` lines on stdout instead and ends with `scan.finished`, or with an `error` line whose `error_kind` is `wait_timeout` / `scan_abandoned`. It cannot be combined with `-j`.
+`scan wait` tolerates an unknown UUID for 30s, because the row may not exist yet, then fails with `not_found`. `--events ndjson` streams `phase.progress` lines on stdout instead and ends with `scan.finished`, or with an `error` line whose `error_kind` is `wait_timeout` / `scan_abandoned`. You cannot combine it with `-j`.
 
-**Cleaning up dead scans.** `vigolium log ls --reap` finalizes every `running` row of the project whose liveness says abandoned, `status: failed`, `completeness: partial`, `stop_reason: "abandoned"`, `finished_at` set to its last write. It also prunes `status.json` files older than `scanning_strategy.scan_logs.status_retention_days` (default `30`; `0` keeps them), the same prune `vigolium server` runs at start. `-j` adds `reaped` (UUIDs) and `status_files_removed`. `--reap` writes, so `--read-only` and `-S` / `--glob-db` refuse it (exit `2`).
+**Cleaning up dead scans.** `vigolium log ls --reap` closes every abandoned `running` row of the project. It sets `status: failed`, `completeness: partial`, `stop_reason: "abandoned"`, and `finished_at` to the last write. It also prunes `status.json` files older than `scanning_strategy.scan_logs.status_retention_days` (default `30`, `0` keeps them), as `vigolium server` does at start. `-j` adds `reaped` (UUIDs) and `status_files_removed`. `--reap` writes, so `--read-only` and `-S` / `--glob-db` refuse it (exit `2`).
 
 ### Comparing two scans: `scan diff`
 
@@ -468,22 +468,22 @@ vigolium scan diff --target https://app.example --last 3
 vigolium scan diff previous latest --fail-on-new high
 ```
 
-Added in v0.5.3. Each finding lands in one of four buckets:
+Added in v0.5.3. Each finding goes into one of four buckets:
 
 | Bucket | Meaning |
 |---|---|
 | `new` | Observed by the head scan, not by the base scan |
 | `unchanged` | Observed by both |
-| `fixed` | Observed by the base and not the head, **and the head scan is comparable**. It completed, covered every base target, and completed every phase the base ran |
-| `not_reobserved` | The same absence, when the head scan is **not** comparable (curtailed, narrower, still running) |
+| `fixed` | Observed by the base and not the head, **and the head scan is comparable**: it completed, covered every base target, and completed every phase the base ran |
+| `not_reobserved` | The finding is missing in the same way, but the head scan is **not** comparable (cut short, narrower, still running) |
 
 <Warning>
-  **`fixed` and `not_reobserved` are the same observation with different warrants.** A finding missing from a scan that stopped early, or never reached that target, is not evidence of a fix. It is evidence of nothing. Only act on `fixed`.
+  **In both `fixed` and `not_reobserved`, the finding is missing from the head scan. Only `fixed` proves something.** A scan that stopped early, or never reached that target, tells you nothing about a fix. Act only on `fixed`.
 </Warning>
 
-A scan is named by full UUID, an 8+ character prefix, or a keyword: `latest` (the most recently *started* scan that is not running) and `previous` (the one before it). `--fail-on-new <severity>` exits `4` after the result is written. `"history": "partial"` on a row means that scan predates the store's per-scan observation history, so a finding it re-detected may be missing from the comparison.
+Name a scan by full UUID, an 8+ character prefix, or a keyword: `latest` (the most recently *started* scan that is not running) and `previous` (the one before it). `--fail-on-new <severity>` exits `4` after Vigolium writes the result. `"history": "partial"` on a row means that the scan is older than the store's per-scan observation history, so the comparison may miss a finding it re-detected.
 
-Findings marked `false_positive` or `accepted_risk` are left out unless `--include-dismissed`.
+The diff leaves out findings marked `false_positive` or `accepted_risk` unless you pass `--include-dismissed`.
 
 ### Keeping a scan bounded
 
@@ -493,7 +493,7 @@ Findings marked `false_positive` or `accepted_risk` are left out unless `--inclu
 | `--max-time <dur>` | Total wall clock of the scan. The default is `1h` (`scanning_pace.scan_max_duration`). A scan that reaches it is `partial` |
 | `--max-module-tier <tier>` | Never run a module above `light`, `moderate`, `heavy` or `intrusive`, even one you name with `-m` |
 | `--require-scope` | Refuse to send when the scope names no hosts. Also `VIGOLIUM_REQUIRE_SCOPE=1` |
-| `--allow-writes` | Let the assessment send stored `POST`, `PUT`, `PATCH` and `DELETE` templates that never had a response. Off by default. Skipped ones are counted in the scan's `caveats` |
+| `--allow-writes` | Let the assessment send stored `POST`, `PUT`, `PATCH` and `DELETE` templates that never had a response. Off by default. The scan's `caveats` count the skipped ones |
 | `--offline` | No traffic to anything but the target |
 
 ### Picking up where a scan stopped
@@ -520,9 +520,9 @@ vigolium agent cancel <run-uuid> --wait
 
 | Flag | What it does |
 |---|---|
-| `--tls-impersonate chrome` | Send Chrome's TLS handshake, for a block keyed on the TLS fingerprint. Also `random` |
-| `--browser-session-file <file>` | Reuse the cookies and User-Agent the spider earned in an earlier run, and save this run's |
-| `--request-transform <file>` | Sign or rewrite each request before it is sent, for an API that checks a signature |
+| `--tls-impersonate chrome` | Send Chrome's TLS handshake, for a block based on the TLS fingerprint. Also `random` |
+| `--browser-session-file <file>` | Reuse the cookies and User-Agent the spider got in an earlier run, and save this run's |
+| `--request-transform <file>` | Sign or rewrite each request before Vigolium sends it, for an API that checks a signature |
 | `--header-fuzz all` | Test every header with every module. The default, `gated`, skips headers that rarely matter |
 
 ### Less common scan flags
@@ -533,15 +533,15 @@ Available on `scan` / `run` (and, where relevant, `scan-url` / `scan-request`):
 |---|---|
 | `--caller-tag key=value` | Label the scan and every record it stores (repeatable) |
 | `--stats` | Print live progress stats while scanning |
-| `-a, --advanced-options k=v` | Module-specific options, repeatable, e.g. `-a xss.dom=true` |
+| `-a, --advanced-options k=v` | Module-specific options (repeatable), e.g. `-a xss.dom=true` |
 | `--no-clustering` | Disable deduplication of identical concurrent HTTP requests |
 | `--stream` | Process targets as a stream, without buffering or deduplication |
-| `--no-prefix-breaker` | Disable the per-prefix circuit breaker that stops discovery recursing into trap directories |
+| `--no-prefix-breaker` | Turn off the per-prefix circuit breaker that stops discovery from recursing into trap directories |
 | `--known-issue-scan-exclude-tags` | Nuclei template tags to **exclude** (the inverse of `--known-issue-scan-tags`) |
 | `--report-url <url>` | URL behind the "Raw Report URL" button in HTML reports (overrides `VIGOLIUM_REPORT_SHARED_URL`) |
 | `--input-read-timeout <dur>` | Timeout for reading input from stdin or a file (default `3m`) |
-| `--spec-default <value>` | Fallback value for required OpenAPI parameters that ship no example (default `1`) |
-| `--required-only` | Parse only required fields from the input format, ignoring optional ones |
+| `--spec-default <value>` | Fallback value for required OpenAPI parameters that have no example (default `1`) |
+| `--required-only` | Parse only required fields from the input format |
 | `--skip-format-validation` | Skip validation of the input file's format |
 
 ### Parallel & isolated scans
@@ -563,14 +563,14 @@ vigolium scan -T targets.txt -P 4 --stateless --split-by-host --format jsonl -o 
 vigolium scan --resume                                              # auto-discover *.progress.json in cwd
 ```
 
-- `-P, --parallel N`: scan up to N targets concurrently as isolated child processes. Requires one of two isolation shapes, never a mix: `-S -T --split-by-host` (per-host output files, nothing persisted) **or** `--db-isolate -T` (every target merges into one shared `--db`). Real in-flight requests ≈ `N × --concurrency`.
-- `--db-isolate`: scan into a private temporary SQLite DB and merge results into `--db` at the end (SQLite only). Under `--stateless` it is **ignored with a warning** since `-S` keeps no database to merge from. Before v0.4.8 the pair aborted the run.
+- `-P, --parallel N`: scan up to N targets at once as isolated child processes. It needs one of two forms, never a mix. Use `-S -T --split-by-host` (per-host output files, nothing saved) **or** `--db-isolate -T` (every target merges into one shared `--db`). Real in-flight requests ≈ `N × --concurrency`.
+- `--db-isolate`: scan into a private temporary SQLite DB and merge results into `--db` at the end (SQLite only). With `--stateless` Vigolium **ignores it with a warning**, because `-S` keeps no database to merge from. Before v0.4.8 the pair aborted the run.
 - `--split-by-host`: in stateless multi-target mode, write a separate `base-<host>.<ext>` output file per target.
-- `--resume`: resume a prior `-S -T --split-by-host -P` run from its `<output>.progress.json` manifest, scanning only the targets that didn't finish. Run bare (no other flags) to auto-discover the manifest in the current directory and relaunch the saved run.
+- `--resume`: resume an earlier `-S -T --split-by-host -P` run from its `<output>.progress.json` manifest and scan only the targets that didn't finish. With no other flags, it finds the manifest in the current directory and starts the saved run again.
 
 ## Running a single phase
 
-`vigolium run <phase>` is an alias for `scan --only <phase>`, useful when you want one specific stage of the pipeline.
+`vigolium run <phase>` is an alias for `scan --only <phase>`. Use it when you want one stage of the pipeline.
 
 ```bash
 vigolium run probe -T hosts.txt                    # host sweep, one request per target
@@ -586,11 +586,11 @@ vigolium run deparos -t https://example.com
 vigolium run dast -t https://example.com
 ```
 
-Phase names accept generous aliases, `httpx`/`alive`/`sweep` reach the probe, `crawl` reaches spidering, `cve`/`kis` reach the known-issue scan. `vigolium strategy --json` prints the authoritative set as `phases[].canonical` / `phases[].aliases`. See [Phase aliases](/native-scan/scanning-modes-overview#phase-aliases).
+Phase names have many aliases: `httpx`/`alive`/`sweep` run the probe, `crawl` runs spidering, `cve`/`kis` run the known-issue scan. `vigolium strategy --json` prints the full set as `phases[].canonical` / `phases[].aliases`. See [Phase aliases](/native-scan/scanning-modes-overview#phase-aliases).
 
 ### `run probe` - the host sweep
 
-`vigolium run probe` is the native prober: **one request per target**, passive technology fingerprinting and attack-surface scoring, no content discovery and no fuzzing. Built for host lists in the thousands, where `run discover` would spend its whole budget on the first handful.
+`vigolium run probe` sends **one request per target**, fingerprints the technology passively and scores each page. It does no content discovery and no fuzzing. Use it for host lists in the thousands, where `run discover` would spend its whole budget on the first few.
 
 ```bash
 vigolium run probe -T hosts.txt --format jsonl --no-response     # stdout = JSONL, stderr = progress
@@ -602,20 +602,20 @@ vigolium run probe -T hosts.txt -S --format sqlite -o sweep   # keep the DB for 
 | Flag | Effect |
 |---|---|
 | `--probe` | Enable the sweep phase inside a wider scan |
-| `--tls-probe` | Handshake each HTTPS target; report version/cipher + the leaf certificate (subject/CN, SANs, issuer, validity, serial, fingerprints). Validation is deliberately off, an expired or self-signed cert *is* the result |
+| `--tls-probe` | Complete a TLS handshake with each HTTPS target. Reports version/cipher and the leaf certificate (subject/CN, SANs, issuer, validity, serial, fingerprints). It does not validate certificates, so it records expired and self-signed ones too |
 | `--http2` | Record whether each HTTPS endpoint speaks HTTP/2. Implies `--tls-probe` |
 | `--ports` | Ports to probe on every host: `80,443,8000-8010,https:8443`, or `web` |
 | `--both-schemes` | Also ask `https` when a schemeless host's `http` page does not lead there. On in `run probe` |
 | `--probe-names` | Also probe in-scope names found in certificates and CSPs (at most 500). Implies `--tls-probe` |
 | `--deep-top N` | Run the fingerprint reads on the N highest-scoring origins after the sweep |
 | `--favicon` | Fetch and hash each origin's icon |
-| `--redirect-mode` | `off` \| `same-host` \| `same-apex` \| `in-scope` \| `any` (default `in-scope`; `same-apex` in a probe-only run). Applies to **every** phase. `same-apex` follows `www.example.com` -> `example.com` but not `example.com` -> `tracker.example.net` |
-| `--record-redirect-chain` | Each followed hop becomes its own `http_records` row, chained by `parent_uuid` |
+| `--redirect-mode` | `off` \| `same-host` \| `same-apex` \| `in-scope` \| `any` (default `in-scope`, or `same-apex` in a probe-only run). Applies to **every** phase. `same-apex` follows `www.example.com` to `example.com` but not `example.com` to `tracker.example.net` |
+| `--record-redirect-chain` | Save each followed hop as its own `http_records` row, chained by `parent_uuid` |
 | `--no-response` | Drop raw request/response bytes, keep every derived field (alias of `--omit-response`) |
 | `--export-only` | Limit the `--format jsonl` envelope to chosen record types (`http`, `findings`, `scans`, `modules`, `oast`, `source-repos`, `scopes`) |
 
 <Note>
-  **A probe-only run flips its own defaults** (`run probe`, `scan --only probe`): 512 workers (100 behind a proxy), redirect hops recorded, `--redirect-mode same-apex`, the many-hosts connection profile, and **proactive WAF pacing off**. A sweep sends one request per host, so there is no burst to pre-empt and the pre-arm would print a pacing notice *per host*. Reactive back-off after a confirmed block still applies. Its JSONL envelope also narrows to `http_record` objects; `--export-only http,findings` restores the findings. Each default yields to an explicit flag, and none of them apply when the probe rides along inside a wider scan.
+  **A probe-only run changes its own defaults** (`run probe`, `scan --only probe`). It uses 512 workers (100 behind a proxy), records redirect hops, uses `--redirect-mode same-apex` and the many-hosts connection profile, and turns **proactive WAF pacing off**. A sweep sends one request per host, so there is no burst to prevent, and pacing would print a notice *per host*. Vigolium still backs off after a confirmed block. The JSONL envelope also narrows to `http_record` objects, and `--export-only http,findings` restores the findings. An explicit flag overrides each default, and none of them apply when the probe runs inside a wider scan.
 
   `--tls-probe` and `--record-redirect-chain` on a run with no probe phase **warn that they are inert** instead of silently doing nothing.
 </Note>

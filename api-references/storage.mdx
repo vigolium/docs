@@ -1,14 +1,14 @@
 ---
 title: "Cloud storage API reference"
-description: "Cloud object storage integration for source code upload/download and scan result archival via S3-compatible APIs (GCS, AWS S3, MinIO)."
+description: "Upload and download source code and scan results in cloud storage through S3-compatible APIs (GCS, AWS S3, MinIO)."
 icon: "cloud-arrow-up"
 ---
 
 ## Overview
 
-The storage API provides cloud object storage integration for source code upload/download and scan result archival. All objects are scoped to a project via the `X-Project-UUID` header and stored under `<bucket>/<project-uuid>/`.
+The storage API uploads and downloads source code and archives scan results in cloud object storage. The `X-Project-UUID` header scopes all objects to a project, and Vigolium stores them under `<bucket>/<project-uuid>/`.
 
-Storage is **disabled by default**. Enable it by setting `storage.enabled: true` in `vigolium-configs.yaml`. All endpoints return `503 Service Unavailable` when storage is not configured.
+Storage is **disabled by default**. Set `storage.enabled: true` in `vigolium-configs.yaml` to turn it on. All endpoints return `503 Service Unavailable` when storage is not configured.
 
 | Endpoint                              | Method | Role     | Description                              |
 |---------------------------------------|--------|----------|------------------------------------------|
@@ -21,17 +21,17 @@ Storage is **disabled by default**. Enable it by setting `storage.enabled: true`
 
 ## Security
 
-All storage operations enforce project-level isolation:
+Every storage operation stays within one project:
 
-- Every object path is prefixed with the authenticated project UUID (`<bucket>/<project-uuid>/<key>`). The project UUID comes from the `X-Project-UUID` header, set by server middleware, clients cannot override the prefix.
-- Keys and UUIDs are validated against path traversal (`../`, `..\\`, `..`) before any storage operation. Malicious keys are rejected with `400 Bad Request`.
-- Presigned URLs are scoped to the requesting project, a presigned URL for project A cannot access objects in project B.
+- Every object path starts with the project UUID (`<bucket>/<project-uuid>/<key>`). The server middleware takes the UUID from the `X-Project-UUID` header, and clients cannot override the prefix.
+- Before any storage operation, Vigolium checks keys and UUIDs for path traversal (`../`, `..\\`, `..`). It rejects malicious keys with `400 Bad Request`.
+- A presigned URL works only for the requesting project. A presigned URL for project A cannot access objects in project B.
 
 ---
 
 ## GCP setup
 
-Vigolium uses S3-compatible HMAC keys to talk to GCS. You need to create HMAC credentials from a service account, then configure them in `vigolium-configs.yaml`.
+Vigolium uses S3-compatible HMAC keys to talk to GCS. Create HMAC credentials from a service account, then put them in `vigolium-configs.yaml`.
 
 ### Step 1: Create HMAC keys from a service account
 
@@ -48,7 +48,7 @@ SA_EMAIL=$(jq -r '.client_email' /path/to/gcs-readwrite-key.json)
 gcloud storage hmac create "$SA_EMAIL"
 ```
 
-This outputs an `accessId` and `secret`. Save both, the secret is only shown once.
+This prints an `accessId` and `secret`. Save both, because GCS shows the secret only once.
 
 ### Step 2: Create a GCS bucket
 
@@ -136,7 +136,7 @@ storage:
 
 ## Storage object layout
 
-All objects are prefixed with the project UUID for multi-tenant isolation:
+Vigolium prefixes all objects with the project UUID, which keeps projects apart:
 
 ```
 <bucket>/
@@ -160,7 +160,7 @@ Result bundles use `.tar.gz` format (gzip-compressed tar), matching the `vigoliu
 
 ### Source download from storage
 
-Use `gs://` URIs with `--source` on the agent commands to download and extract source code from cloud storage first:
+Use `gs://` URIs with `--source` on the agent commands. Vigolium downloads and extracts the source code from cloud storage first:
 
 ```bash
 # Agentic swarm with source from GCS
@@ -172,7 +172,7 @@ vigolium agent autopilot -t https://example.com \
   --source gs://<project-uuid>/ugc/source-code.tar.gz
 ```
 
-The archive is downloaded, extracted to a temp directory, and cleaned up after the scan completes. The `source_type` field in the DB records `"gcs"`.
+Vigolium downloads the archive, extracts it to a temp directory, and deletes it after the scan. The `source_type` field in the DB records `"gcs"`.
 
 ### Result upload to storage
 
@@ -189,11 +189,11 @@ vigolium agent swarm -t https://example.com --upload-results
 vigolium agent autopilot -t https://example.com --source ./src --upload-results
 ```
 
-Results are uploaded to:
+Vigolium uploads the results to:
 - **Native scans:** `gs://<project-uuid>/native-scans/<scan-uuid>/results.tar.gz`
 - **Agentic scans:** `gs://<project-uuid>/agentic-scans/<run-uuid>/results.tar.gz`
 
-The `storage_url` field on the Scan / AgenticScan DB record is updated with the `gs://` URL after upload.
+After the upload, Vigolium sets the `storage_url` field on the Scan / AgenticScan DB record to the `gs://` URL.
 
 ### Managing objects with `vigolium storage`
 
@@ -217,11 +217,11 @@ vigolium storage rm ugc/old.tar.gz ugc/older.tar.gz
 | `--key <key>` | `upload`, `presign` | Object key (`upload` defaults to `ugc/<basename>`; required on `presign`) |
 | `--content-type <ct>` | `upload` | Content-Type to set on the uploaded object |
 | `--method GET\|PUT` | `presign` | Direction of the presigned URL (default `GET`) |
-| `--expiry <dur>` | `presign` | URL validity, `30m`, `1h`, `24h` (default `1h`) |
+| `--expiry <dur>` | `presign` | URL validity, e.g. `30m`, `1h`, `24h` (default `1h`) |
 | `-o, --output <path>` | `download`, `results` | Write to this file instead of stdout / the default name |
 | `--json` | `ls`, `presign` | Machine-readable output |
 
-`vigolium import` can also read straight from storage (`vigolium import gs://<project-uuid>/imports/scan.tar.gz`), and `--upload-key` overrides where an `import --upload` lands (default `imports/<basename>-<ts>.<ext>`).
+`vigolium import` can also read from storage (`vigolium import gs://<project-uuid>/imports/scan.tar.gz`). `--upload-key` sets where an `import --upload` goes (default `imports/<basename>-<ts>.<ext>`).
 
 ---
 
@@ -254,7 +254,7 @@ curl -s -X POST http://localhost:9002/api/storage/upload-source \
 }
 ```
 
-The returned `storage_url` can be passed directly to `--source` (CLI) or the `source` field (API).
+Pass the returned `storage_url` to `--source` (CLI) or the `source` field (API).
 
 ---
 
@@ -288,7 +288,7 @@ curl -s -o results.tar.gz \
 
 Returns `application/gzip` with `Content-Disposition: attachment`.
 
-Returns `404` if no results have been uploaded for the given UUID.
+Returns `404` if nobody has uploaded results for the given UUID.
 
 Extract the bundle:
 
@@ -300,7 +300,7 @@ tar xzf results.tar.gz
 
 ## POST /api/storage/presign
 
-Generates a presigned URL for direct upload or download, bypassing the API server. Useful for large files or client-side uploads.
+Generates a presigned URL for direct upload or download that bypasses the API server. Use it for large files or client-side uploads.
 
 **Request body:**
 
@@ -344,7 +344,7 @@ curl -s -X POST http://localhost:9002/api/storage/presign \
 }
 ```
 
-Keys are validated against path traversal, requests with `../` or similar sequences are rejected with `400`.
+Vigolium checks keys for path traversal and rejects requests with `../` or similar sequences with `400`.
 
 ---
 
@@ -417,7 +417,7 @@ curl -s -X POST http://localhost:9002/api/agent/run/swarm \
 
 ## Storage URL in scan records
 
-When `upload_results` is enabled, the `storage_url` field is populated on the Scan or AgenticScan record after upload completes.
+When `upload_results` is on, Vigolium fills the `storage_url` field on the Scan or AgenticScan record after the upload completes.
 
 **Native scan:**
 

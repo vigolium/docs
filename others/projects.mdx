@@ -1,19 +1,19 @@
 ---
 title: "Projects & multi-tenancy"
-description: "Isolate scan data per engagement with projects. Every scan, finding, HTTP record, scope rule, and OAST interaction is tagged with a project UUID so multiple engagements can share one database without leaking across boundaries."
+description: "Keep the scan data of each engagement apart with projects. Every scan, finding, HTTP record, scope rule, and OAST interaction carries a project UUID, so engagements can share one database."
 icon: "folder-tree"
 ---
 
 ## Overview
 
-Vigolium supports project-based data isolation. Every scan record, finding, scope rule, source repo, and OAST interaction is tagged with a `project_uuid`, so multiple engagements can share the same database without data leaking across boundaries.
+Projects keep scan data apart. Every scan record, finding, scope rule, source repo, and OAST interaction carries a `project_uuid`, so several engagements can share one database without mixing their data.
 
 | Concept | Meaning |
 |---------|---------|
 | **Project** | A named container for all scan data. Has a UUID, name, description, optional owner, and an optional per-project config overlay. |
 | **Default project** | A built-in project (`00000000-0000-0000-defa-c01001000001`) created during `vigolium init`. All data belongs to it unless you specify otherwise. |
 | **Project config** | An optional YAML overlay at `~/.vigolium/projects/<uuid>/config.yaml` that merges on top of the global config. |
-| **Scoping** | The `--project-uuid` / `--project-name` flags and the `VIGOLIUM_PROJECT_UUID` env var scope CLI operations; the `X-Project-UUID` header scopes server API operations. |
+| **Scoping** | The `--project-uuid` / `--project-name` flags and the `VIGOLIUM_PROJECT_UUID` env var scope CLI operations. The `X-Project-UUID` header scopes server API operations. |
 
 ## Managing projects from the CLI
 
@@ -32,8 +32,8 @@ vigolium project create client-app --description "Q1 2026 pentest for client-app
 ```
 
 Creating a project is usually the first thing to touch a database, so the `project`
-subcommands create the schema and seed the default rows themselves, pointing
-`--db` at a path that doesn't exist yet is fine:
+subcommands create the schema and the default rows themselves. You can point
+`--db` at a path that doesn't exist yet:
 
 ```bash
 vigolium project create my-engagement --db ./engagement.sqlite
@@ -65,19 +65,19 @@ eval "$(vigolium project use a1b2c3d4-...)"
 vigolium project use a1b2c3d4-... --create --name my-engagement
 ```
 
-`project use` writes the UUID to `~/.vigolium/active-project`, which every later command without `--project-uuid` / `$VIGOLIUM_PROJECT_UUID` resolves to. When stdout is not a terminal it also prints `export VIGOLIUM_PROJECT_UUID=<uuid>`, so the `eval` form above pins the current shell as well.
+`project use` writes the UUID to `~/.vigolium/active-project`. Every later command without `--project-uuid` / `$VIGOLIUM_PROJECT_UUID` uses that project. When stdout is not a terminal, it also prints `export VIGOLIUM_PROJECT_UUID=<uuid>`, so the `eval` form above sets the current shell as well.
 
 <Warning>
-  **`project use` no longer creates the project (v0.5.3).** An unknown UUID is an error, exit `1`, `error.code: "not_found"`, and **nothing is created**. Pass `--create` (with optional `--name` / `--description`) when you mean to create it.
+  **`project use` no longer creates the project (v0.5.3).** An unknown UUID is an error (exit `1`, `error.code: "not_found"`), and **nothing is created**. Pass `--create` (with optional `--name` / `--description`) when you mean to create it.
 
-  It used to create silently, which meant a typo'd UUID produced a brand-new empty project that looked exactly like an engagement whose scan had not run yet.
+  It used to create the project without telling you. A mistyped UUID produced a new, empty project that looked like an engagement whose scan had not run yet.
 </Warning>
 
 <Note>
-  **`~/.vigolium/active-project` is global to the user**, not per shell, a parallel shell, a CI step, or an agent running alongside you can change it underneath. Anything concurrent should pin `--project-uuid` or `$VIGOLIUM_PROJECT_UUID` instead. A `-j` document whose project was actually resolved from that file says so: `project_source: "active_file"`, plus a `warnings` entry.
+  **`~/.vigolium/active-project` is shared by all your shells.** A parallel shell, a CI step, or an agent running next to you can change it. Concurrent work should set `--project-uuid` or `$VIGOLIUM_PROJECT_UUID` instead. A `-j` document whose project came from that file says so: `project_source: "active_file"`, plus a `warnings` entry.
 </Note>
 
-It also takes a UUID, not a name. Use `--project-name <name>` on the command itself if you want to select by name.
+It also takes a UUID, not a name. To select by name, use `--project-name <name>` on the command itself.
 
 ### View the project config path
 
@@ -102,15 +102,15 @@ vigolium project delete a1b2c3d4-... --force
 vigolium project delete a1b2c3d4-... --keep-config --force
 ```
 
-Deletion removes all scan data scoped to the project (scans, HTTP records, findings, scopes, OAST interactions). By default the project's config directory (`~/.vigolium/projects/<uuid>/`) is removed too; `--keep-config` leaves it in place.
+Deletion removes all scan data in the project (scans, HTTP records, findings, scopes, OAST interactions). By default it also removes the project's config directory (`~/.vigolium/projects/<uuid>/`). `--keep-config` leaves the directory in place.
 
 <Callout icon="lock" color="#f59e0b" iconType="regular">
-  Set `VIGOLIUM_PROJECT_READONLY=true` to disable the mutating project commands (`create`, `delete`) from the CLI. Read-only commands (`list`, `use`, `config`) still work. Useful in production or shared environments where projects should only be managed through the REST API.
+  Set `VIGOLIUM_PROJECT_READONLY=true` to disable the mutating project commands (`create`, `delete`) in the CLI. Read-only commands (`list`, `use`, `config`) still work. Use this in production or shared environments where people should manage projects only through the REST API.
 </Callout>
 
 ## Scoping operations to a project
 
-Several mechanisms select the active project, listed by precedence (highest first):
+You can select the active project in several ways, listed by precedence (highest first):
 
 | Method | Example |
 |--------|---------|
@@ -123,7 +123,7 @@ Several mechanisms select the active project, listed by precedence (highest firs
 `--project-uuid` and `--project-name` are mutually exclusive (`--project-name` must match exactly one project). An explicit flag always beats an env var.
 
 <Warning>
-  **`VIGOLIUM_PROJECT` was removed in v0.4.3.** The legacy env var is gone, not deprecated. A shell still exporting it silently falls back to the **default** project. Rename it to `VIGOLIUM_PROJECT_UUID` (or use the new `VIGOLIUM_PROJECT_NAME` if you'd rather select by name).
+  **`VIGOLIUM_PROJECT` was removed in v0.4.3.** It no longer works at all. A shell that still exports it falls back to the **default** project without a warning. Rename it to `VIGOLIUM_PROJECT_UUID`, or use the new `VIGOLIUM_PROJECT_NAME` to select by name.
 </Warning>
 
 <Warning>
@@ -132,12 +132,12 @@ Several mechanisms select the active project, listed by precedence (highest firs
   **default** project regardless, so `vigolium finding list --project-name
   my-engagement` came back empty after a scan that had just reported findings.
   Upgrading fixes new runs. Data already written that way stays in the default
-  project and is not migrated, reach it with `--project-uuid
+  project, and Vigolium does not migrate it. Read it with `--project-uuid
   00000000-0000-0000-defa-c01001000001`.
 </Warning>
 
-A failed project lookup is fatal on the scan commands: if `--project-name` matches
-nothing, the scan stops rather than quietly falling back to the default project.
+A failed project lookup stops the scan commands. If `--project-name` matches
+nothing, the scan exits and does not fall back to the default project.
 
 ### CLI examples
 
@@ -156,7 +156,7 @@ vigolium db export --project-uuid a1b2c3d4-... -o findings.jsonl
 
 ### Server API
 
-When using the REST API, set the `X-Project-UUID` header to scope all operations to a project:
+When you use the REST API, set the `X-Project-UUID` header to scope all operations to a project:
 
 ```bash
 curl -X POST http://localhost:9002/api/ingest-http \
@@ -166,11 +166,11 @@ curl -X POST http://localhost:9002/api/ingest-http \
   -d '{"input_mode": "url", "content": "https://example.com"}'
 ```
 
-If the header is omitted, the default project is used. All queries (findings, HTTP records, stats, scans) return data scoped to that project.
+If you omit the header, the server uses the default project. All queries (findings, HTTP records, stats, scans) return data from that project.
 
 ## Config merge strategy
 
-Configuration is resolved in layers (later layers override earlier ones):
+Vigolium resolves configuration in layers (later layers override earlier ones):
 
 ```
 Built-in defaults
@@ -180,7 +180,7 @@ Built-in defaults
         → CLI flags                            (highest precedence)
 ```
 
-The project config file uses the same partial-YAML format as scanning profiles. Only the fields you specify are overridden:
+The project config file uses the same partial-YAML format as scanning profiles. It overrides only the fields you specify:
 
 ```yaml
 # ~/.vigolium/projects/a1b2c3d4-.../config.yaml
@@ -204,21 +204,21 @@ See [Configuration](/getting-started/configuration) for the full set of config s
 
 ## Scoping and the projects API
 
-A project is a data boundary, not an authentication boundary, Vigolium does not gate project access per user. Authentication is the server's own API key / bearer token (see [Authentication](/api-references/authentication)). Anyone holding it can address any project. Run separate servers, or separate databases, when engagements must not share an operator.
+A project separates data, not users. Vigolium does not control project access per user. Authentication is the server's own API key / bearer token (see [Authentication](/api-references/authentication)), and anyone who holds it can address any project. Run separate servers or databases when engagements must not share an operator.
 
 ### Selecting the active project
 
-| Surface | How |
+| Where | How |
 |---|---|
 | CLI (one command) | `--project-uuid <uuid>` or `--project-name <name>` |
 | CLI (a session) | `eval "$(vigolium project use <uuid>)"`, which exports `VIGOLIUM_PROJECT_UUID` |
 | CLI (the machine) | `vigolium project use <uuid>` alone, which writes `~/.vigolium/active-project` |
 | REST API | the `X-Project-UUID` request header |
 
-Omit all of them and operations land in the default project. Under `-j`, the `project_source` field reports which of these actually decided it, `flag`, `env`, `active_file` or `default`, so a driver can assert it rather than assume.
+If you omit all of them, operations use the default project. Under `-j`, the `project_source` field reports which one decided it: `flag`, `env`, `active_file` or `default`. A script can check it.
 
 <Warning>
-  **An unknown `X-Project-UUID` returns 404 (v0.5.3).** It used to create the project on the spot, so a typo in a header quietly started a second, empty engagement that every subsequent request then wrote into. Create projects explicitly with `POST /api/projects` or `vigolium project create`.
+  **An unknown `X-Project-UUID` returns 404 (v0.5.3).** It used to create the project. A typo in a header started a second, empty project, and every later request wrote into it. Create projects with `POST /api/projects` or `vigolium project create`.
 </Warning>
 
 ### Managing via API
@@ -249,8 +249,8 @@ See the [Projects API](/api-references/projects) for the full endpoint reference
 
 ## Database isolation
 
-All major data tables carry a `project_uuid` column and are filtered by the active project across the CLI, server API, and internal pipeline:
+All major data tables carry a `project_uuid` column. The CLI, server API, and internal pipeline filter them by the active project:
 
 `scans` · `http_records` · `findings` · `scopes` · `source_repos` · `oast_interactions` · `scan_logs`
 
-Data from before projects existed lands in the default project when you run `vigolium db migrate`.
+Data from before projects existed goes into the default project when you run `vigolium db migrate`.

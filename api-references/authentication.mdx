@@ -1,24 +1,24 @@
 ---
 title: "Authentication"
-description: "File-based user system with Bearer token authentication, roles, login, and token usage for the Vigolium API."
+description: "User accounts, roles, login, and Bearer tokens for the Vigolium API."
 icon: "key"
 ---
 
-Vigolium uses a file-based user system with Bearer token authentication. Each user has a unique access code that serves as their API token.
+Vigolium stores users in a file and authenticates them with Bearer tokens. Each user has a unique access code that works as their API token.
 
 ## Users and roles
 
-Users are defined in a JSON file (default: `~/.vigolium/users.json`). On first run, the file is auto-created from the embedded template with randomly generated access codes (prefixed `vgl_`).
+A JSON file defines the users (default: `~/.vigolium/users.json`). On first run, Vigolium creates it from the embedded template with random access codes (prefixed `vgl_`).
 
 Three roles control API access:
 
 | Role | Description |
 |------|-------------|
-| `admin` | Full access, can delete resources, update config, manage projects |
+| `admin` | Full access. Can delete resources, update config, manage projects |
 | `operator` | Can run scans, ingest traffic, and execute agent operations |
 | `viewer` | Read-only access to records, findings, stats, and scan history |
 
-Default users created on bootstrap:
+Vigolium creates these users on first run:
 
 | Name | Role |
 |------|------|
@@ -33,7 +33,7 @@ Exchange a username and access code for user info and a Bearer token.
 
 ### `POST /api/auth/login`
 
-This endpoint is publicly accessible (no authentication required).
+This endpoint is public and needs no authentication.
 
 **Request body:**
 
@@ -100,7 +100,7 @@ curl -H "Authorization: Bearer vgl_abc123..." http://localhost:9002/api/info
 
 ## Project scoping
 
-Projects are a **data** boundary, not an authentication boundary. The API key authenticates the caller; the `X-Project-UUID` header selects which project's data the request touches (the default project when absent). Any authenticated caller can address any project, so run separate servers or separate databases when engagements must not share an operator.
+Projects separate **data**, not callers. The API key authenticates the caller. The `X-Project-UUID` header selects which project's data the request touches (the default project when absent). Any authenticated caller can address any project, so run separate servers or databases when engagements must not share an operator.
 
 ```bash
 curl -H "Authorization: Bearer vgl_abc123..." \
@@ -112,4 +112,4 @@ Setting `VIGOLIUM_PROJECT_READONLY=true` disables the mutating `vigolium project
 
 ## Disabling authentication
 
-Set `no_auth: true` in `vigolium-configs.yaml` or pass the `--no-auth` flag to the server command to disable authentication entirely. This is not recommended for production use.
+To turn authentication off, set `no_auth: true` in `vigolium-configs.yaml` or pass the `--no-auth` flag to the server command. Don't do this in production.

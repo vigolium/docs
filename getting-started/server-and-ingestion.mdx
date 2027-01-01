@@ -113,7 +113,7 @@ The `/api/ingest-http` endpoint accepts multiple input modes. All requests use `
 
 ### Declaring the pushing tool
 
-By default Vigolium stores records from this endpoint with `source: "ingest-server"`, the same label for every HTTP client. A client can name itself so you can tell its traffic apart later:
+By default Vigolium stores records from this endpoint with `source: "ingest-server"`, whatever the HTTP client. A client can name itself so you can tell its traffic apart later:
 
 ```bash
 curl -X POST http://localhost:9002/api/ingest-http \

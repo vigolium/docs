@@ -1,10 +1,10 @@
 ---
 title: "Modules API reference"
-description: "List registered active and passive scanner modules with search, tag filtering, and tag categories."
+description: "List the registered active and passive scanner modules, with search and tag filters."
 icon: "cubes"
 ---
 
-## GET /api/modules, List modules
+## GET /api/modules: List modules
 
 Returns all registered scanner modules (active and passive).
 
@@ -65,7 +65,7 @@ curl -s 'http://localhost:9002/api/modules?search=misconfig&tag=java' | jq .
 
 ### Tag categories
 
-Modules are tagged across four dimensions:
+Module tags fall into four categories:
 
 | Category | Example tags |
 |----------|-------------|

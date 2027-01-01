@@ -1,10 +1,10 @@
 ---
 title: "Open-source audit showcases"
-description: "Real vulnerability scan reports from popular open-source projects, powered by Vigolium's agentic scanning engine"
+description: "Vulnerability scan reports for popular open-source projects, produced by Vigolium"
 icon: "bug"
 ---
 
-Vigolium continuously scans popular open-source projects to validate detection coverage and demonstrate real-world results. These showcases are generated using Vigolium's full scanning pipeline, native modules, agentic analysis (swarm + autopilot), and vigolium-audit whitebox security audits, against publicly available codebases.
+Vigolium scans popular open-source projects to test its detection coverage. The showcases are the results. Each one uses native modules, agentic analysis (swarm + autopilot), and vigolium-audit white-box audits against a public codebase.
 
 ## Showcase dashboard
 
@@ -22,7 +22,7 @@ Browse all scan results at [demo.vigolium.com/showcases](https://demo.vigolium.c
 
 | Metric | Count | Detail |
 |--------|-------|--------|
-| **Findings** | 2,468 | vulnerabilities surfaced |
+| **Findings** | 2,468 | vulnerabilities found |
 | **Repositories** | 69 | open-source projects audited |
 | **Lines of code** | 90.2M | 407,919 files |
 | **Commits** | 1.5M | history scanned |
@@ -34,8 +34,8 @@ Each project goes through multiple scanning phases:
 | Phase | Description |
 |-------|-------------|
 | **Native scan** | Deterministic module-based scanning across all 337 modules |
-| **Vigolium audit** | Multi-phase AI security audit with adversarial debate chambers and cold verification |
-| **Agentic analysis** | AI-driven review using Swarm mode for attack planning, triage, and custom extension generation |
+| **Vigolium audit** | Multi-phase AI security audit in which agents argue for and against each finding, then a fresh agent verifies it |
+| **Agentic analysis** | Swarm mode plans attacks, triages results and writes custom extensions |
 
 ## How to read the reports
 
@@ -47,5 +47,5 @@ Each showcase report includes:
 - **Confidence level**: Based on detection method (strict match, heuristic, or AI-assisted)
 
 <Note>
-Findings are from automated scans against public repositories. Some results may be informational or context-dependent. Always verify findings before acting on them.
+The findings come from automated scans of public repositories. Some may be informational or depend on context. Verify a finding before you act on it.
 </Note>
