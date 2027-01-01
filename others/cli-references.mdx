@@ -617,10 +617,10 @@ vigolium run probe -T hosts.txt -S --format sqlite -o sweep   # keep the DB for 
 <Note>
   **A probe-only run changes its own defaults** (`run probe`, `scan --only probe`). It uses 512 workers (100 behind a proxy), records redirect hops, uses `--redirect-mode same-apex` and the many-hosts connection profile, and turns **proactive WAF pacing off**. A sweep sends one request per host, so there is no burst to prevent, and pacing would print a notice *per host*. Vigolium still backs off after a confirmed block. The JSONL envelope also narrows to `http_record` objects, and `--export-only http,findings` restores the findings. An explicit flag overrides each default, and none of them apply when the probe runs inside a wider scan.
 
-  `--tls-probe` and `--record-redirect-chain` on a run with no probe phase **warn that they are inert** instead of silently doing nothing.
+  If you pass `--tls-probe` or `--record-redirect-chain` to a run with no probe phase, Vigolium **warns that they have no effect**.
 </Note>
 
-Probe rows are labelled `source: probe`, so a sweep is separable from a real scan in the same project. Each JSONL line is `{"type":"http_record","data":{…}}`. `-j` prints one scan document instead. A sweep where nothing answers exits `1` (`no_targets_reachable`). Rank a finished sweep with `vigolium traffic --source probe --sort surface_score --unique`. Full details on the [Probe phase page](/native-scan/phases/probe).
+Probe rows are labelled `source: probe`, so you can tell a sweep from a real scan in the same project. Each JSONL line is `{"type":"http_record","data":{…}}`. `-j` prints one scan document instead. A sweep where nothing answers exits `1` (`no_targets_reachable`). Rank a finished sweep with `vigolium traffic --source probe --sort surface_score --unique`. See the [Probe phase page](/native-scan/phases/probe) for details.
 
 ## Input modes
 
@@ -636,55 +636,55 @@ cat urls.txt | vigolium scan -i -
 
 Run `vigolium --list-input-mode` to see every supported input format with examples. Accepted formats are `urls`, `openapi`/`swagger`, `postman`, `curl`, `burpraw`/`raw`, `burpxml`/`burp`, `burpscope`/`burp-scope`, `har`, `nuclei`, and `deparos`.
 
-An unknown `-I/--input-mode` value is **rejected up front** with a clear error (it previously fell through to the Nuclei parser silently, so a typo could yield zero or partial records with no warning).
+Vigolium **rejects an unknown `-I/--input-mode` value immediately** with a clear error. It used to pass the input to the Nuclei parser without a warning, so a typo could yield zero or partial records.
 
 <Warning>
-  **`-i/--input` vs `-T/--target-file` is not a free choice.** `-T` reads its file as one target URL per line, so a spec or an export must go through `-i`. Pointing `-T` at a YAML spec makes every line of that file a target (and under `-S` fans out one child scan per line). The two exceptions are the formats that genuinely *are* target lists: `urls` and `burpscope`.
+  **Choose between `-i/--input` and `-T/--target-file` by file type.** `-T` reads its file as one target URL per line, so a spec or an export must go through `-i`. If you point `-T` at a YAML spec, every line of that file becomes a target, and under `-S` each line gets its own child scan. The two exceptions are the formats that *are* target lists: `urls` and `burpscope`.
 </Warning>
 
 <Note>
-  **`-T` actually seeds the scan since v0.4.6.** It used to populate the input source but never `Options.Targets`, so `vigolium run spidering -T hosts.txt` finished in 0s printing a truthful-looking `Targets: N` banner and crawling nothing. Piped URL lists (including an explicit `-I urls`) promote the same way now, and an unparseable line is skipped rather than aborting the whole scan on the first junk URL in a recon export.
+  **`-T` seeds the scan since v0.4.6.** It used to fill the input source but never `Options.Targets`. `vigolium run spidering -T hosts.txt` therefore finished in 0s, printed a `Targets: N` banner and crawled nothing. Piped URL lists (including an explicit `-I urls`) now become targets the same way. Vigolium skips a line it can't parse, so one junk URL in a recon export no longer aborts the whole scan.
 </Note>
 
 #### Schemeless targets
 
-A target without a scheme, `example.com`, `example.com:8443`, or a `-T` file of bare hostnames straight out of a subdomain tool, is normalized to **`http://`** before anything else runs:
+Some targets have no scheme: `example.com`, `example.com:8443`, or a `-T` file of bare hostnames from a subdomain tool. Vigolium changes each to **`http://`** before anything else runs:
 
 ```bash
 vigolium scan -t example.com          # scanned as http://example.com
 vigolium run probe -T subdomains.txt  # every bare hostname normalized
 ```
 
-`http` rather than `https` keeps the normalized form byte-identical to the request the HTTP path already built for a bare host; a host that only answers on 443 redirects there on the first hop, which [`--redirect-mode`](/native-scan/phases/probe) follows. Normalization runs **before** the target dedup, so `example.com` and `http://example.com` are one target, not two, and the normalized spelling is what the banner prints. A target that already names a scheme is left untouched, whatever that scheme is.
+With `http` rather than `https`, the normalized form is byte-identical to the request the HTTP path already built for a bare host. A host that only answers on 443 redirects there on the first hop, which [`--redirect-mode`](/native-scan/phases/probe) follows. Normalization runs **before** the target dedup, so `example.com` and `http://example.com` are one target. The banner prints the normalized spelling. Vigolium does not change a target that already names a scheme, whatever that scheme is.
 
 <Note>
-  **Before v0.4.8 a bare hostname silently skipped spidering.** Probe, discovery and known-issue-scan tolerated it, but the browser phase parses its seed with stricter rules. `example.com` reads as a *path* with no host, and `example.com:8443` fails harder still on the colon. Spidering therefore hard-failed per target on the exact host lists every other phase scanned, and because a failed crawl is reported as a completed one with 0 records, `scan --only spidering --soft-fail` exited `0` with an empty export. If you have a pipeline that quietly produced no crawl results from a hostname list, this was why.
+  **Before v0.4.8 spidering skipped a bare hostname without saying so.** Probe, discovery and known-issue-scan tolerated it, but the browser phase parses its seed with stricter rules. It read `example.com` as a *path* with no host, and it could not parse the colon in `example.com:8443`. Spidering therefore failed per target on the same host lists that every other phase scanned. Vigolium reports a failed crawl as a completed one with 0 records, so `scan --only spidering --soft-fail` exited `0` with an empty export. If your pipeline got no crawl results from a hostname list, this was the cause.
 </Note>
 
 <Tip>
-  The `gau` [tool shim](#tool-shims) is the one exception: it defaults a bare domain to **`https://`**, because `gau`'s own callers write bare domains for sites they reach over TLS.
+  The `gau` [tool shim](#tool-shims) is the one exception. It defaults a bare domain to **`https://`**, because people who use `gau` write bare domains for sites they reach over TLS.
 </Tip>
 
-### `burpscope` — scan a bug-bounty scope file
+### `burpscope`: scan a bug-bounty scope file
 
-`burpscope` parses a **Burp Suite project-config scope export**, the `{"target":{"scope":{"include":[…],"exclude":[…]}}}` JSON a bug-bounty program hands out, *not* the proprietary binary `.burp` project file, and expands its include rules into seed URLs:
+`burpscope` parses a **Burp Suite project-config scope export**, the `{"target":{"scope":{"include":[…],"exclude":[…]}}}` JSON that a bug-bounty program gives you. It does *not* read the proprietary binary `.burp` project file. It expands the include rules into seed URLs:
 
 ```bash
 vigolium scan -T scope.json                  # content-sniffed, no -I needed
 vigolium scan -i scope.json -I burpscope     # or name it explicitly
 ```
 
-It is content-sniffed on both the `-T` and `-i` paths, so it works without `-I`; an explicit `-I` always wins. Three rules govern the expansion:
+Vigolium detects it from the content on both the `-T` and `-i` paths, so it works without `-I`. An explicit `-I` always wins. Three rules control the expansion:
 
-- **A wildcard host is never guessed at.** `^.*\.example\.com$` names a set, not a server. Synthesizing the apex would send traffic at a host the scope never listed. Those are reported separately rather than scanned.
-- **An `http://` candidate collapses into its `https://` twin** when the same host and path are in scope over both (Burp writes both for every host, and the http one is a redirect in practice). An explicit non-default port survives as its own distinct service.
-- **Exclude rules are applied to the derived targets** before anything is emitted.
+- **It never guesses at a wildcard host.** `^.*\.example\.com$` names a set of hosts, not a server. If Vigolium made up the apex, it would send traffic to a host the scope never listed. It reports those rules separately and does not scan them.
+- **An `http://` candidate merges into its `https://` twin** when the same host and path are in scope over both. Burp writes both for every host, and the http one is usually a redirect. An explicit non-default port stays as its own service.
+- **Vigolium applies exclude rules to the derived targets** before it emits anything.
 
-A scope file that yields zero targets is a hard error, not an empty run.
+A scope file that yields zero targets is an error, not an empty run.
 
 ## Ingestion
 
-Push HTTP traffic into the database without running a scan, useful for building a project corpus before scanning, or for sending traffic to a remote server. **Nothing is sent to the target** unless you add `--fetch-responses`. Requests without a response are stored as templates for a later scan.
+Save HTTP traffic to the database without running a scan. Use it to build a project corpus before scanning, or to send traffic to a remote server. **Vigolium sends nothing to the target** unless you add `--fetch-responses`. It stores requests without a response as templates for a later scan.
 
 ```bash
 vigolium ingest -t https://example.com -I openapi -i spec.yaml
@@ -699,9 +699,9 @@ vigolium ingest -s http://server:9002 -i api.yaml -I openapi
 vigolium ingest -t https://api.example.com -I openapi -i spec.yaml --scan-on-receive
 ```
 
-### Batch ingest — n sources, one process
+### Batch ingest: N sources, one process
 
-Since **v0.4.5** `-i` is repeatable and `--dir` walks a directory, so a folder of captures costs one process instead of N:
+Since **v0.4.5** you can repeat `-i`, and `--dir` reads every file in a directory, so a folder of captures needs one process instead of N:
 
 ```bash
 # Repeated -i, ingested in the order given
@@ -715,24 +715,24 @@ vigolium ingest --dir ./captures --dir-glob '*.har' -I har
 |---|---|---|
 | `--dir <path>` | None | Ingest every matching file in this directory, in one process |
 | `--dir-glob <pattern>` | `*` | Filename pattern for `--dir`, e.g. `'*.har'` |
-| `--keep-blocked` | off | *(v0.5.5)* Store a fetched response the block detector classifies as a WAF/bot wall, remarked `blocked:<reason>`, instead of dropping the record |
+| `--keep-blocked` | off | *(v0.5.5)* Store a fetched response that the block detector classifies as a WAF/bot wall, with the remark `blocked:<reason>`, instead of dropping the record |
 
 <Note>
-  **`ingest -j` lists what landed (v0.5.5).** The document's `items` are the stored records, and each failure carries the reason it failed, so a partial ingest is readable rather than a count. A source whose responses were all WAF-blocked now reports the **dominant block reason** instead of "no response to store", which used to look like the capture was empty.
+  **`ingest -j` lists what it stored (v0.5.5).** The document's `items` are the stored records, and each failure carries its reason, so you can see which parts of an ingest failed. A source whose responses were all WAF-blocked now reports the **dominant block reason**. It used to say "no response to store", which looked like an empty capture.
 
-  `--keep-blocked` is the companion: the block page itself is evidence of a control you may want to characterise, and dropping it leaves no trace that anything was there.
+  Add `--keep-blocked` to store the block page too. It is evidence of a control you may want to study, and without it no trace of the block remains.
 </Note>
 
-A failing source does **not** discard its siblings, one bad HAR in fifty must not cost the other forty-nine, but the command still exits non-zero and names how many failed. An empty `--dir` match is a **hard error**: "ingested 0 records" for a typo'd path is indistinguishable from an empty capture.
+A failing source does **not** discard the others, so one bad HAR in fifty does not cost you the other forty-nine. The command still exits non-zero and says how many failed. An empty `--dir` match is an **error**, because "ingested 0 records" for a mistyped path looks the same as an empty capture.
 
 <Note>
-  `--dir` is deliberately non-recursive. Walking subdirectories would silently widen what you pointed at, and record ids are assigned in ingest order.
+  `--dir` does not recurse. Reading subdirectories would take in more than you pointed at, and Vigolium assigns record ids in ingest order.
 
-  Concurrent `vigolium ingest` processes against one SQLite file are safe anyway (every open sets `busy_timeout`, WAL, and an immediate write lock, so writers serialize rather than failing with `SQLITE_BUSY`). Batch mode is still the right shape. It pays one process start and one schema check, not N.
+  You can safely run several `vigolium ingest` processes against one SQLite file. Every open sets `busy_timeout`, WAL, and an immediate write lock, so writers take turns and do not fail with `SQLITE_BUSY`. Batch mode is still better. It pays for one process start and one schema check, not N.
 </Note>
 
 <Warning>
-  **`-S` no longer means `--scan-on-receive` on `ingest` and `server`** and is refused there. Write `--scan-on-receive` in full, or `--stateless` for a throwaway database.
+  **`-S` no longer means `--scan-on-receive` on `ingest` and `server`**, and both refuse it. Write `--scan-on-receive` in full, or `--stateless` for a temporary database.
 </Warning>
 
 ## Server
@@ -779,26 +779,26 @@ vigolium server --alternative-ingest-key k1 --alternative-ingest-key k2   # Extr
 See [Transparent proxy](/server-mode/proxy) for the full MITM workflow.
 
 <Warning>
-  **The server binds `127.0.0.1` by default as of v0.5.3**. It used to bind `0.0.0.0`. Pass `--host 0.0.0.0` (or set `$VIGOLIUM_SERVER_HOST`) to expose it deliberately.
+  **The server binds `127.0.0.1` by default as of v0.5.3.** It used to bind `0.0.0.0`. Pass `--host 0.0.0.0` (or set `$VIGOLIUM_SERVER_HOST`) to expose it.
 
-  **A non-loopback ingest proxy needs access control.** Bound anywhere but loopback, the proxy requires `--proxy-token <secret>` (sent as `Proxy-Authorization`, Basic with any username or Bearer; config `server.ingest_proxy_token`) or `--proxy-allow <cidr|ip>` (repeatable; config `server.ingest_proxy_allow`). An open MITM proxy on a routable address is an open relay that also decrypts TLS. In the same way, `--no-auth` on a non-loopback address is refused without `--allow-unauthenticated-bind`, and a loopback server answers only to loopback names plus those in `server.allowed_hosts`.
+  **A non-loopback ingest proxy needs access control.** When you bind it anywhere but loopback, the proxy requires one of two flags. `--proxy-token <secret>` is sent as `Proxy-Authorization`, either Basic with any username or Bearer (config `server.ingest_proxy_token`). `--proxy-allow <cidr|ip>` is repeatable (config `server.ingest_proxy_allow`). An open MITM proxy on a routable address is an open relay that also decrypts TLS. In the same way, the server refuses `--no-auth` on a non-loopback address without `--allow-unauthenticated-bind`. A loopback server answers only to loopback names plus those in `server.allowed_hosts`.
 
-  **`-S` on `server` and `ingest` is now a usage error.** It used to be a deprecated alias for `--scan-on-receive`, which collided with the global `-S/--stateless` meaning. Spell `--scan-on-receive` out.
+  **`-S` on `server` and `ingest` is now a usage error.** It used to be a deprecated alias for `--scan-on-receive`, which conflicted with the global meaning of `-S/--stateless`. Write `--scan-on-receive` in full.
 </Warning>
 
-**The MITM CA is managed by `vigolium server ca`** (v0.5.3), which replaces the old `--export-ca` flag: `print` writes the PEM to stdout or `--out FILE` (`-j` gives `path`, `sha256`, `subject`, `not_after`), `path` says where it lives, and `install` / `uninstall` print the commands that trust or untrust it on this OS. `--yes` runs them for you.
+**`vigolium server ca` manages the MITM CA** (v0.5.3) and replaces the old `--export-ca` flag. `print` writes the PEM to stdout or `--out FILE` (`-j` gives `path`, `sha256`, `subject`, `not_after`). `path` says where the file is. `install` / `uninstall` print the commands that trust or untrust it on this OS, and `--yes` runs them for you.
 
-**The scan-on-receive spill queue** lives at `~/.vigolium/server-queue/` and **resumes on restart**, so work queued when the server went down is not lost. `--discard-queued` drops what a previous run left behind. Tasks older than 24h are always dropped.
+**The scan-on-receive spill queue** is in `~/.vigolium/server-queue/` and **resumes on restart**, so you don't lose work queued when the server went down. `--discard-queued` drops what a previous run left behind. The server always drops tasks older than 24h.
 
-**Narrowing the exposed surface.** `--view-only` is the strictest: the server answers reads and nothing else, scanning, ingestion, agent runs, and every write endpoint are refused. `--no-agent` keeps the scanner and ingestion but removes all `/api/agent/*` routes plus agent subprocess warm-session pooling (`--disable-warm-session` turns off only the pooling, keeping the endpoints). `--no-swagger` drops the Swagger UI and the spec route. `--demo-only` exposes just a read allowlist, `GET /api/findings[/:id]`, `/api/http-records[/:uuid]`, `/api/modules`, `/api/stats`, `/api/extensions[/:name|/docs]`, for a public demo instance. `--alternative-ingest-key` (repeatable) adds extra API keys accepted **only** on the ingestion endpoints, so a collector can push traffic without holding the main key.
+**Limiting what the server exposes.** `--view-only` is the strictest. The server answers reads and refuses scanning, ingestion, agent runs, and every write endpoint. `--no-agent` keeps the scanner and ingestion but removes all `/api/agent/*` routes and the pooling of warm agent subprocess sessions (`--disable-warm-session` turns off only the pooling and keeps the endpoints). `--no-swagger` drops the Swagger UI and the spec route. `--demo-only` is for a public demo instance. It exposes only a list of read endpoints: `GET /api/findings[/:id]`, `/api/http-records[/:uuid]`, `/api/modules`, `/api/stats`, and `/api/extensions[/:name|/docs]`. `--alternative-ingest-key` (repeatable) adds API keys accepted **only** on the ingestion endpoints, so a collector can send traffic without holding the main key.
 
 <Note>
-  `--catchup-threads` and `--disable-catchup` are deprecated no-ops kept for compatibility. Catch-up scanning is disabled. They still appear in `--help` and in older examples.
+  `--catchup-threads` and `--disable-catchup` are deprecated and do nothing, because catch-up scanning is disabled. They still appear in `--help` and in older examples.
 </Note>
 
-`--burp-bridge-url <url>` (alias `--caido-bridge-url`) points the server at a running Burp Suite's or Caido's loopback **live bridge** (default listener `http://127.0.0.1:9009`, exposed by the [`burp-vigolium`](https://github.com/vigolium/burp-vigolium) extension or the [`caido-vigolium`](https://github.com/vigolium/caido-vigolium) plugin) and merges its live proxy rows into `GET /api/http-records`, labelled `source: burp` or `source: caido` according to which listener answered, for the UI and API. The flag also reads the `VIGOLIUM_BURP_BRIDGE_URL` env var as a fallback. See [Using Vigolium with Burp Suite](/getting-started/burp-suite) or [with Caido](/getting-started/caido-plugin) for bridge setup.
+`--burp-bridge-url <url>` (alias `--caido-bridge-url`) points the server at the loopback **live bridge** of a running Burp Suite or Caido. The [`burp-vigolium`](https://github.com/vigolium/burp-vigolium) extension or the [`caido-vigolium`](https://github.com/vigolium/caido-vigolium) plugin provides it, by default on `http://127.0.0.1:9009`. The server merges the live proxy rows into `GET /api/http-records` for the UI and API, labelled `source: burp` or `source: caido` according to which one answered. If you omit the flag, Vigolium reads the `VIGOLIUM_BURP_BRIDGE_URL` env var. See [Using Vigolium with Burp Suite](/getting-started/burp-suite) or [with Caido](/getting-started/caido-plugin) for bridge setup.
 
-`--passive-only` (with `--scan-on-receive`) restricts scanning to **passive modules only**. No active scan traffic is sent, and secret detection is included. It's the safest way to analyze forwarded Burp/proxy traffic in place. Combining it with `--full-native-scan-on-receive` still crawls (discovery + spidering send requests). For zero active traffic, use `--scan-on-receive` without the full-native flag.
+`--passive-only` (with `--scan-on-receive`) restricts scanning to **passive modules only**. It sends no active scan traffic, and it includes secret detection. Use it to analyze forwarded Burp/proxy traffic without touching the target. If you combine it with `--full-native-scan-on-receive`, Vigolium still crawls, because discovery and spidering send requests. For zero active traffic, use `--scan-on-receive` without the full-native flag.
 
 ## Database & results
 
@@ -883,19 +883,19 @@ vigolium db reset --force                          # delete + recreate the DB fi
 
 `finding`/`traffic` accept `-S/--stateless` + `--db <file>` to read a `--format jsonl` export or a standalone `.sqlite` directly, and `--markdown` to print the matched items as Markdown (under `-S`, add `--compact` to window long responses around the match).
 
-**Severity filters.** `--severity` (alias `--sev` on `finding`) takes an explicit comma-separated set, accepting single-letter shorthands (`h,c`) and any unambiguous prefix (`crit`, `me`, `info`). It differs from `--min-severity`, which is a **floor**, `--min-severity high` expands to `high,critical`. When both are given, `--severity` wins. `db ls` carries `--severity` too (findings tables).
+**Severity filters.** `--severity` (alias `--sev` on `finding`) takes a comma-separated set. It accepts single-letter shorthands (`h,c`) and any unambiguous prefix (`crit`, `me`, `info`). `--min-severity` is a **floor** instead: `--min-severity high` expands to `high,critical`. When you give both, `--severity` wins. `db ls` carries `--severity` too (findings tables).
 
-**Record-kind & module-type filters.** `--record-kind` (on `finding` and `db list`) filters by record kind, `finding`, `candidate`, or `observation` (comma-separated; default `finding`). `--module-type` (same commands) filters by the **producing module type**, `active`, `passive`, `nuclei`, `agent`, `source-tools`, `oast`, or `extension` (comma-separated).
+**Record-kind & module-type filters.** `--record-kind` (on `finding` and `db list`) filters by record kind: `finding`, `candidate`, or `observation` (comma-separated, default `finding`). `--module-type` (same commands) filters by the **type of module that produced the finding**: `active`, `passive`, `nuclei`, `agent`, `source-tools`, `oast`, or `extension` (comma-separated).
 
-**Exclude filters.** `--exclude-search` / `--exclude-header` / `--exclude-body` (on `finding` and `traffic`) are the inverse of `--search` / `--header` / `--body`: they **drop** any row where the term appears. `--exclude-search` is repeatable, and a row is dropped if **any** term matches (contrast `--search`, whose repeated terms AND-narrow the kept set).
+**Exclude filters.** `--exclude-search` / `--exclude-header` / `--exclude-body` (on `finding` and `traffic`) are the inverse of `--search` / `--header` / `--body`. They **drop** any row where the term appears. You can repeat `--exclude-search`, and a row is dropped if **any** term matches. With repeated `--search` terms, a row must match all of them.
 
-**Dropping the not-found pages (v0.5.5).** `traffic --exclude-not-found` drops the records that are their origin's not-found page: a `404`/`410`, or a response matching the not-found baseline [`vigolium fingerprint`](#host-facts-fingerprint-hosts-dns) stored for that origin. `--fields matches_not_found` reports the same judgement per row without dropping anything. On a soft-404 origin, one that answers `200` to everything, this is the only filter that works, because every status filter you could write says `200`.
+**Dropping the not-found pages (v0.5.5).** `traffic --exclude-not-found` drops the records that are their origin's not-found page. That means a `404`/`410`, or a response matching the not-found baseline that [`vigolium fingerprint`](#host-facts-fingerprint-hosts-dns) stored for that origin. `--fields matches_not_found` reports the same check per row without dropping anything. On a soft-404 origin, which answers `200` to everything, no status filter can do this, so use this one.
 
-**Record UUIDs take a prefix (v0.5.5).** Every flag that names a stored record by UUID accepts a **unique prefix of at least 8 characters**, so `--uuid 3f9a0c2b` is enough where the full value used to be required. A prefix matching more than one record is refused with `error.code: "ambiguous_id"` and the candidates listed, never resolved to the first match.
+**Record UUIDs take a prefix (v0.5.5).** Every flag that names a stored record by UUID accepts a **unique prefix of at least 8 characters**, so `--uuid 3f9a0c2b` is enough. If a prefix matches more than one record, Vigolium refuses it with `error.code: "ambiguous_id"` and lists the candidates. It never picks the first match.
 
 ### Finding lifecycle: `finding mark`, `finding verify`
 
-Added in v0.5.3. A finding now carries a **status** through its life, so a triage verdict survives the next scan instead of living in a spreadsheet.
+Added in v0.5.3. Each finding has a **status**, so your triage verdict is still there after the next scan.
 
 ```
 draft → triaged → confirmed → fixed
@@ -919,33 +919,33 @@ vigolium finding --verdict confirmed,triaged
 vigolium finding --new-since previous --include-dismissed
 ```
 
-| Verdict | Means |
+| Verdict | Meaning |
 |---|---|
-| `false_positive` | Not a bug, scanner noise, or not exploitable |
+| `false_positive` | Not a bug: scanner noise, or not exploitable |
 | `confirmed` | Reproduced: a human or a re-verification saw it happen |
 | `accepted_risk` | Real, and the owner has decided to keep it |
 | `fixed` | Resolved |
 | `triaged` | Looks real, not yet reproduced |
 
 <Warning>
-  **`false_positive` and `accepted_risk` are "dismissed", and dismissed findings are left out by default**, of the `--fail-on` gate, of [`scan diff`](#comparing-two-scans-scan-diff), and of `finding --new-since`. Pass `--include-dismissed` to keep them. Reports still include them, labelled.
+  **`false_positive` and `accepted_risk` are "dismissed", and Vigolium leaves dismissed findings out by default.** This applies to the `--fail-on` gate, to [`scan diff`](#comparing-two-scans-scan-diff), and to `finding --new-since`. Pass `--include-dismissed` to keep them. Reports still include them, labelled.
 
-  This is the change most likely to shift a pipeline's numbers after an upgrade: a CI gate that used to trip on a known-good finding stops tripping once someone marks it.
+  This is the change most likely to alter a pipeline's numbers after an upgrade. A CI gate that used to trip on a known-good finding stops tripping once someone marks it.
 </Warning>
 
-A finding is named by its numeric `id` (the ID column) **or its `finding_hash`**, the full hash, or a prefix of at least 12 characters. Prefer the hash in anything durable: it is stable across databases, merges, exports and machines. The id is a per-database autoincrement and is not. A prefix matching more than one finding is refused with the candidates listed, and an id or hash that matches nothing exits `1` *after* the result is written, so a typo is never mistaken for success.
+Name a finding by its numeric `id` (the ID column) **or its `finding_hash`**, as the full hash or a prefix of at least 12 characters. Prefer the hash in anything you keep. It is the same across databases, merges, exports and machines, while the id is a counter in each database. If a prefix matches more than one finding, Vigolium refuses it and lists the candidates. An id or hash that matches nothing exits `1` *after* Vigolium writes the result, so you can't mistake a typo for success.
 
-Every change is stamped with `--note` and `--by`, kept on the finding as `status_note` / `status_actor` and appended to its status history. A finding already at the verdict is reported `unchanged` and left alone.
+Vigolium records `--note` and `--by` with every change, as `status_note` / `status_actor` on the finding, and appends them to its status history. It reports a finding already at the verdict as `unchanged` and leaves it alone.
 
-**`finding verify`** re-runs the finding's own module against its target and records whether it reproduces, `confirmed`, `not_reproduced`, `inconclusive`, or `unsupported` (no deterministic re-run exists: agent, audit, OAST and known-issue-scan findings, or an `ext-*` module that is not loaded). The baseline and insertion point come from the replay context stored with the finding. The module runs **alone**, on that one point, with cross-module dedup off, against a fresh baseline response. A passive finding is re-analyzed on its stored record without sending anything (`--refetch` fetches a fresh response first).
+**`finding verify`** re-runs the finding's own module against its target and records whether it reproduces: `confirmed`, `not_reproduced`, `inconclusive`, or `unsupported`. `unsupported` means that no deterministic re-run exists. That covers agent, audit, OAST and known-issue-scan findings, and an `ext-*` module that is not loaded. The baseline and insertion point come from the replay context stored with the finding. The module runs **alone**, on that one point, with cross-module dedup off, against a fresh baseline response. For a passive finding, Vigolium re-analyzes the stored record and sends nothing (`--refetch` fetches a fresh response first).
 
-The verdict goes to the finding's `verification` field with `verified_at`. The **lifecycle status is not touched** unless you pass `--mark`, which moves `not_reproduced`, then `false_positive` and `confirmed`, then `confirmed` through the same audited path as `finding mark`. `--no-write` verifies without storing. `--fail-if <verdict,…>` exits `4`; `--timeout` (default `2m` per finding) and `--rate-limit` bound the work.
+The verdict goes to the finding's `verification` field with `verified_at`. The **lifecycle status does not change** unless you pass `--mark`. Then `not_reproduced` sets the status to `false_positive`, and `confirmed` sets it to `confirmed`, with the same history entry as `finding mark`. `--no-write` verifies without storing. `--fail-if <verdict,…>` exits `4`. `--timeout` (default `2m` per finding) and `--rate-limit` limit the work.
 
 `finding mark` and `finding verify` write, so `--glob-db`, a `.jsonl` `--db` and `--read-only` all refuse them (exit `2`). A standalone `.sqlite` works with `-S --db <file>`.
 
 ### Endpoint and parameter inventory: `endpoints`, `params`
 
-Added in v0.5.3. Both aggregate **stored traffic**. They send nothing, and never read bodies for the aggregate.
+Added in v0.5.3. Both summarize **stored traffic**. They send nothing and never read bodies for the summary.
 
 ```bash
 # One row per origin + path template: methods, record counts, params, status mix, findings
@@ -962,19 +962,19 @@ vigolium params --endpoint <endpoint-id> --show-values
 vigolium params --location query,json --min-occurrences 3
 ```
 
-`endpoints` groups paths by **structural template**: `/users/42` and `/users/7` become `/users/{int}`, while `/users/me` and `/about` stay distinct. `--collapse N` additionally merges N or more sibling literal segments sharing the same child shape (blog slugs) into `{var}`. It is **off by default** because it can merge genuinely different routes.
+`endpoints` groups paths by **structural template**: `/users/42` and `/users/7` become `/users/{int}`, while `/users/me` and `/about` stay separate. `--collapse N` also merges N or more sibling literal segments that share the same child shape (blog slugs) into `{var}`. It is **off by default** because it can merge routes that are different.
 
-`params` reports one row per endpoint, location and name, with occurrence and distinct-value counts and a histogram of value types (`integer`, `uuid`, `email`, `jwt`, …) over at most 200 values per parameter. Dynamic path segments are parameters too (location `path`, named `{kind}@index`). **Sample values are redacted by default** for cookies, headers and secret-looking names (`token`, `session`, `key`, …). `--show-values` prints them.
+`params` reports one row per endpoint, location and name. Each row has occurrence and distinct-value counts and a histogram of value types (`integer`, `uuid`, `email`, `jwt`, …) over at most 200 values per parameter. Dynamic path segments are parameters too (location `path`, named `{kind}@index`). **Vigolium redacts sample values by default** for cookies, headers and secret-looking names (`token`, `session`, `key`, …). `--show-values` prints them.
 
-Both take `traffic`'s own filters, `--host`, `--path`, `--method`, `--status`, `--source`, `--remark`, `--scan-uuid`, `--from`/`--to`, so `endpoints --host x --status 200` aggregates exactly the records `traffic --host x --status 200` lists. The endpoint ids `params --endpoint` accepts are the ones `endpoints` prints.
+Both take the filters of `traffic`: `--host`, `--path`, `--method`, `--status`, `--source`, `--remark`, `--scan-uuid`, `--from`/`--to`. So `endpoints --host x --status 200` summarizes exactly the records that `traffic --host x --status 200` lists. `params --endpoint` accepts the endpoint ids that `endpoints` prints.
 
 <Note>
-  `vigolium params --type integer,uuid,sequential_id` is the fastest route to an IDOR shortlist: it finds every parameter whose values look like object identifiers, across everything the scan has ever seen, without sending a request.
+  `vigolium params --type integer,uuid,sequential_id` is the fastest way to an IDOR shortlist. It finds every parameter whose values look like object identifiers, across all stored traffic, without sending a request.
 </Note>
 
 ### Host facts: `fingerprint`, `hosts`, `dns`
 
-Added in **v0.5.5**. `endpoints` and `params` describe what a run *sent*. These three describe what the target *is*, keyed on `host:port` and stored in `host_observations` so later runs and later commands can read them back.
+Added in **v0.5.5**. `endpoints` and `params` describe what a run *sent*. These three describe what the target *is*. They store facts by `host:port` in `host_observations`, so later runs and commands can read them.
 
 ```bash
 # Ask each origin what it is, and store the answer
@@ -994,7 +994,7 @@ vigolium hosts --has tls --sans            # certificate SANs, one per line: a r
 vigolium hosts --soft-404 -j               # origins answering 2xx/3xx to a path that does not exist
 ```
 
-**`vigolium fingerprint`** reads each origin's base page (title, server, stack, security headers, JS framework, login forms), its favicon, well-known paths, API-definition paths, GraphQL introspection, a CORS preflight, `OPTIONS`, Host-header variants, and **three random paths to establish the not-found baseline**. It sends **reads only**, GET, OPTIONS, and one GraphQL introspection POST, and does not follow redirects.
+**`vigolium fingerprint`** reads each origin's base page (title, server, stack, security headers, JS framework, login forms), its favicon, well-known paths, API-definition paths, GraphQL introspection, a CORS preflight, `OPTIONS`, and Host-header variants. It also requests **three random paths to learn what the origin's not-found page looks like**. It sends **reads only** (GET, OPTIONS, and one GraphQL introspection POST) and does not follow redirects.
 
 | `--depth` | Reads per origin | What it adds |
 |---|---:|---|
@@ -1002,25 +1002,25 @@ vigolium hosts --soft-404 -j               # origins answering 2xx/3xx to a path
 | `standard` *(default)* | ~60 | Well-known and API-definition paths, GraphQL, CORS, `OPTIONS`, Host variants |
 | `full` | more | Sensitive paths, `OPTIONS` on every path that answered, source maps |
 
-The default is `standard` for up to 50 targets and `light` beyond that, so a large `-T` list does not quietly become a 60×N request burst.
+The default is `standard` for up to 50 targets and `light` above that, so a large `-T` list does not turn into a 60×N request burst.
 
 <Note>
-  **Every fingerprint request goes through the scan engine**, not around it: scope admission, `--rate-limit`, `--max-per-host`, `--max-requests` and WAF pacing all apply, and each request is stored as an `http_record` with `source: fingerprint`. It is also a scan phase. `vigolium run fingerprint` (where the flag is spelled `--fingerprint-depth`), and `fingerprint` in `--only` / `--skip`.
+  **Every fingerprint request goes through the scan engine.** Scope admission, `--rate-limit`, `--max-per-host`, `--max-requests` and WAF pacing all apply, and Vigolium stores each request as an `http_record` with `source: fingerprint`. Fingerprint is also a scan phase. Run it with `vigolium run fingerprint` (where the flag is spelled `--fingerprint-depth`), or name `fingerprint` in `--only` / `--skip`.
 </Note>
 
-**`vigolium dns`** resolves each name, positional, `-t`, or one per line in `-T`, against the system resolver or `--resolver`, and stores the answers as host facts. `--type` picks the record types (`a`, `aaaa`, `cname`, `mx`, `ns`, `txt`, `soa`, `caa`; default all). A URL is reduced to its hostname. **Names outside the configured host scope are refused** unless `--ignore-scope`, and `--no-store` prints without writing. The `dig` and `host` [shims](#tool-shims) route here.
+**`vigolium dns`** resolves names and stores the answers as host facts. Give the names as positional arguments, with `-t`, or one per line in a `-T` file. It uses the system resolver or `--resolver`. `--type` picks the record types (`a`, `aaaa`, `cname`, `mx`, `ns`, `txt`, `soa`, `caa`, default all). It reduces a URL to its hostname. **It refuses names outside the configured host scope** unless you pass `--ignore-scope`. `--no-store` prints without writing. The `dig` and `host` [shims](#tool-shims) run this command.
 
-**`vigolium hosts`** lists the latest observation per `host:port`, DNS answers, the TLS handshake and leaf certificate, the fingerprint report, the not-found baseline. `--history` gives every run's instead of the latest. `--has cdn|csp|dns|favicon|fingerprint|not-found|tls` filters to rows carrying a given fact, `--scan-uuid` to one run's. DNS-only rows carry **port `0`**.
+**`vigolium hosts`** lists the latest observation per `host:port`: DNS answers, the TLS handshake and leaf certificate, the fingerprint report, and the not-found baseline. `--history` shows every run's observations instead of the latest. `--has cdn|csp|dns|favicon|fingerprint|not-found|tls` keeps only rows with a given fact, and `--scan-uuid` only one run's rows. DNS-only rows have port **`0`**.
 
-Two outputs are shaped for piping rather than reading:
+Two flags are meant for pipes:
 
-- **`--sans`** prints the distinct DNS names from the matched certificates' SANs, one per line, and nothing else, feed it straight back as a `-T` file.
-- **`--soft-404`** selects origins that answer `2xx`/`3xx` to a path that does not exist. These are the hosts where a status-code-only discovery result means nothing, so it is worth knowing before you read one.
+- **`--sans`** prints the distinct DNS names from the matched certificates' SANs, one per line, and nothing else. You can use the output as a `-T` file.
+- **`--soft-404`** selects origins that answer `2xx`/`3xx` to a path that does not exist. On these hosts a discovery result based only on status codes means nothing, so check before you read one.
 
-`favicon_mmh3` is the **mmh3 hash in Shodan/FOFA's format**, so a hash you find here is a query you can paste into either; MD5 (Censys) and SHA-256 are stored alongside it.
+`favicon_mmh3` is the **mmh3 hash in Shodan/FOFA's format**, so you can paste it into a query on either one. Vigolium also stores MD5 (Censys) and SHA-256.
 
 <Note>
-  The not-found baseline is what `traffic --exclude-not-found` and `--fields matches_not_found` judge against. Fingerprint an origin first and a later `traffic` read can drop its soft-404 pages, which a status filter cannot, because they are `200`s.
+  `traffic --exclude-not-found` and `--fields matches_not_found` compare against this not-found baseline. Fingerprint an origin first, and a later `traffic` read can drop its soft-404 pages. A status filter can't, because those pages are `200`s.
 </Note>
 
 `vigolium match-not-found` applies the stored not-found baseline to responses Vigolium did not record. It reads one JSON object per line on stdin and never sends a request:
@@ -1031,23 +1031,23 @@ my-fetcher | vigolium match-not-found -j
 
 ### What each search flag actually searches
 
-Since **v0.4.7** the three text filters cover three different regions, and the difference is load-bearing:
+Since **v0.4.7** the three text filters each cover a different part of the exchange:
 
 | Flag | Searches | Use it when |
 |---|---|---|
-| `--header` | **only** the header block of the request/response | you mean a header. `--header password` no longer matches a response body that happens to contain the word |
+| `--header` | **only** the header block of the request/response | you mean a header. `--header password` no longer matches a response body that contains the word |
 | `--body` | **only** the request/response body | you mean body content, not a header name that resembles it |
-| `--search` | the whole exchange, URL, path, and the raw request/response | the location does not matter |
+| `--search` | the whole exchange: URL, path, and the raw request/response | the location does not matter |
 
-The region split happens in SQL, so `total` and pagination agree with the rows you get back rather than with a wider match set. The same applies to `--exclude-header` / `--exclude-body`.
+The filter runs in SQL, so `total` and pagination agree with the rows you get back. The same applies to `--exclude-header` / `--exclude-body`.
 
 <Warning>
-  **Search terms are matched literally.** `%` and `_` used to reach SQLite's `LIKE` unescaped and be interpreted as wildcards, so `--body '%'` returned every record and `--body 'api_key'` also matched `api-key` and `api.key`. Every substring filter now escapes the term and carries an `ESCAPE` clause.
+  **Vigolium matches search terms literally.** `%` and `_` used to act as wildcards in SQLite's `LIKE`, so `--body '%'` returned every record and `--body 'api_key'` also matched `api-key` and `api.key`. Every substring filter now escapes the term and adds an `ESCAPE` clause.
 
-  `--host` and `--path` are the deliberate exceptions: they stay **patterns**, where `*` is the wildcard.
+  `--host` and `--path` are still **patterns**, where `*` is the wildcard.
 </Warning>
 
-**Selecting an exact URL.** `--url` (on `traffic` and `db ls`) selects records whose stored URL matches **exactly**. It is repeatable and OR-ed, and applied *before* pagination, so a match can never be hidden by `-n/--limit`. There is no normalization or case folding, a trailing slash or a different query-parameter order is a different URL. For substring matching use `--path` or `--search`. For identity use `--uuid`.
+**Selecting an exact URL.** `--url` (on `traffic` and `db ls`) selects records whose stored URL matches **exactly**. You can repeat it, and a record needs to match only one. Vigolium applies it *before* pagination, so `-n/--limit` can never hide a match. It does not normalize the URL or ignore case. A trailing slash or a different query-parameter order is a different URL. For substring matching use `--path` or `--search`. To name one record use `--uuid`.
 
 ```bash
 vigolium traffic --url 'https://api.example.com/v1/me'
@@ -1056,7 +1056,7 @@ vigolium db ls --url 'https://a.example/x' --url 'https://a.example/y' -j
 
 ### Extracting one message: `traffic body` / `traffic headers`
 
-Read one side of one stored exchange, without re-sending anything (that is `vigolium replay`). Both take exactly one `--uuid` and one side, `--response` (the default) or `--request`, and always open the source read-only.
+Read one side of one stored exchange without sending anything again (`vigolium replay` does that). Both take exactly one `--uuid` and one side, `--response` (the default) or `--request`, and always open the source read-only.
 
 ```bash
 # Save a response body to a file (atomic write, exact bytes)
@@ -1077,16 +1077,16 @@ vigolium traffic headers --uuid <uuid> -j
 vigolium traffic headers --uuid <uuid> --name set-cookie -j
 ```
 
-- **`--representation`** defaults to `decoded` (supported content encodings removed). `stored` returns the bytes exactly as captured. A body whose decode would be partial fails with `body_incomplete` rather than writing a prefix. Pass `--allow-incomplete` to write it anyway, and the receipt keeps `complete: false`.
-- **`traffic headers` returns an ordered array**, not a map. A map loses the ordering that distinguishes a proxy-prepended header from an origin one, and collapses three `Set-Cookie` headers into one. `--name` matches case-insensitively and returns **every** matching entry, with `present: true|false` in the receipt.
-- **A zero-length body that was captured succeeds**, with `empty: true`. That is a different answer from `body_unavailable`, which means the side was never captured at all, the two used to be the same empty file.
-- Printing a binary body to a terminal is refused (write it with `-o`, pipe it, or pass `--force`).
+- **`--representation`** defaults to `decoded` (supported content encodings removed). `stored` returns the bytes exactly as captured. If Vigolium could decode only part of a body, it fails with `body_incomplete` and writes nothing. Pass `--allow-incomplete` to write it anyway, and the receipt keeps `complete: false`.
+- **`traffic headers` returns an ordered array**, not a map. A map loses the order that separates a header added by a proxy from one sent by the origin, and merges three `Set-Cookie` headers into one. `--name` ignores case and returns **every** matching entry, with `present: true|false` in the receipt.
+- **A captured zero-length body succeeds**, with `empty: true`. `body_unavailable` means something else: Vigolium never captured that side. Both used to produce the same empty file.
+- Vigolium refuses to print a binary body to a terminal. Write it with `-o`, pipe it, or pass `--force`.
 
 The [error codes](#error-codes-under-j) `record_not_found`, `body_unavailable`, `body_decode_failed` and `body_incomplete` distinguish the four failure states.
 
 ### Saving a `-j` result to a file
 
-`traffic`, `finding` and `db ls` accept `-o <path>` alongside `-j`. The result document goes to the file, byte-identical to what the same command prints without `-o`, and a receipt takes its place on stdout:
+`traffic`, `finding` and `db ls` accept `-o <path>` with `-j`. The result document goes to the file, byte-identical to what the same command prints without `-o`, and stdout gets a receipt instead:
 
 ```bash
 vigolium finding -j -n 500 -o findings.json
@@ -1098,13 +1098,13 @@ vigolium traffic -j --compact -n 1000 -o traffic.json
   "sha256": "…", "schema_version": 2, "complete": true }
 ```
 
-`complete: false` means the file holds **one page**, raise `-n/--limit` (or `-a/--all` on `traffic`) for the whole set. `-o -` forces the document back to stdout. The receipt never contains the document. A caller who wants both can ask twice. For a rendered report or a bulk dump, `vigolium export -o <path> --format <fmt>` is still the right command.
+`complete: false` means the file holds **one page**. Raise `-n/--limit` (or use `-a/--all` on `traffic`) for the whole set. `-o -` sends the document to stdout. The receipt never contains the document, so run the command twice if you want both. For a rendered report or a bulk dump, use `vigolium export -o <path> --format <fmt>`.
 
-**Counting instead of listing.** `traffic --group-by <field>` counts the matched records by one field rather than printing them: `host`, `method`, `status_code`, `response_content_type`, `source`, `scan_uuid`, `ip`, or `is_authenticated`. An unknown name is a usage error (exit `2`) that lists the valid set. `--group-limit <n>` bounds the buckets, largest first (default `20`, `0` = every bucket). The tail is reported as a count, never dropped.
+**Counting instead of listing.** `traffic --group-by <field>` counts the matched records by one field instead of printing them. The fields are `host`, `method`, `status_code`, `response_content_type`, `source`, `scan_uuid`, `ip`, and `is_authenticated`. An unknown name is a usage error (exit `2`) that lists the valid set. `--group-limit <n>` limits the buckets, largest first (default `20`, `0` = every bucket). Vigolium reports the rest as a count and never drops it.
 
-It **runs the same filters the listing would**, so the buckets describe exactly the rows `traffic` would have shown, the answer to "how many records share this value" without paying for the records. Under `-j`, `items` is the bucket list (`{value, count}`), `total` is the number of buckets, and `total_records` / `other_groups` / `other_records` state what was counted and what the limit left out. It cannot be combined with a flag that renders records (`--raw`, `--burp`, `--markdown`, `--tree`, `--replay`, the `--save-to-*` pair): one counts, the other prints.
+It **runs the same filters as the listing**, so the buckets describe exactly the rows `traffic` would have shown, without loading the records. Under `-j`, `items` is the bucket list (`{value, count}`) and `total` is the number of buckets. `total_records` / `other_groups` / `other_records` say what it counted and what the limit left out. You cannot combine it with a flag that renders records (`--raw`, `--burp`, `--markdown`, `--tree`, `--replay`, the `--save-to-*` pair).
 
-**Source, risk & remark filters.** `--finding-source` (on `finding` and `db list`) filters findings by where they came from, `dynamic-assessment`, `spa`, `agent`, `oast`, `source-tools`, or `extension`. On `db list`, `--min-risk <n>` keeps only records whose risk score is at or above `n`, and `--remark <text>` matches text in a record's remarks.
+**Source, risk & remark filters.** `--finding-source` (on `finding` and `db list`) filters findings by where they came from: `dynamic-assessment`, `spa`, `agent`, `oast`, `source-tools`, or `extension`. On `db list`, `--min-risk <n>` keeps only records whose risk score is at or above `n`, and `--remark <text>` matches text in a record's remarks.
 
 ```bash
 vigolium finding --finding-source agent          # only findings an agent run produced
@@ -1113,18 +1113,18 @@ vigolium db ls --min-risk 70                     # high-risk records first
 vigolium db ls --remark 'admin panel'
 ```
 
-**Which database am I looking at?** `db stats` names its source: the human view prints a `Source:` line under `Driver:`, and `db stats -j` fills `items.database.path` (the file actually opened) and `items.database.size` (its bytes, **including the `-wal`/`-shm` siblings**, on a WAL store the main file alone can be a fraction of what the store occupies). Both fields were declared and never filled before v0.4.7, so every `db stats -j` reported `"path": "", "size": 0` for a database it had open. Note that `items` here is an **object**, not a row array, so `total`/`offset`/`limit` describe the one report.
+**Which database am I looking at?** `db stats` names its source. The human view prints a `Source:` line under `Driver:`. `db stats -j` fills `items.database.path` (the file Vigolium opened) and `items.database.size` (its bytes, **including the `-wal`/`-shm` siblings**, because in WAL mode the main file alone can be a fraction of the store). Before v0.4.7 nothing filled these fields, so every `db stats -j` reported `"path": "", "size": 0`. `items` here is an **object**, not a row array, so `total`/`offset`/`limit` describe the one report.
 
 ### Surface score vs risk score
 
-`db ls --min-surface <n>` keeps only records whose **attack-surface** score is at or above `n`, and `surface_score` is a `--sort` key on both `db ls` (which also gains a `SURFACE` column) and `traffic`. It is a different question from `--min-risk`, so filtering on the wrong one quietly gives you the wrong shortlist:
+`db ls --min-surface <n>` keeps only records whose **attack-surface** score is at or above `n`. `surface_score` is a `--sort` key on both `db ls` (which also gains a `SURFACE` column) and `traffic`. It answers a different question from `--min-risk`, so choose the one you mean:
 
 | | `--min-surface` (`surface_score`) | `--min-risk` (`risk_score`) |
 |---|---|---|
 | Asks | "is this record *worth attacking*?" | "is this record *unusual*?" |
-| Computed from | the record itself. A weighted sum of what it is (admin tool, debug page, leaked file, API docs, login, upload) and what input it carried, capped when there is nothing to look at (WAF block, parked domain, default page, 404). `surface_reasons` names what counted | a rank-within-batch percentile against whichever records were flushed alongside it |
-| Reproducible | **yes**, same record, same score, every scan | no, depends on the batch |
-| Reads back as | 50+ open first, 25-49 worth a look, under 10 nothing there | a relative percentile |
+| Computed from | the record itself. A weighted sum of what it is (admin tool, debug page, leaked file, API docs, login, upload) and what input it carried, capped when there is nothing to look at (WAF block, parked domain, default page, 404). `surface_reasons` names what counted | a percentile rank against the other records saved in the same batch |
+| Reproducible | **yes**. The same record gets the same score in every scan | no, it depends on the batch |
+| How to read it | 50+ open first, 25-49 worth a look, under 10 nothing there | a relative percentile |
 
 ```bash
 vigolium db ls --min-surface 25 --sort surface_score -n 20
@@ -1132,14 +1132,14 @@ vigolium traffic --source probe --sort surface_score --unique -n 50
 ```
 
 <Warning>
-  **Scores written before v0.6.2 are not comparable.** The score was a percentage of a fixed signal set before and is weighted now, so review thresholds such as `--min-surface 50`.
+  **You cannot compare scores written before v0.6.2 with newer ones.** The score used to be a percentage of a fixed signal set, and is now weighted. Review thresholds such as `--min-surface 50`.
 
   A bare host sweep (`run probe`) sends no input, so its scores stay below a full scan's. Compare them against each other.
 </Warning>
 
-**Interactive TUI.** `finding`, `traffic`, `log ls`, `project list`, and `agent session` all take `--tui` to open an interactive browser (arrow keys navigate, enter opens details, `c` copies the id). `--no-tui` forces it off, an escape hatch for scripts, in case the TUI ever becomes the default for a command.
+**Interactive TUI.** `finding`, `traffic`, `log ls`, `project list`, and `agent session` all take `--tui` to open an interactive browser. Arrow keys navigate, enter opens details, and `c` copies the id. `--no-tui` forces it off. Use it in scripts in case the TUI ever becomes the default for a command.
 
-**Importing findings.** `vigolium finding load` ingests findings from JSON, JSONL, or markdown-wrapped agent output, auto-detecting the shape (an agent `{"findings": [...]}` envelope, a single finding object, `ResultEvent` JSONL, or raw database findings). It reads a positional path, `--finding-file <path>`, or stdin, and `--scan-uuid` associates the import with a scan:
+**Importing findings.** `vigolium finding load` ingests findings from JSON, JSONL, or markdown-wrapped agent output. It detects the shape: an agent `{"findings": [...]}` envelope, a single finding object, `ResultEvent` JSONL, or raw database findings. It reads a positional path, `--finding-file <path>`, or stdin, and `--scan-uuid` associates the import with a scan:
 
 ```bash
 vigolium finding load findings.jsonl
@@ -1147,11 +1147,11 @@ vigolium agent query --prompt-template review | vigolium finding load
 vigolium finding load --finding-file agent-output.json --scan-uuid 6f1c2b90-8b1e-4a6c-9d2f-5c7a1e3b9d40
 ```
 
-**Live proxy bridge.** With a running Burp Suite or Caido exposing the loopback bridge (default listener `http://127.0.0.1:9009`, from the [`burp-vigolium`](https://github.com/vigolium/burp-vigolium) extension or the [`caido-vigolium`](https://github.com/vigolium/caido-vigolium) plugin; env fallback `VIGOLIUM_BURP_BRIDGE_URL`), `vigolium traffic --burp-bridge-url <url>` merges the proxy's live history into the traffic view. `-B` and `--caido-bridge-url` are the same flag, and live rows are labelled with the vendor that answered (`source: burp` / `source: caido`), so `--source caido` selects exactly the traffic Caido served. Add `--save-to-vigolium-db` to persist those bridge rows into the DB (the current page, or every match with `--all`), or `--save-to-burp` to copy DB traffic **into** Burp's Target Site map (the two `--save-to-*` flags are mutually exclusive). See [Using Vigolium with Burp Suite](/getting-started/burp-suite) for bridge setup.
+**Live proxy bridge.** `vigolium traffic --burp-bridge-url <url>` merges the live history of a running Burp Suite or Caido into the traffic view. The [`burp-vigolium`](https://github.com/vigolium/burp-vigolium) extension or the [`caido-vigolium`](https://github.com/vigolium/caido-vigolium) plugin provides the loopback bridge, by default on `http://127.0.0.1:9009`. If you omit the flag, Vigolium reads `VIGOLIUM_BURP_BRIDGE_URL`. `-B` and `--caido-bridge-url` are the same flag. Live rows carry the label of the proxy that answered (`source: burp` / `source: caido`), so `--source caido` selects exactly the traffic Caido served. Add `--save-to-vigolium-db` to save those rows into the DB (the current page, or every match with `--all`), or `--save-to-burp` to copy DB traffic **into** Burp's Target Site map. You can use only one of the two `--save-to-*` flags at a time. See [Using Vigolium with Burp Suite](/getting-started/burp-suite) for bridge setup.
 
-**Push findings to Burp.** `vigolium finding --push-to-burp` (paired with `--burp-bridge-url`) hands the selected finding(s)' evidence request+response to Burp's Organizer, severity-coloured, one item per finding, for manual confirmation. `--to-repeater` opens the finding's request in a Repeater tab (Burp caps Repeater at ~30 tabs/min, so prefer `--push-to-burp` for a large selection), and `--send-via-burp` re-issues the request through Burp's engine to capture a fresh response (with `--http-mode auto|http1|http2|http2_ignore_alpn`). These honour the usual `finding` selectors (`--severity`, `--min-severity`, a fuzzy term, `--id`).
+**Sending findings to Burp.** `vigolium finding --push-to-burp` (with `--burp-bridge-url`) sends the request and response of each selected finding to Burp's Organizer for manual confirmation, one item per finding, coloured by severity. `--to-repeater` opens the finding's request in a Repeater tab. Burp caps Repeater at ~30 tabs/min, so prefer `--push-to-burp` for a large selection. `--send-via-burp` re-sends the request through Burp's engine to capture a fresh response (with `--http-mode auto|http1|http2|http2_ignore_alpn`). These honour the usual `finding` selectors (`--severity`, `--min-severity`, a fuzzy term, `--id`).
 
-Since **v0.4.5**, `--push-to-burp` and `--to-repeater` are independent destinations that **compose**. One invocation can file a finding in the Organizer *and* open it in Repeater, exactly as `replay --to-organizer --to-repeater` already did. They used to be mutually exclusive here and composable on `replay`: the same operation with two different rules.
+Since **v0.4.5** you can use `--push-to-burp` and `--to-repeater` together. One command can file a finding in the Organizer *and* open it in Repeater, as `replay --to-organizer --to-repeater` already did. Before, you could combine them on `replay` but not here.
 
 ```bash
 vigolium finding --id 42 --push-to-burp --to-repeater -B http://127.0.0.1:9009
@@ -1166,9 +1166,9 @@ vigolium finding --id 42 --to-repeater --send-via-burp \
                  --burp-bridge-url http://127.0.0.1:9009
 ```
 
-**Cleanup safety.** A bare `vigolium db clean` with no selector is **rejected**, narrow the delete with a filter (`--scan-uuid`, `--host`, `--before`, `--status`, `--severity`, `--search`, `--orphans`, `--findings-only`, `--table`), use `db clean --all --force` to empty the data tables, or `vigolium db reset --force` to delete and recreate the SQLite database file from scratch (it VACUUMs automatically; without `--force` on a TTY it prompts for interactive confirmation).
+**Cleanup safety.** Vigolium **rejects** a bare `vigolium db clean` with no selector. Narrow the delete with a filter (`--scan-uuid`, `--host`, `--before`, `--status`, `--severity`, `--search`, `--orphans`, `--findings-only`, `--table`), or use `db clean --all --force` to empty the data tables. `vigolium db reset --force` deletes and recreates the SQLite database file. It VACUUMs automatically, and without `--force` on a TTY it asks for confirmation.
 
-**Shrinking without deleting: `db compact`.** Added in v0.5.3, for the case where the store is too big but every record still matters as evidence.
+**Shrinking without deleting: `db compact`.** Added in v0.5.3. Use it when the store is too big but you still need every record as evidence.
 
 ```bash
 vigolium db compact --db traffic.sqlite --dry-run
@@ -1177,13 +1177,13 @@ vigolium db compact --db traffic.sqlite --max-db-size 2g \
     --skip-content-type '*javascript*' --skip-path '*.js' --force -j
 ```
 
-It replaces each stored request or response body larger than `--body-over` with its first `--keep-head` bytes. **The record stays**: URL, method, status, headers, content type, content length, hashes and timing are untouched, and `http_records.body_compaction` records the original body length and SHA-256 so you can still prove what was there. Nothing is deleted, and a body already compacted is never compacted again. Repeating a pass is a no-op.
+It replaces each stored request or response body larger than `--body-over` with its first `--keep-head` bytes. **The record stays.** URL, method, status, headers, content type, content length, hashes and timing do not change. `http_records.body_compaction` records the original body length and SHA-256, so you can still prove what was there. It deletes no records and never compacts a body twice, so repeating a pass changes nothing.
 
-Select what to compact with `--older-than`, `--skip-content-type` / `--only-content-type` (globs over the response media type) and `--skip-path` / `--only-path` (globs over the URL path); **a skip glob always wins**. With `--max-db-size` the pass compacts the oldest records first and stops once the database would be at or under that size after `VACUUM`. Sizes take a plain byte count or a `k`/`m`/`g` suffix (binary: `64k` = 65536). SQLite only. A real pass asks for confirmation on a terminal and needs `--force` otherwise. `--dry-run` never does.
+Select what to compact with `--older-than`, `--skip-content-type` / `--only-content-type` (globs over the response media type) and `--skip-path` / `--only-path` (globs over the URL path). **A skip glob always wins.** With `--max-db-size` the pass compacts the oldest records first and stops once the database would be at or under that size after `VACUUM`. Sizes take a plain byte count or a `k`/`m`/`g` suffix (binary: `64k` = 65536). It works on SQLite only. A real pass asks for confirmation on a terminal and needs `--force` otherwise. `--dry-run` never asks.
 
 ### Several export formats in one run
 
-`vigolium export --format` takes a comma-separated list, `html`, `report`, `pdf`, `jsonl`, `markdown` (alias `md`), `sarif`, `bundle` (alias `gz`), `fs` (alias `file-system`). The database is read **once** and every format renders from that one result set, so three formats cost one query rather than three:
+`vigolium export --format` takes a comma-separated list of `html`, `report`, `pdf`, `jsonl`, `markdown` (alias `md`), `sarif`, `bundle` (alias `gz`), and `fs` (alias `file-system`). Vigolium reads the database **once** and renders every format from that result, so three formats cost one query:
 
 ```bash
 vigolium export --format html,markdown,bundle -o acme-q3
@@ -1192,15 +1192,15 @@ vigolium export --format html,markdown,bundle -o acme-q3
 #   acme-q3.tar.gz
 ```
 
-- **One format keeps `-o` verbatim.** `--format html -o report` writes exactly `report`; extension-deriving only kicks in from the second format onward. Because one `-o` cannot name three files, it becomes **required as a base path** as soon as you pass a second format. An extension already on the base is replaced, not stacked.
-- **`{ts}` and `{project-uuid}` expand once for the whole run**, before per-format derivation, so every file carries the same timestamp even when a slow renderer (`pdf` shells out to headless Chrome) finishes seconds after its siblings.
-- **A failing format does not discard its siblings.** The error is reported inline, the run continues, and the command exits non-zero with an `N of M formats failed` summary. A single format still returns its bare error unchanged.
+- **One format keeps `-o` verbatim.** `--format html -o report` writes exactly `report`. Vigolium derives extensions only when you pass two or more formats. One `-o` cannot name three files, so with two or more formats `-o` is **required as a base path**. Vigolium replaces an extension already on the base.
+- **`{ts}` and `{project-uuid}` expand once for the whole run**, before Vigolium derives the names. Every file carries the same timestamp, even when a slow renderer (`pdf` runs headless Chrome) finishes seconds after the others.
+- **A failing format does not discard the others.** Vigolium reports the error inline, continues, and exits non-zero with an `N of M formats failed` summary. A single format still returns its own error unchanged.
 
-The same applies to a `gs://` base. Each format is uploaded under its own key. `vigolium db export -f` remains single-valued.
+The same applies to a `gs://` base. Vigolium uploads each format under its own key. `vigolium db export -f` still takes one value.
 
 ### Import
 
-Pull external scan data back into a database. The input type is auto-detected from the path.
+Import scan data into a database. Vigolium detects the input type from the path.
 
 ```bash
 # JSONL export (http_record + finding envelopes, e.g. from `vigolium export --format jsonl`)
@@ -1233,23 +1233,23 @@ vigolium import other.sqlite --host '*.acme.test' --redact credentials --tag env
 vigolium import --burp-bridge-url http://127.0.0.1:9009 --all-hosts --yes
 ```
 
-`--burp-bridge-url <url>` (alias `--caido-bridge-url`) turns `import` into a one-shot persist of a running Burp's or Caido's live proxy history into the database (default listener `http://127.0.0.1:9009`; env fallback `VIGOLIUM_BURP_BRIDGE_URL`). It's an import *source*, so it cannot be combined with path arguments or `--glob-db`. Persisted rows keep the vendor they came from (`source=burp` / `source=caido`) and remain available after the proxy stops. See [Using Vigolium with Burp Suite](/getting-started/burp-suite) or [with Caido](/getting-started/caido-plugin).
+`--burp-bridge-url <url>` (alias `--caido-bridge-url`) makes `import` save a running Burp's or Caido's live proxy history into the database once (default `http://127.0.0.1:9009`, env fallback `VIGOLIUM_BURP_BRIDGE_URL`). It is an import *source*, so you cannot combine it with path arguments or `--glob-db`. Saved rows keep the label of the proxy they came from (`source=burp` / `source=caido`) and stay available after the proxy stops. See [Using Vigolium with Burp Suite](/getting-started/burp-suite) or [with Caido](/getting-started/caido-plugin).
 
 <Warning>
-  **An unfiltered `import -B` is refused (exit 2) since v0.4.5.** Without a narrowing filter it used to copy **every host the operator had ever browsed, carrying those hosts' cookies and tokens**, into the destination database. Where that database is shared with an autonomous agent, that is a cross-engagement leak with nothing in front of it: banking sessions, internal tools, an unrelated client's work.
+  **Vigolium refuses an unfiltered `import -B` (exit 2) since v0.4.5.** Without a filter it used to copy **every host the operator had ever browsed, with those hosts' cookies and tokens**, into the destination database. If an autonomous agent can read that database, it gets banking sessions, internal tools and an unrelated client's work.
 
-  It now accepts the same filter set `traffic -B` has, spelled the same way: `--host` (wildcards), `--path`, `--method`, `--status`, `--search`, `--exclude-search`, `--from`/`--to`, `-n/--limit`. Pass `--all-hosts` to opt into the unfiltered form on purpose. A pre-flight prints how many records are about to cross **before anything is written** and asks for confirmation on a TTY. `--yes` skips the confirmation, never the refusal.
+  It now accepts the filters of `traffic -B`, spelled the same way: `--host` (wildcards), `--path`, `--method`, `--status`, `--search`, `--exclude-search`, `--from`/`--to`, `-n/--limit`. Pass `--all-hosts` if you want the unfiltered form. **Before it writes anything**, Vigolium prints how many records it will copy and asks for confirmation on a TTY. `--yes` skips the confirmation, never the refusal.
 </Warning>
 
-Import is **idempotent** either way, new requests are inserted, changed responses refresh the existing row, unchanged traffic is skipped, so re-running it during an engagement is safe.
+Import is **idempotent** either way. It inserts new requests, updates a row whose response changed, and skips unchanged traffic, so you can safely re-run it during an engagement.
 
-**Report metadata.** When `import` / `export` render an HTML report, three flags fill in header fields the source data can't supply: `--report-url <url>` sets the target of the report's "Raw Report URL" button (overriding `VIGOLIUM_REPORT_SHARED_URL`; also available on `scan` / `run`), `--report-duration "10h42m5s"` states the scan duration, and `--report-generated-at 2026-08-01T03:00:00Z` stamps the generation time. `import --upload` pushes the artifact to cloud storage, with `--upload-key` overriding the default `imports/<basename>-<ts>.<ext>` object key.
+**Report metadata.** When `import` / `export` render an HTML report, three flags fill in header fields that the source data can't supply. `--report-url <url>` sets the target of the report's "Raw Report URL" button. It overrides `VIGOLIUM_REPORT_SHARED_URL` and also works on `scan` / `run`. `--report-duration "10h42m5s"` states the scan duration. `--report-generated-at 2026-08-01T03:00:00Z` sets the generation time. `import --upload` uploads the artifact to cloud storage, and `--upload-key` overrides the default `imports/<basename>-<ts>.<ext>` object key.
 
-A **SQLite database input** (detected by its magic header, any extension) is a lossless, idempotent SQLite→SQLite merge: HTTP records, findings, scans, agentic scans, OAST interactions, and projects are deduped on their natural keys, and each row keeps its original project. Re-importing the same database adds nothing the second time. The destination is the `--db` target (or the configured default database when `--db` is omitted). Add `-j/--json` to print a per-table merge summary (rows inserted vs. skipped). This pairs with `scan -S --format sqlite`: fan out per-host `.sqlite` files, then merge them back into one queryable DB.
+Vigolium detects a **SQLite database input** by its magic header, whatever the extension, and merges it without losing data. It dedupes HTTP records, findings, scans, agentic scans, OAST interactions, and projects on their natural keys, and each row keeps its original project. Importing the same database twice adds nothing the second time. The destination is the `--db` target, or the configured default database when you omit `--db`. Add `-j/--json` to print a per-table merge summary (rows inserted vs. skipped). You can write per-host `.sqlite` files with `scan -S --format sqlite`, then merge them into one database this way.
 
 ## Replay
 
-Re-send stored traffic, verbatim, or with an exact-byte override, to confirm a finding or push a whole corpus back through a proxy. For payload / insertion-point fuzzing, reach for [`vigolium fuzz`](#fuzz) instead (`replay`'s `-m/--mutate` was removed). The banner is suppressed so bulk output stays pipe-clean.
+Re-send stored traffic, verbatim or with an exact-byte override, to confirm a finding or send a whole corpus back through a proxy. For payload and insertion-point fuzzing, use [`vigolium fuzz`](#fuzz) instead (`replay`'s `-m/--mutate` was removed). Vigolium prints no banner, so you can pipe bulk output.
 
 ```bash
 # Re-send a stored record and diff the fresh response against the baseline
@@ -1295,17 +1295,17 @@ vigolium replay --record-uuid abc12345 --burp-bridge-url http://127.0.0.1:9009 \
                  --to-organizer --notes 'IDOR candidate' --highlight orange
 ```
 
-**What is stored.** A single replay is stored as a record (source `replay`) and reports its `saved_record_uuid`; `--no-save` turns that off. Bulk replay stores only with `--save`.
+**What Vigolium stores.** It saves a single replay as a record (source `replay`) and reports its `saved_record_uuid`. `--no-save` turns that off. Bulk replay stores only with `--save`.
 
-**Exact-byte override.** `--raw-request <string>` sends those exact bytes instead of the resolved baseline, for a hand-crafted smuggling prefix, a deliberate `Content-Length`, or an unusual method. `--raw-request-file <path>` reads the same from a file (the two are mutually exclusive). `-i/--input` (curl / raw HTTP / Burp) likewise replaces the whole request. For wordlist-scale payload injection at an exact position, use [`vigolium fuzz`](#fuzz).
+**Exact-byte override.** `--raw-request <string>` sends those exact bytes instead of the resolved baseline. Use it for a hand-crafted smuggling prefix, a deliberate `Content-Length`, or an unusual method. `--raw-request-file <path>` reads the same from a file (use one or the other). `-i/--input` (curl / raw HTTP / Burp) also replaces the whole request. To inject a wordlist at an exact position, use [`vigolium fuzz`](#fuzz).
 
-`--save-to-burp` (paired with `--burp-bridge-url`) adds each replayed request and its fresh response straight into Burp's Target Site map, without proxying it twice, so a confirmed exploit lands back in Burp for manual follow-up (default listener `http://127.0.0.1:9009`; env fallback `VIGOLIUM_BURP_BRIDGE_URL`). See [Using Vigolium with Burp Suite](/getting-started/burp-suite).
+`--save-to-burp` (with `--burp-bridge-url`) adds each replayed request and its fresh response to Burp's Target Site map without proxying it twice, so you can follow up on a confirmed exploit in Burp (default listener `http://127.0.0.1:9009`, env fallback `VIGOLIUM_BURP_BRIDGE_URL`). See [Using Vigolium with Burp Suite](/getting-started/burp-suite).
 
-**Send through Burp's engine.** `--send-via-burp` routes the send through Burp's own HTTP stack so the exact bytes reach the wire, a deliberate `Content-Length`, a smuggling prefix, or an unusual method is preserved instead of being normalised by Go's client. Pick the wire protocol with `--http-mode auto|http1|http2|http2_ignore_alpn` (default `auto`; use `http1` for request smuggling / desync so `auto` doesn't renegotiate HTTP/2 and reframe the request). Independently, `--to-repeater` (with `--repeater-tab <name>`, default `vigolium`) stages the request in a Burp Repeater tab, and `--to-organizer` (with `--notes` and `--highlight`) stores the request + response pair in Burp's Organizer. All require `--burp-bridge-url`. Without them the send path is unchanged. See [Send traffic through Burp's engine](/getting-started/burp-suite#send-traffic-through-burps-engine). Against [Caido](/getting-started/caido-plugin#send-traffic-through-caidos-engine) the same flags apply, mapped to the closest equivalent: `--to-repeater` opens a **Replay session**, `--to-organizer` stores the pair in a named **Replay collection**, and the raw send is always HTTP/1.1.
+**Send through Burp's engine.** `--send-via-burp` sends the request through Burp's own HTTP stack, so the exact bytes reach the wire. Go's client would normalise a deliberate `Content-Length`, a smuggling prefix, or an unusual method. Pick the wire protocol with `--http-mode auto|http1|http2|http2_ignore_alpn` (default `auto`). Use `http1` for request smuggling and desync, because `auto` may renegotiate HTTP/2 and reframe the request. Separately, `--to-repeater` (with `--repeater-tab <name>`, default `vigolium`) opens the request in a Burp Repeater tab, and `--to-organizer` (with `--notes` and `--highlight`) stores the request and response in Burp's Organizer. All of these require `--burp-bridge-url`. Without them the send path does not change. See [Send traffic through Burp's engine](/getting-started/burp-suite#send-traffic-through-burps-engine). With [Caido](/getting-started/caido-plugin#send-traffic-through-caidos-engine) the same flags do the closest equivalent. `--to-repeater` opens a **Replay session**, `--to-organizer` stores the pair in a named **Replay collection**, and the raw send is always HTTP/1.1.
 
 ### Bulk replay
 
-A positional `vigolium replay <term>` does a broad fuzzy match over stored traffic (URL, path, host, method, content-type, source, and the raw request/response), exactly like `vigolium traffic <term>`, and switches replay into "iterate **every matching stored record**" mode. Passing `--all` or any selector flag does the same. When a selection matches more than one record, add `--all-matches` (or `--all`) to confirm that you mean all of them. Each record is re-sent verbatim through the diff engine. An error on one does not stop the rest. Use `-o <file>` for one JSONL object per record.
+A positional `vigolium replay <term>` does a broad fuzzy match over stored traffic (URL, path, host, method, content-type, source, and the raw request/response), exactly like `vigolium traffic <term>`. It then replays **every matching stored record**. `--all` or any selector flag does the same. When a selection matches more than one record, add `--all-matches` (or `--all`) to confirm that you mean all of them. Vigolium re-sends each record verbatim and compares the responses. An error on one does not stop the rest. Use `-o <file>` for one JSONL object per record.
 
 ```bash
 # Replay every stored request whose text matches "admin" through a proxy (5 at a time)
@@ -1326,33 +1326,33 @@ vigolium replay --status 200 --body 'application/json' --from 2026-07-21 \
 vigolium replay -S --db scan.sqlite --all --proxy http://127.0.0.1:8080 -c 5
 ```
 
-The selection surface mirrors `vigolium traffic`:
+The selectors are the same as in `vigolium traffic`:
 
-- **Match:** a positional term, repeatable `--search` (AND-combined; matches URL/path **and** the raw request/response), `--host`, `--method` (repeatable), `--status` (repeatable), `--path`, `--source`, `--body`.
+- **Match:** a positional term, repeatable `--search` (all terms must match, over URL/path **and** the raw request/response), `--host`, `--method` (repeatable), `--status` (repeatable), `--path`, `--source`, `--body`.
 - **Exclude:** repeatable `--exclude-search` and `--exclude-body` drop matching records.
 - **Range & order:** `--from` / `--to` (see [Date filtering](#date-filtering) for the accepted forms), `--sort uuid|created_at|sent_at|method|status|time` (default `created_at`), `--asc` (default: newest-first), `--offset <n>` for pagination.
-- `--all` lifts the default `-n/--limit` cap (100). Narrow the set with the selectors instead. Each record is re-sent verbatim, payload / insertion-point fuzzing lives in [`vigolium fuzz`](#fuzz).
+- `--all` lifts the default `-n/--limit` cap (100). Narrow the set with the selectors instead. Vigolium re-sends each record verbatim. For payload and insertion-point fuzzing, use [`vigolium fuzz`](#fuzz).
 - Throttle with `-c/--concurrency` (default 10). Cap the set with `-n/--limit` (default 100, lifted by `--all`).
 - Combine with `--proxy`, `--save-to-burp`, or `--send-via-burp` as with single-record replay.
 - `-S/--stateless --db <file>` reads baselines from a standalone `.sqlite`/`.jsonl` export with project scoping off. It never writes to your project DB.
 
 ### Replay through a real browser
 
-`--with-browser` loads each matched record's URL in a real browser routed through `--proxy`, instead of re-sending the stored bytes. Use it when an intercepting proxy needs genuine browser traffic, real TLS fingerprint, JS execution, and subresource loads, rather than a replayed byte stream:
+`--with-browser` loads each matched record's URL in a real browser routed through `--proxy`, instead of re-sending the stored bytes. Use it when an intercepting proxy needs real browser traffic, with its TLS fingerprint, JS execution, and subresource loads:
 
 ```bash
 vigolium replay --host acme.test --all --with-browser --proxy http://127.0.0.1:8080
 ```
 
 <Warning>
-  This is **not** a diff mode. A navigation exposes no status code and no response body, so there is nothing to compare against the baseline. Those runs emit a `browser` object, `requested_url`, `final_url`, `title`, `dialogs`, and `original_method` when the record's method wasn't GET (a navigation can only issue a GET), and leave `result` **null**, rather than a hollow summary whose zero-valued status would read as a real comparison.
+  This is **not** a diff mode. A navigation gives Vigolium no status code and no response body, so it has nothing to compare against the baseline. These runs emit a `browser` object with `requested_url`, `final_url`, `title`, `dialogs`, and `original_method` when the record's method wasn't GET (a navigation can only issue a GET). They leave `result` **null**, so you can't mistake a zero status for a real comparison.
 </Warning>
 
-Because nothing is re-sent, `--with-browser` is rejected alongside every flag downstream of the send: `--in-replace`, `--raw-request`, and the Burp send/stage targets. Without `--proxy` it warns. Browser traffic isn't being routed anywhere to be captured.
+Because nothing is re-sent, Vigolium rejects `--with-browser` together with `--in-replace`, `--raw-request`, and the Burp send/stage flags. Without `--proxy` it prints a warning, because nothing captures the browser traffic.
 
 ## Date filtering
 
-`--from` / `--to` (aliases `--since` / `--until`) are available on `finding`, `traffic`, `db ls`, `db export`, and `replay`, all sharing one parser. `db clean --before` and swarm's `--records-from since=|until=` accept the same forms:
+`--from` / `--to` (aliases `--since` / `--until`) are available on `finding`, `traffic`, `db ls`, `db export`, and `replay`, and accept the same forms on each. `db clean --before` and swarm's `--records-from since=|until=` accept them too:
 
 | Form | Examples |
 |---|---|
@@ -1369,15 +1369,15 @@ vigolium traffic --from 2026-08-01 --to 2026-08-01  # the whole of Aug 1
 vigolium db ls --since '1h30m ago'
 ```
 
-Two behaviours are worth knowing. Bare dates and wall-clock times resolve in your **local** zone, resolving them as UTC would silently drop the first hours of the local day, and `--since today` is the flag's whole point. And a bare date on an **upper** bound snaps to end-of-day, so `--from D --to D` is the full day D rather than an empty range. An inverted range is a hard error, not silently-empty output.
+Bare dates and wall-clock times resolve in your **local** zone. UTC would drop the first hours of the local day from `--since today` without telling you. A bare date on an **upper** bound means end of day, so `--from D --to D` is the full day D, not an empty range. An inverted range is an error, not empty output.
 
 <Note>
-  `db clean --before` deliberately does *not* snap to end-of-day, so the named day survives the delete.
+  `db clean --before` does *not* move to end of day, so Vigolium keeps the named day's data.
 </Note>
 
 ## Fuzz
 
-`vigolium fuzz` injects a caller-supplied payload set into chosen positions of **one** request and reports per-payload response signals (status, size, words, lines, time, reflection, baseline-delta) with match/exclude gating and auto-calibration against the target's catch-all. It is a low-level **primitive**, not a scanner: it sends exactly the payloads you give it at exactly the positions you pick and makes **no vulnerability decision**. It emits raw signals, not findings. The intelligence comes from the caller (typically a coding agent). For confirmation-backed detection of known classes, use the module scanner instead: `vigolium scan-request -i req.txt -m xss,sqli -j`.
+`vigolium fuzz` injects the payloads you give it into chosen positions of **one** request. It reports response signals per payload (status, size, words, lines, time, reflection, baseline-delta), with match/exclude filters and auto-calibration against the target's catch-all. It is a low-level tool, not a scanner. It sends exactly the payloads you give it at exactly the positions you pick and makes **no vulnerability decision**. It emits raw signals, not findings, and you or your coding agent interpret them. To detect known classes with confirmation, use the module scanner instead: `vigolium scan-request -i req.txt -m xss,sqli -j`.
 
 ```bash
 # Fuzz a wordlist into a FUZZ marker; keep only 200s
@@ -1409,11 +1409,11 @@ vigolium fuzz 'https://acme.test/login' -X POST -d 'u=FUZZ&p=FUZZ2' \
 vigolium fuzz 'https://acme.test/admin/FUZZ' -w dir-short --match-status-code 200,301 --fail-on-match
 ```
 
-**Source** (one of): a positional URL (with `-X/--request`, `-H/--header`, and `-d/--data` to build the method, headers, and body), `-i/--input` (curl, raw HTTP, Burp XML, base64, URL, or `-` for stdin; `--input-file` reads that same value from a file), `-u/--record-uuid` (a stored HTTP record), or a request piped on stdin. `-t/--target` overrides the scheme/host/port the request is actually sent to. `-X`, `-H`, and `-d` apply to **every** source, not just a positional URL, and are applied before positions are resolved, so a marker introduced by `-H 'X-Forwarded-For: FUZZ'` is discovered.
+**Source** (one of): a positional URL (with `-X/--request`, `-H/--header`, and `-d/--data` to build the method, headers, and body), `-i/--input` (curl, raw HTTP, Burp XML, base64, URL, or `-` for stdin), `-u/--record-uuid` (a stored HTTP record), or a request piped on stdin. `--input-file` reads the `-i` value from a file. `-t/--target` overrides the scheme/host/port that receives the request. `-X`, `-H`, and `-d` apply to **every** source, not only a positional URL. Vigolium applies them before it looks for positions, so it finds a marker you add with `-H 'X-Forwarded-For: FUZZ'`.
 
-**Positions** (what to fuzz): a literal `FUZZ` marker anywhere in the request (request line, path, header, or body) picks the position. Otherwise name one with `--fuzz method|path|params|headers|cookies|all`, `--point TYPE:name` (e.g. `URL_PARAM:id`, or `URL_PARAM:id#2` for a repeated name; repeatable), or `--fuzz-header <name>` (repeatable). **A request with neither, or with both, exits `2`.** Three more `--fuzz` values are never part of `all`: `new-param[:query|body|json]` **adds** a parameter named by each payload, `param-name` **renames** an existing one, and `body` replaces the whole body. `headers:synthetic` also fuzzes headers the request does not carry. `--fuzz-header` **injects** a header the request doesn't already carry rather than erroring. `X-Forwarded-For` is interesting precisely because the client never sends it. The marker keyword is configurable with `--keyword`.
+**Positions** (what to fuzz): a literal `FUZZ` marker anywhere in the request (request line, path, header, or body) picks the position. Otherwise name one with `--fuzz method|path|params|headers|cookies|all`, `--point TYPE:name` (repeatable, e.g. `URL_PARAM:id`, or `URL_PARAM:id#2` for a repeated name), or `--fuzz-header <name>` (repeatable). **A request with neither, or with both, exits `2`.** Three more `--fuzz` values are never part of `all`. `new-param[:query|body|json]` **adds** a parameter named by each payload, `param-name` **renames** an existing one, and `body` replaces the whole body. `headers:synthetic` also fuzzes headers the request does not carry. `--fuzz-header` **injects** a header that the request doesn't already carry, such as `X-Forwarded-For`, which the client never sends. Change the marker keyword with `--keyword`.
 
-**Payloads** (combine freely): `--class` selects a built-in vulnerability class, `xss`, `sqli`, `ssti`, `ssrf`, `lfi`, `path_traversal`, `xxe`, `cmdi`, `open_redirect`, `crlf` (aliases like `traversal`, `rce`, `sql`, `template` accepted). `-w/--wordlist` takes a builtin name (`fuzz`, `dir-short`, `dir-long`, `file-short`, `file-long`, `params`) **or** a file path (repeatable). `-p/--payload` adds an inline literal (repeatable). `--suffix .php,.bak` also sends each payload with each suffix.
+**Payloads** (you can combine them): `--class` selects a built-in vulnerability class: `xss`, `sqli`, `ssti`, `ssrf`, `lfi`, `path_traversal`, `xxe`, `cmdi`, `open_redirect`, `crlf` (aliases like `traversal`, `rce`, `sql`, `template` also work). `-w/--wordlist` takes a builtin name (`fuzz`, `dir-short`, `dir-long`, `file-short`, `file-long`, `params`) **or** a file path (repeatable). `-p/--payload` adds an inline literal (repeatable). `--suffix .php,.bak` also sends each payload with each suffix.
 
 **Attack modes** (`--mode`). Numbered markers `FUZZ`, `FUZZ2`, `FUZZ3`… become separate positions, and `-w users.txt:FUZZ` binds a wordlist to one of them:
 
@@ -1421,14 +1421,14 @@ vigolium fuzz 'https://acme.test/admin/FUZZ' -w dir-short --match-status-code 20
 |---|---|
 | `sniper` (default) | One position at a time, the others left at their original value |
 | `batteringram` | The same payload placed in every position at once |
-| `pitchfork` | Lists advance in lockstep, credential *pairs*, bounded by the shortest list |
+| `pitchfork` | Takes the next entry from every list together, for credential *pairs*, and stops at the end of the shortest list |
 | `clusterbomb` | Every combination of every list |
 
-Multi-position modes are **marker-only**: an `httpmsg` insertion point is built against the request it was analyzed on, so applying a second would discard the first's edit. Clusterbomb expansion is bounded, so a runaway product is a clear error rather than an out-of-memory kill.
+Multi-position modes work **only with markers**. An `httpmsg` insertion point is built against the request it was analyzed on, so applying a second would discard the first one's edit. Vigolium caps the clusterbomb expansion, so too many combinations give a clear error and not an out-of-memory kill.
 
-**Matchers & excludes.** Matchers **keep** a response (OR-combined; empty keeps all): `--match-status-code` (accepts `all`), `--match-size`, `--match-words`, `--match-lines`, `--match-regex`, `--match-time` (ms), `--match-time-z`, and `--match-header`. Each has an `--exclude-*` counterpart that **drops** a response. `--match-mode all` requires every category instead of any (likewise `--exclude-mode`).
+**Matchers & excludes.** Matchers **keep** a response. One match is enough, and with no matcher Vigolium keeps all: `--match-status-code` (accepts `all`), `--match-size`, `--match-words`, `--match-lines`, `--match-regex`, `--match-time` (ms), `--match-time-z`, and `--match-header`. Each has an `--exclude-*` counterpart that **drops** a response. `--match-mode all` requires every category instead of any (likewise `--exclude-mode`).
 
-Numeric flags take a **comparison predicate**, not just exact equality, `N`, `N-M`, `>N`, `>=N`, `<N`, `<=N`, `!N`, comma-separated. Exact equality alone is near-useless for sizes, since a page carrying a timestamp or CSRF token is never byte-identical twice:
+Numeric flags take a **comparison predicate** as well as an exact value: `N`, `N-M`, `>N`, `>=N`, `<N`, `<=N`, `!N`, comma-separated. An exact size rarely helps, since a page carrying a timestamp or CSRF token is never byte-identical twice:
 
 ```bash
 --match-status-code 200,301   --match-size '>1000'    --match-words 50-80
@@ -1436,33 +1436,33 @@ Numeric flags take a **comparison predicate**, not just exact equality, `N`, `N-
 --match-header 'Location: /admin'                     # presence-only: --match-header Location
 ```
 
-`--match-header` matches response headers. Header reflection is the whole signal for open redirect and response splitting. Reflection is likewise reported as `reflected_raw` (verbatim) separately from an escaped echo, with `reflected_in` naming the location (`body`, `header:Location`), because conflating a verbatim echo with an HTML-escaped one hides the difference between "this might execute" and "the app escaped it".
+`--match-header` matches response headers. For open redirect and response splitting, header reflection is the whole signal. Vigolium reports a verbatim reflection as `reflected_raw`, separately from an escaped one, and `reflected_in` names the location (`body`, `header:Location`). A verbatim echo might execute, while an HTML-escaped one means the app escaped it.
 
-Auto-calibration (on by default) probes the target's wildcard/catch-all and suppresses matches identical to it, suppressed results carry `"calibrated":true`; disable it with `--no-calibrate`.
+Auto-calibration (on by default) probes the target's wildcard/catch-all and suppresses matches identical to it. Suppressed results carry `"calibrated":true`. Disable it with `--no-calibrate`.
 
-**Anomaly scoring** (`-a/--anomaly`) is the alternative to writing matchers by hand. Writing a matcher means knowing the interesting size or status up front; instead, each response is scored against the baseline **and** against the run's own population, and the ones that stand out are kept:
+**Anomaly scoring** (`-a/--anomaly`) replaces hand-written matchers. To write a matcher you must already know the interesting size or status. With `--anomaly`, Vigolium scores each response against the baseline **and** against the run's other responses, and keeps the unusual ones:
 
 ```bash
 vigolium fuzz 'https://acme.test/api/FUZZ' -w dir-short --anomaly --anomaly-threshold high
 ```
 
-The population reference is what makes this work on an unknown target, a status change that *every* payload triggers is the endpoint's normal behaviour, not a signal, and only rarity distinguishes those. Signals include a leaked SQL/stack/template error the baseline lacked, a 5xx, a 4xx→2xx flip (auth-bypass-shaped), size and time outliers, a body no other payload produced, a rare status, a changed `Location`/`WWW-Authenticate`, and unencoded reflection. Outliers use **median-absolute-deviation** rather than standard deviation, since a fuzz population is full of outliers by construction and they would inflate a stddev enough to hide themselves.
+The comparison with the other responses makes this work on an unknown target. A status change that *every* payload triggers is the endpoint's normal behaviour, not a signal. Signals include a leaked SQL/stack/template error the baseline lacked, a 5xx, a change from 4xx to 2xx (a possible auth bypass), size and time outliers, a body no other payload produced, a rare status, a changed `Location`/`WWW-Authenticate`, and unencoded reflection. Outliers use **median-absolute-deviation**, not standard deviation. Fuzz responses contain many outliers, and those would raise a standard deviation enough to hide themselves.
 
-Every result carries `anomaly_score` and `anomaly_reasons`. `--anomaly-threshold low|medium|high` (or a number) sets the bar. `--anomaly-min-population` (default 12) is how many responses must land before rarity and outlier signals count. With `--anomaly` and no explicit matchers, "interesting" replaces "keep everything" as the gate.
+Every result carries `anomaly_score` and `anomaly_reasons`. `--anomaly-threshold low|medium|high` (or a number) sets the minimum score. `--anomaly-min-population` (default 12) is how many responses must arrive before rarity and outlier signals count. With `--anomaly` and no explicit matchers, Vigolium keeps only the anomalous responses, not everything.
 
 <Note>
-  Anomaly scoring reports **where to look**, never a verdict, the primitive stance holds. Confirm a lead with the module scanner: the `-j` summary hands you a ready `scan-request` query for exactly that.
+  Anomaly scoring reports **where to look**, never a verdict. Confirm a lead with the module scanner. The `-j` summary gives you a ready `scan-request` query for that.
 </Note>
 
-**Baseline timing.** `--baseline-samples N` sends the un-fuzzed request N times to measure timing jitter, giving each result a `time_z` (standard deviations above the baseline mean) that `--match-time-z` can gate on. Default is 1, or 3 under `--anomaly`. This is how to express a time-based signal without guessing a per-target millisecond threshold.
+**Baseline timing.** `--baseline-samples N` sends the un-fuzzed request N times to measure timing jitter. Each result then has a `time_z` (standard deviations above the baseline mean) that you can filter on with `--match-time-z`. The default is 1, or 3 under `--anomaly`. With it you can match a time-based signal without guessing a millisecond threshold for each target.
 
-**Curl parity.** `fuzz` accepts curl's long-form flags so a request pasted from DevTools works with minimal editing: `--cookie`, `--user`, `--user-agent`, `--referer`, `--data-raw`, `--data-binary`, `--data-urlencode`, `--form`, `--form-string`, `--get`, `--head`, `--insecure`, `--cacert`, `--cert`, `--key`, `--max-redirs`, `--connect-timeout`, `--max-time`, `--compressed`, `--http1.1`, `--http2`, `--resolve`, `--path-as-is`. Long forms **only**. The short spellings are already taken by vigolium meanings (`-u` record UUID, `-i` input, `-w` wordlist, `-c` concurrency). Body assembly is shared with the curl input parser, so `--data-urlencode` and `--form` behave identically whether they arrive as flags or inside a pasted curl command. `--auth-session` / `--session-id` / `--no-cookies` mirror `replay`.
+**Curl parity.** `fuzz` accepts curl's long-form flags, so a request pasted from DevTools needs few edits: `--cookie`, `--user`, `--user-agent`, `--referer`, `--data-raw`, `--data-binary`, `--data-urlencode`, `--form`, `--form-string`, `--get`, `--head`, `--insecure`, `--cacert`, `--cert`, `--key`, `--max-redirs`, `--connect-timeout`, `--max-time`, `--compressed`, `--http1.1`, `--http2`, `--resolve`, `--path-as-is`. It accepts the long forms **only**, because the short ones already mean something else in Vigolium (`-u` record UUID, `-i` input, `-w` wordlist, `-c` concurrency). `--data-urlencode` and `--form` behave the same as flags and inside a pasted curl command. `--auth-session` / `--session-id` / `--no-cookies` work as they do in `replay`.
 
-**Dry run.** `--dry-run` resolves positions and payloads and prints the exact bytes each would send, with **zero** network traffic. The pre-flight to run before committing to a wordlist-scale job. `--ignore-scope` overrides the project-scope guard when the target is outside configured scope.
+**Dry run.** `--dry-run` resolves positions and payloads and prints the exact bytes each would send, with **zero** network traffic. Run it before a wordlist-scale job. `--ignore-scope` overrides the project-scope check when the target is outside configured scope.
 
-**Output.** The default is a table, one line per send, matched results only unless `--all-results`. `--format jsonl` prints one JSON object per send instead, and `-o <file>` writes that stream to a file. `-j` prints **one document**: `items` are the results ranked by interest, beside `sent`, `matched`, `calibrated`, `errors`, `baseline`, `pace` and `query`, a ready confirmation command for the module scanner. `-j --format jsonl` without `-o` exits `2`, because both would claim stdout. `--save` stores the exchanges that matched as records. `--fail-on-match` exits `3` when any result matches, for CI/agent gating. Pace it with `-c/--concurrency` (default 10, or 50 on HTTP/2 and HTTP/3), `-r/--rate-limit` (default 100 requests per second, `0` = unlimited) and `--delay <ms>`. A run that expands to more than `--max-requests` sends (default 10000) is refused. The scan pace config does not apply to `fuzz`. `--timeout` sets the per-request timeout and `--no-redirects` stops following 30x. Honors `HTTP_PROXY`/`HTTPS_PROXY` for Burp inspection.
+**Output.** The default is a table with one line per send, matched results only unless you pass `--all-results`. `--format jsonl` prints one JSON object per send instead, and `-o <file>` writes that stream to a file. `-j` prints **one document**. Its `items` are the results ranked by interest, beside `sent`, `matched`, `calibrated`, `errors`, `baseline`, `pace` and `query`, a ready confirmation command for the module scanner. `-j --format jsonl` without `-o` exits `2`, because both would write to stdout. `--save` stores the exchanges that matched as records. `--fail-on-match` exits `3` when any result matches, for CI/agent gating. Set the pace with `-c/--concurrency` (default 10, or 50 on HTTP/2 and HTTP/3), `-r/--rate-limit` (default 100 requests per second, `0` = unlimited) and `--delay <ms>`. Vigolium refuses a run that expands to more than `--max-requests` sends (default 10000). The scan pace config does not apply to `fuzz`. `--timeout` sets the per-request timeout and `--no-redirects` stops following 30x. `fuzz` honors `HTTP_PROXY`/`HTTPS_PROXY` for Burp inspection.
 
-**Wire protocol (v0.5.5).** `fuzz` multiplexes rather than pinning HTTP/1.1: `--http-version auto` (the default) tries **HTTP/3, then HTTP/2, then HTTP/1.1**, and the protocol it settled on is reported as `pace.protocol`. A job that only makes sense on HTTP/1.1, such as a fuzzed `Host` header or a payload with CR or LF, stays there, and `pace.protocol_note` says why. curl's spellings work as sugar. `--http3` (prefer, fall back), `--http3-only` (require it, fail otherwise), `--http2` (stay on TCP, use HTTP/2 where ALPN selects it), `--http1.1` (force it).
+**Wire protocol (v0.5.5).** `--http-version auto` (the default) tries **HTTP/3, then HTTP/2, then HTTP/1.1**, and `pace.protocol` reports the one it settled on. A job that only makes sense on HTTP/1.1, such as a fuzzed `Host` header or a payload with CR or LF, stays there, and `pace.protocol_note` says why. curl's spellings also work: `--http3` (prefer, fall back), `--http3-only` (require it, fail otherwise), `--http2` (stay on TCP, use HTTP/2 where ALPN selects it), `--http1.1` (force it).
 
 ```bash
 vigolium fuzz 'https://acme.test/api/FUZZ' -w dir-short --http3        # prefer QUIC, fall back
@@ -1471,20 +1471,20 @@ vigolium fuzz -i req.txt --http1.1 --send-via-burp --http-mode http1   # desync 
 ```
 
 <Warning>
-  **Pin `--http1.1` for anything framing-sensitive.** Request smuggling, desync and CL/TE work are HTTP/1.1 properties; letting `auto` reframe the request over h2 or h3 silently tests something else. `--send-via-burp --http-mode http1` is the matching pin on the Burp path.
+  **Use `--http1.1` for anything that depends on message framing.** Request smuggling, desync and CL/TE work are HTTP/1.1 properties. If `auto` reframes the request over h2 or h3, you test something else without knowing. On the Burp path, the equivalent is `--send-via-burp --http-mode http1`.
 
-  `--http-version` is `fuzz`'s own flag. Scanner **modules stay on HTTP/1.1**, only `fuzz` and the discovery phase multiplex (discovery pins its choice per origin via `discovery.engine.protocol`).
+  `--http-version` is `fuzz`'s own flag. Scanner **modules stay on HTTP/1.1**. Only `fuzz` and the discovery phase multiplex, and discovery sets its choice per origin with `discovery.engine.protocol`.
 </Warning>
 
-**Send through Burp's engine.** `--send-via-burp` (with `--burp-bridge-url`) routes every payload through Burp's own HTTP stack so exact bytes hit the wire, the way to fuzz malformed/smuggling requests (pair with `--http-mode http1`); `--matches-to-organizer` pushes each matched request into Burp's Organizer for triage. See [Send traffic through Burp's engine](/getting-started/burp-suite#send-traffic-through-burps-engine).
+**Send through Burp's engine.** `--send-via-burp` (with `--burp-bridge-url`) sends every payload through Burp's own HTTP stack, so the exact bytes reach the wire. Use it to fuzz malformed or smuggling requests, together with `--http-mode http1`. `--matches-to-organizer` adds each matched request to Burp's Organizer for triage. See [Send traffic through Burp's engine](/getting-started/burp-suite#send-traffic-through-burps-engine).
 
 <Note>
-  `replay`'s `-m/--mutate` flag was **removed**, `replay` now re-sends stored traffic (verbatim, or with an exact-byte `--raw-request` override) and confirms, while `fuzz` owns wordlist-scale payload injection at an exact position. (The `pkg/replay` library and the agent's in-process `replay_request` tool still apply mutations.)
+  `replay`'s `-m/--mutate` flag was **removed**. `replay` now re-sends stored traffic (verbatim, or with an exact-byte `--raw-request` override), and `fuzz` injects wordlists at an exact position. (The `pkg/replay` library and the agent's in-process `replay_request` tool still apply mutations.)
 </Note>
 
 ## Kit (standalone utilities)
 
-`vigolium kit` exposes the scanner's internal primitives as one-shot, **stateless** tools, no database, no project scope, no scan pipeline. Added in v0.4.1. Full guide: [Utility toolbox](/others/kit).
+`vigolium kit` offers parts of the scanner as one-shot, **stateless** tools. They use no database, no project scope and no scan pipeline. Added in v0.4.1. Full guide: [Utility toolbox](/others/kit).
 
 ```bash
 # Scan files, dirs, or stdin for leaked credentials
@@ -1538,15 +1538,15 @@ vigolium kit tmp-clean --dry-run         # list it first
 vigolium kit tmp-clean                   # idle for 6h or more
 ```
 
-`secret-scan --fail-on-match` and `jwt-crack --fail-on-crack` exit `3` on a hit, for CI/agent gating. `js-beautify` never exits non-zero for a *degraded* analysis, read its `status` and `diagnostics` fields, not the exit code.
+`secret-scan --fail-on-match` and `jwt-crack --fail-on-crack` exit `3` on a match, for CI/agent gating. `js-beautify` never exits non-zero for an *incomplete* analysis. Read its `status` and `diagnostics` fields, not the exit code.
 
-**`kit param-mine`** finds parameters an endpoint reads although nothing you have sends them, `debug=`, `callback=`, `admin=`. Two baselines with a random parameter profile the endpoint first; candidate names then go out in chunks sized to the transport, each with its own random value, and a chunk whose answer differs (status, header set, body length or content, or an echoed value) is **bisected to single names**. Every surviving candidate is re-sent twice with fresh values and kept only if the difference reproduces, which is what keeps the output short enough to act on.
+**`kit param-mine`** finds parameters an endpoint reads although nothing you have sends them, such as `debug=`, `callback=` or `admin=`. It first profiles the endpoint with two baselines that carry a random parameter. It then sends candidate names in chunks sized to the transport, each with its own random value. If a chunk's answer differs (status, header set, body length or content, or an echoed value), it **bisects the chunk to single names**. It re-sends every remaining candidate twice with fresh values and keeps it only if the difference reproduces.
 
-Names go on the query string for `GET`/`HEAD`/`DELETE` and into the form or JSON body otherwise; `--location header` and `--location cookie` mine those instead. One endpoint costs at most 60 requests at 20 per second unless you raise `--max-requests` and `--rate-limit`. The same machinery runs inside a scan as the **`param-mining` phase**, on by default at `--intensity deep`, off below, and forced either way with `--param-mining` / `--param-mining=false`. Its budget is `dynamic-assessment.param_mining` in config. Mined parameters become insertion points, so the injection modules test them too.
+Names go on the query string for `GET`/`HEAD`/`DELETE` and into the form or JSON body otherwise. `--location header` and `--location cookie` mine those instead. One endpoint costs at most 60 requests at 20 per second unless you raise `--max-requests` and `--rate-limit`. The same code runs inside a scan as the **`param-mining` phase**. It is on by default at `--intensity deep` and off below, and you can force it either way with `--param-mining` / `--param-mining=false`. Its budget is `dynamic-assessment.param_mining` in config. Mined parameters become insertion points, so the injection modules test them too.
 
 ## Recon (public sources)
 
-Passive recon, and how it chains into the rest of the [Offensive toolkit](/getting-started/offensive-toolkit). 
+Passive recon that feeds the rest of the [Offensive toolkit](/getting-started/offensive-toolkit).
 `vigolium recon` asks public and keyed third-party sources what they already know about a target. It sends nothing to the target and stores nothing: no database, no project. It was added in v0.6.2.
 
 | Command | Finds |
@@ -1574,13 +1574,13 @@ vigolium recon subs example.com | vigolium recon urls -     # Input also comes f
 vigolium recon                                              # Every source, and whether it has the key it needs
 ```
 
-Output is one value per line, ready to pipe; `cdn`, `cluster`, `dns` and `tenant` print tab-separated columns. `-j` has every field and names the source of each row. A source that fails is reported on stderr and in `source_errors`. API keys come from the config files subfinder and uncover already use.
+Output is one value per line, so you can pipe it. `cdn`, `cluster`, `dns` and `tenant` print tab-separated columns. `-j` has every field and names the source of each row. Vigolium reports a source that fails on stderr and in `source_errors`. API keys come from the config files subfinder and uncover already use.
 
 `recon urls` filters archived captures by date, status and type (`--from`, `--to`, `--match-status`, `--filter-status`, `--match-type`, `--filter-type`), and `--match-url` keeps URLs that contain a text.
 
 ## Tool shims
 
-A coding agent reaching for `ffuf`, `nuclei`, `katana`, `gau` or `arjun` will often *find* them on the host, and then the whole run happens outside the pinned database, outside the phase model, invisible to every later `finding`/`traffic`/`replay` call. So Vigolium accepts each tool's own argv and routes it to the native phase, printing the translation before it runs:
+A coding agent that wants `ffuf`, `nuclei`, `katana`, `gau` or `arjun` will often *find* them on the host. The whole run then happens outside your database and the phase model, and later `finding`/`traffic`/`replay` calls can't see it. So Vigolium accepts each tool's own arguments, prints the translation, and runs the native phase:
 
 ```bash
 $ vigolium ffuf -u https://target.example/FUZZ -w words.txt
@@ -1595,14 +1595,14 @@ $ vigolium ffuf -u https://target.example/FUZZ -w words.txt
 | `vigolium gau <domain>` | `run external-harvest` |
 | `vigolium arjun -u <url>` | `fuzz --fuzz new-param -w params --anomaly` |
 
-Mapped flags include the pace knobs (`-t`/`-threads`/`-c`, then `--concurrency`, `-rate`/`-rl`, then `--rate-limit`), headers, proxy, and each tool's own selectors. Both `-u X` and `-u=X` parse.
+Mapped flags include the pace flags (`-t`/`-threads`/`-c` become `--concurrency`, and `-rate`/`-rl` become `--rate-limit`), headers, proxy, and each tool's own selectors. Both `-u X` and `-u=X` parse.
 
-- **An unmapped argument is a hard error naming the native command**, never a silent drop. A dropped flag is a scan that ran with a scope nobody chose. `vigolium ffuf -u <url> --mc 200` tells you to run `vigolium run discovery --help`.
-- **Where a concept doesn't exist, the shim says so rather than approximating.** `katana -d 3` errors: Vigolium's spider is a state machine over DOM snapshots, not a depth-limited link follower, so bound it with `--spider-max-time` instead.
+- **An unmapped argument is an error that names the native command.** Vigolium never drops a flag without telling you, because the scan would then run with a scope nobody chose. `vigolium ffuf -u <url> --mc 200` tells you to run `vigolium run discovery --help`.
+- **If Vigolium has no equivalent, the shim says so.** `katana -d 3` is an error, because Vigolium's spider is a state machine over DOM snapshots and has no link depth. Limit it with `--spider-max-time` instead.
 
-The `dig` and `host` shims (for example `vigolium dig +short MX example.com` or `vigolium host example.com`) route to `vigolium dns`, which stores the answers as host facts.
+The `dig` and `host` shims (for example `vigolium dig +short MX example.com` or `vigolium host example.com`) run `vigolium dns`, which stores the answers as host facts.
 
-The shims are a redirect for muscle memory, not a full port, once you know the native form, prefer it. It takes every Vigolium flag. The shims take a subset.
+The shims help you when you type another tool's command from habit. They are not a full port. Once you know the native form, prefer it, because it takes every Vigolium flag and the shims take a subset.
 
 ## Strategies & phases
 
@@ -1647,7 +1647,7 @@ vigolium skills show --ref recipes                # Print one reference file (--
 vigolium skills remove                            # Undo setup
 ```
 
-The skill has the agent read its guide from the CLI, so it always matches the installed version. The hook tells the agent the current database, project, scope and running scans when a session starts. A skill with local edits is left alone unless `--force` is given.
+The skill has the agent read its guide from the CLI, so it always matches the installed version. The hook tells the agent the current database, project, scope and running scans when a session starts. Setup does not change a skill with local edits unless you pass `--force`.
 
 `setup`, `status`, `show` and `remove` were added in v0.6.2. The older verbs still work: `install` and `uninstall` copy or remove the full bundle in one directory, and `list` and `get` read the bundles inside the binary.
 
@@ -1691,13 +1691,13 @@ vigolium js --code-file script.js --target https://example.com --timeout 60s
 
 ### Testing an extension without a target
 
-Added in v0.5.3. Two commands close the loop between writing an extension and trusting it in a scan.
+Added in v0.5.3. Use these two commands to test an extension before you run it in a scan.
 
-**`ext run`** (same as `ext eval --record-uuid`) loads one extension the way a scan does and calls its handlers against one **stored HTTP record**. The record is read-only: `vigolium.db` reads work, while `record.annotate` / `addRemarks` and `vigolium.ingest` return `false`. **Every request the extension makes fails** with `network disabled in ext eval; pass --allow-network` and is counted in `network_calls_blocked`. `--allow-network` sends them for real. `vigolium.oast` and `vigolium.agent` are unavailable.
+**`ext run`** (same as `ext eval --record-uuid`) loads one extension the way a scan does and calls its handlers against one **stored HTTP record**. The record is read-only: `vigolium.db` reads work, while `record.annotate` / `addRemarks` and `vigolium.ingest` return `false`. **Every request the extension makes fails** with `network disabled in ext eval; pass --allow-network`, and `network_calls_blocked` counts them. `--allow-network` sends them for real. `vigolium.oast` and `vigolium.agent` are unavailable.
 
-With no `--handler`, every handler the module's `scanTypes` declare runs. `scanPerInsertionPoint` runs once per insertion point the module accepts, or only on `--insertion TYPE:name` (`URL_PARAM:id`, `BODY_PARAM:user`, `HEADER:X-Api-Key`). Exit `1` when a handler threw, the `errors` list says where.
+With no `--handler`, every handler that the module's `scanTypes` declare runs. `scanPerInsertionPoint` runs once per insertion point the module accepts, or only on `--insertion TYPE:name` (`URL_PARAM:id`, `BODY_PARAM:user`, `HEADER:X-Api-Key`). It exits `1` when a handler threw, and the `errors` list says where.
 
-**`ext test`** runs each extension's fixture cases and checks what it reports. Fixtures live next to the extension:
+**`ext test`** runs each extension's fixture cases and checks what it reports. Put the fixtures next to the extension:
 
 ```
 my-ext.js
@@ -1706,17 +1706,17 @@ my-ext.fixtures/basic.expect.json        # {"findings": 1, "errors": 0}
 my-ext.fixtures/basic.responses/*.http   # canned responses for an active extension's requests
 ```
 
-`expect.json` takes either a count or a list of matchers, `{"findings": [{"name~": "…", "severity": "high", "confidence": "firm"}], "errors": 0}`. A case can carry its expectation inline instead, as a leading `// expect: {...}` comment, alongside `// handler:`, `// insertion:` and `// url:` directives. In a response file, `// match: <text>` serves that response only to a request whose target or body contains the text. `-j` reports one item per case; exit `1` when any case failed.
+`expect.json` takes either a count or a list of matchers: `{"findings": [{"name~": "…", "severity": "high", "confidence": "firm"}], "errors": 0}`. A case can carry its expectation inline instead, as a leading `// expect: {...}` comment, alongside `// handler:`, `// insertion:` and `// url:` directives. In a response file, `// match: <text>` serves that response only to a request whose target or body contains the text. `-j` reports one item per case. It exits `1` when any case failed.
 
 <Warning>
-  **An `--ext` extension that fails to load now stops the scan (v0.5.3).** It exits `2` with `error.code: "extension_load_failed"` **before any request is sent**. `--ext-allow-failures` restores the old behavior of scanning without it.
+  **An `--ext` extension that fails to load now stops the scan (v0.5.3).** It exits `2` with `error.code: "extension_load_failed"` **before Vigolium sends any request**. `--ext-allow-failures` restores the old behavior of scanning without it.
 
-  `ext lint` also became strict: it loads the file in a side-effect-free full VM, **errors** on missing handlers and exports, caps top-level extension code at 10s, and flags unknown YAML keys with suggestions (`extensions.yaml_strict`). `--strict` promotes warnings; `--stdin-kind js|ts|yaml` lints piped input. Module selection (`-m`, `--module-tag`) now applies to JS/YAML extensions too, on the CLI and over REST.
+  `ext lint` also became stricter. It loads the file in a full VM with no side effects, **errors** on missing handlers and exports, caps top-level extension code at 10s, and flags unknown YAML keys with suggestions (`extensions.yaml_strict`). `--strict` turns warnings into errors. `--stdin-kind js|ts|yaml` lints piped input. Module selection (`-m`, `--module-tag`) now applies to JS/YAML extensions too, on the CLI and over REST.
 </Warning>
 
 ## Scope
 
-Control what's in-scope. Source code is attached per scan via the `--source` flag on `vigolium agent <subcommand>` (autopilot, swarm, query, audit).
+Control what is in scope. Attach source code per scan with the `--source` flag on `vigolium agent <subcommand>` (autopilot, swarm, query, audit).
 
 ```bash
 vigolium scope view
@@ -1766,19 +1766,19 @@ vigolium agent triage 42 --dry-run            # render the prompt, don't call th
 vigolium agent triage 42 --show-prompt -v     # print the prompt, show per-tool result previews
 ```
 
-Picks one stored finding and asks an agent whether it's real. The agent reads the finding's description and captured request/response, may re-probe the live target with its HTTP tool, and writes back a verdict plus reasoning.
+It picks one stored finding and asks an agent whether it's real. The agent reads the finding's description and captured request/response, may re-probe the live target with its HTTP tool, and writes back a verdict plus reasoning.
 
 | Verdict | What happens |
 |---|---|
 | `confirmed` | The finding's status moves to `confirmed` |
 | `false_positive` | The **status** moves to `false_positive` |
-| `inconclusive` | **Nothing is written**, the evidence settled neither way |
+| `inconclusive` | Vigolium writes **nothing**, because the evidence settled it neither way |
 
 <Warning>
-  **A `false_positive` verdict now changes the finding's *status*, not its severity (v0.5.3).** It used to downgrade severity to `info`, which both destroyed the original assessment and left the finding in every report and `--fail-on` gate at a lower rank. A dismissed finding is now simply left out of the gate, `scan diff` and `--new-since` by default, and `finding --verdict false_positive` lists exactly what the agent retired. The reasoning is still appended to the description.
+  **A `false_positive` verdict now changes the finding's *status*, not its severity (v0.5.3).** It used to downgrade severity to `info`. That destroyed the original assessment and left the finding in every report and `--fail-on` gate at a lower rank. By default the gate, `scan diff` and `--new-since` now leave out a dismissed finding, and `finding --verdict false_positive` lists exactly what the agent retired. The agent's reasoning still goes into the description.
 </Warning>
 
-`--no-probe` denies the agent its HTTP, browser and shell tools, so it decides from captured traffic alone and returns `inconclusive` when that cannot settle it. Use it when the target must not be touched again. `--no-write` (alias `--report-only`) runs the full triage and reports the verdict without storing it. `--max-duration` defaults to `5m` (`0` = no limit). Past it the run exits `5`.
+`--no-probe` takes away the agent's HTTP, browser and shell tools. It then decides from captured traffic alone, and returns `inconclusive` when that cannot settle it. Use it when you must not touch the target again. `--no-write` (alias `--report-only`) runs the full triage and reports the verdict without storing it. `--max-duration` defaults to `5m` (`0` = no limit). Past it the run exits `5`.
 
 Since v0.5.3 `agent triage` and `agent query` each **record their own `agentic_scans` row**, so a triage is visible in `agent session` and `log ls` like any other run.
 
@@ -1812,11 +1812,11 @@ vigolium agent swarm -t https://example.com \
   --records-from "host=example.com,status=200,method=POST,path=/api,since=2026-07-01"
 ```
 
-`agent swarm` accepts the olium override flags `--provider`, `--model`, `--base-url`, `--llm-api-key`, `--oauth-cred`, and `--oauth-token`. Each falls back to `agent.olium.*`. For the Vertex providers, `--gcp-project` and `--gcp-location` set the GCP project and region (falling back to `$GOOGLE_CLOUD_PROJECT` / `$GOOGLE_CLOUD_LOCATION`, then `agent.olium.google_cloud_*`, then `us-central1`). `--prompt` and the positional `[prompt]` are the same task-guidance slot and stay verbatim when structured target/source flags are also present.
+`agent swarm` accepts the olium override flags `--provider`, `--model`, `--base-url`, `--llm-api-key`, `--oauth-cred`, and `--oauth-token`. Each falls back to `agent.olium.*`. For the Vertex providers, `--gcp-project` and `--gcp-location` set the GCP project and region (falling back to `$GOOGLE_CLOUD_PROJECT` / `$GOOGLE_CLOUD_LOCATION`, then `agent.olium.google_cloud_*`, then `us-central1`). `--prompt` and the positional `[prompt]` set the same task guidance. Vigolium passes it on verbatim even when you also use target or source flags.
 
-**Choosing the input records.** Without `--discover`, swarm plans from the traffic it's given: `--all-records` uses every HTTP record in the active project, and `--records-from` filters them by a spec string (`host=`, `path=`, `method=`, `status=`, `source=`, `since=`, `until=`, comma-separated, `since`/`until` take the [shared date grammar](#date-filtering)). `--max-plan-records` caps how many reach the plan agent. It selects the most interesting with one slot per URL prefix, and `--intensity` overrides the default (quick `10`, balanced `25`, deep `50`; `0` = no limit).
+**Choosing the input records.** Without `--discover`, swarm plans from the traffic you give it. `--all-records` uses every HTTP record in the active project. `--records-from` filters them by a comma-separated spec string (`host=`, `path=`, `method=`, `status=`, `source=`, `since=`, `until=`). `since`/`until` take the [shared date forms](#date-filtering). `--max-plan-records` caps how many reach the plan agent. It selects the most interesting, with one slot per URL prefix, and overrides the default that `--intensity` sets (quick `10`, balanced `25`, deep `50`, `0` = no limit).
 
-**Tuning the run.** `--probe-concurrency` (default 10), `--probe-timeout` (default 10s), and `--max-probe-body` (default 2 MB) bound the probing stage; `--sub-agent-concurrency` (default 3) caps parallel source-analysis sub-agents (routes, auth, extensions). `--max-master-retries` (default 3) is how many times a master-agent parse failure is retried. `--disable-guardrail` skips the prompt-safety classifier on the natural-language prompt. Use it only when a known-good prompt is being refused.
+**Tuning the run.** `--probe-concurrency` (default 10), `--probe-timeout` (default 10s), and `--max-probe-body` (default 2 MB) limit the probing stage. `--sub-agent-concurrency` (default 3) caps parallel source-analysis sub-agents (routes, auth, extensions). `--max-master-retries` (default 3) is how many times Vigolium retries when it can't parse the master agent's output. `--disable-guardrail` skips the prompt-safety classifier on the natural-language prompt. Use it only when the classifier refuses a known-good prompt.
 
 ### `agent autopilot`: autonomous agentic scan
 
@@ -1884,15 +1884,15 @@ vigolium agent autopilot -t https://example.com --source ./src --dry-run
 vigolium agent autopilot -t https://example.com --source ./src --show-prompt
 ```
 
-Autopilot and swarm no longer expose CLI flags named `--focus`, `--instruction`, `--instruction-file`, `--browser`, or `--credentials`. Put those details in `--prompt`. The REST agent endpoints keep structured equivalents for API clients.
+Autopilot and swarm no longer have CLI flags named `--focus`, `--instruction`, `--instruction-file`, `--browser`, or `--credentials`. Put those details in `--prompt`. The REST agent endpoints keep structured equivalents for API clients.
 
-**Knowledge base.** `--knowledge-base <file|dir>` front-loads operator-supplied docs about the app. Prose (markdown / txt / rst) is LLM-distilled into a compact brief plus a document index, with the full documents left on disk for the agent to read on demand. **HTTP-traffic exports found in the same path, HAR, Burp XML, curl, OpenAPI/Swagger, Postman, URL lists, raw HTTP, are auto-detected, parsed, and ingested into the project database as normal traffic** (`source=knowledge-base`), with a sample folded into the brief. So a knowledge base can seed the agent with real requests, not just prose. `--knowledge-base-no-traffic` turns that off and treats every file as prose. `--knowledge-base-raw` skips the LLM distillation and inlines the deterministic index only (offline / reproducible runs). Both are no-ops without `--knowledge-base`.
+**Knowledge base.** `--knowledge-base <file|dir>` gives the agent your own docs about the app before it starts. An LLM condenses prose (markdown / txt / rst) into a compact brief plus a document index, and the full documents stay on disk for the agent to read. **Vigolium also detects HTTP-traffic exports in the same path (HAR, Burp XML, curl, OpenAPI/Swagger, Postman, URL lists, raw HTTP) and ingests them into the project database as normal traffic** (`source=knowledge-base`). The brief includes a sample of them, so the agent starts with real requests as well as prose. `--knowledge-base-no-traffic` turns that off and treats every file as prose. `--knowledge-base-raw` skips the LLM step and inlines only the deterministic index (offline / reproducible runs). Neither does anything without `--knowledge-base`.
 
-**Other autopilot controls.** `--disable-guardrail` skips the prompt-safety classifier on the natural-language prompt (only when a known-good prompt is being refused). `--post-halt-gap-threshold <n>` sets how many new `(method, URL)` routes the post-halt probe must turn up before the agent is re-entered (`0` = the built-in default of 5).
+**Other autopilot controls.** `--disable-guardrail` skips the prompt-safety classifier on the natural-language prompt. Use it only when the classifier refuses a known-good prompt. `--post-halt-gap-threshold <n>` sets how many new `(method, URL)` routes the post-halt probe must find before the agent starts again (`0` = the built-in default of 5).
 
 ### `agent audit`: unified source audit (vigolium-audit + piolium)
 
-Runs the vigolium-audit harness and/or piolium against a single source tree under one AgenticScan, with per-driver session subdirs and a post-pass findings dedup. `vigolium-audit` is the harness name. The CLI driver value is `audit`. The helper is not part of the Vigolium binary: the first run downloads it from npm, checks its sha256 and caches it. Fetch it ahead of time with `vigolium doctor --fix --only vigolium-audit`.
+Runs vigolium-audit, piolium, or both against a single source tree under one AgenticScan. Each driver gets its own session subdirectory, and a final pass dedupes the findings. The tool is named `vigolium-audit`. The CLI driver value is `audit`. The helper is not part of the Vigolium binary. The first run downloads it from npm, checks its sha256 and caches it. Fetch it ahead of time with `vigolium doctor --fix --only vigolium-audit`.
 
 ```bash
 # Default driver is "auto": run audit; fall back to piolium only if the
@@ -1938,11 +1938,11 @@ vigolium agent audit --source ./backend -S
 vigolium agent audit --driver both --source ./backend -S --output-dir ./audit-bundle
 ```
 
-On `agent audit`, `--intensity deep` resolves to the `deep,confirm` mode chain (the modes run back-to-back), matching the `POST /api/agent/run/audit` endpoint; `quick` maps to `lite` and `balanced` to `balanced` (both single-mode).
+On `agent audit`, `--intensity deep` runs the modes `deep` and `confirm` one after the other (`deep,confirm`), as the `POST /api/agent/run/audit` endpoint does. `quick` maps to `lite` and `balanced` to `balanced` (both single-mode).
 
-`-S/--stateless` runs the whole audit into a throwaway temp DB (your main DB is untouched, mirroring `scan -S`) and, on completion, renders a self-contained HTML report from the run's findings to `vigolium-result/vigolium-audit-report.html` (override with `-o/--output`, which supports `gs://` and `{ts}`). `--output-dir <dir>` (stateless-only) additionally bundles that report **and** a copy of each ran driver's raw `vigolium-results/` tree into one folder, a single driver lands flat at `<dir>/vigolium-results/`, multiple are namespaced under `<dir>/<driver>/`. `-S` is rejected with `--interactive`. `--keep-raw` is **on by default** for the CLI (it retains the `<source>/vigolium-results/` copy); `--clean-raw` removes that source copy after the run.
+`-S/--stateless` runs the whole audit in a temporary database and leaves your main DB untouched, as `scan -S` does. When it ends, it writes a self-contained HTML report of the run's findings to `vigolium-result/vigolium-audit-report.html` (override with `-o/--output`, which supports `gs://` and `{ts}`). `--output-dir <dir>` (stateless only) puts that report **and** a copy of each driver's raw `vigolium-results/` tree into one folder. A single driver goes to `<dir>/vigolium-results/`, and several go under `<dir>/<driver>/`. Vigolium rejects `-S` with `--interactive`. `--keep-raw` is **on by default** for the CLI (it retains the `<source>/vigolium-results/` copy). `--clean-raw` removes that source copy after the run.
 
-**Bring-your-own-key (audit leg).** Three mutually exclusive flags supply credentials for the run without touching your config. Each accepts a literal value, `$ENV_NAME`, or `@path`:
+**Bring your own key (`audit` driver).** Three flags supply credentials for the run without changing your config. Use only one of them. Each accepts a literal value, `$ENV_NAME`, or `@path`:
 
 ```bash
 vigolium agent audit --source ./backend --api-key '$ANTHROPIC_API_KEY'
@@ -1950,11 +1950,11 @@ vigolium agent audit --source ./backend --oauth-token @~/.claude/setup-token
 vigolium agent audit --source ./backend --agent codex --oauth-cred-file '$CODEX_AUTH'
 ```
 
-- `--api-key`: API key for the resolved agent (claude, then `ANTHROPIC_API_KEY`, codex, then `OPENAI_API_KEY`). Empty inherits `agent.olium.*`.
+- `--api-key`: API key for the resolved agent. Sets `ANTHROPIC_API_KEY` for claude and `OPENAI_API_KEY` for codex. Empty inherits `agent.olium.*`.
 - `--oauth-token`: Anthropic OAuth bearer token, Claude only (produced by `claude setup-token`).
-- `--oauth-cred-file`: OAuth credential **file** (Codex `~/.codex/auth.json` shape). For piolium runs it's staged under the pi agent dir with backup-and-restore.
+- `--oauth-cred-file`: OAuth credential **file** (Codex `~/.codex/auth.json` shape). For piolium runs, Vigolium places it in the pi agent dir, backs up the existing file and restores it afterwards.
 
-**Run controls.** `--show-thinking` renders the agent's internal thinking blocks in the live stream (off by default, they're verbose). `--preflight-timeout <dur>` bounds the per-driver preflight check (default `30s`, applies to both `pi` and `claude`). The piolium retry knobs are `--plm-phase-retries`, `--plm-command-retries`, and `--plm-longshot-timeout` (per-file kill timer in ms, longshot mode). `0` on any of them means "use piolium's own default".
+**Run controls.** `--show-thinking` shows the agent's internal thinking blocks in the live stream (off by default, because they're long). `--preflight-timeout <dur>` limits the per-driver preflight check (default `30s`, applies to both `pi` and `claude`). The piolium retry flags are `--plm-phase-retries`, `--plm-command-retries`, and `--plm-longshot-timeout` (per-file kill timer in ms, longshot mode). `0` on any of them means "use piolium's own default".
 
 ### `log`: replay an agentic session
 
@@ -1969,14 +1969,14 @@ vigolium log --strip-ansi > run.txt   # Strip ANSI colour codes (for piping into
 VIGOLIUM_DB_PATH=./scan.sqlite vigolium log <uuid>   # Read the session from a standalone export
 ```
 
-Three v0.4.5 fixes worth knowing:
+Three fixes from v0.4.5:
 
-- **`-S` works.** `log` used to reject it outright with `unknown shorthand flag`. A non-zero exit and no output, i.e. a control that looked live and could only ever report nothing. It now reads through the same path `finding`/`traffic` do, so `$VIGOLIUM_DB_PATH` or `-S --db <file>` reaches that session's database with project scoping off.
-- **`--follow` no longer hangs on a dead scan.** Auto-follow used to fire whenever the scan row said `running`, and a scan reaped by a deadline or SIGKILL says that *forever*, so an omitted `--follow` parked the read until the caller's own timeout, on precisely the runs that had already timed out. Now a non-TTY stdout never auto-follows, a row whose log hasn't been written to for ~2 minutes is treated as stale, and an explicit `--follow` / `--follow=false` still wins. `vigolium log <uuid> | cat` terminates promptly.
-- **WAF notices survive the tail window.** They fire *early* (the edge is fingerprinted on the first clean response), so the default 200-line tail was structurally the wrong end of the file for the most important thing in it. Any `[waf-block-detected]` / `[waf-pacing-armed]` line above the window is now reprinted above it under an "N earlier notice(s)" header.
+- **`-S` works.** `log` used to reject it with `unknown shorthand flag`, a non-zero exit and no output. It now opens the database the same way `finding`/`traffic` do, so `$VIGOLIUM_DB_PATH` or `-S --db <file>` reaches that session's database with project scoping off.
+- **`--follow` no longer hangs on a dead scan.** Auto-follow used to start whenever the scan row said `running`. After a deadline or SIGKILL the row says that *forever*, so the read hung until the caller's own timeout. Now Vigolium never auto-follows when stdout is not a TTY, and treats a row as stale when nothing has written to its log for ~2 minutes. An explicit `--follow` / `--follow=false` still wins. `vigolium log <uuid> | cat` ends promptly.
+- **You see WAF notices outside the tail window.** They appear *early*, because Vigolium fingerprints the edge on the first clean response, so the default 200-line tail used to miss them. Vigolium now prints any earlier `[waf-block-detected]` / `[waf-pacing-armed]` line above the tail under an "N earlier notice(s)" header.
 
 <Note>
-  For live progress from a **program**, prefer [`--events ndjson`](#machine-event-stream) on the scan itself, a structured stream rather than a rendered log.
+  To follow progress from a **program**, prefer [`--events ndjson`](#machine-event-stream) on the scan itself. It gives you a structured stream, not a rendered log.
 </Note>
 
 ## Configuration
@@ -2006,14 +2006,14 @@ vigolium auth                     # Authentication management utilities
 vigolium project                  # Manage multi-tenant projects
 ```
 
-`vigolium config ls` (aliases `list` / `view`) redacts sensitive values, API keys, tokens, credentials, as `[redacted]` by default. Pass `--show-secrets` to reveal them in plaintext. It prints a warning to stderr. The generic `-F/--force` no longer reveals secrets (it only skips confirmation prompts). Both accept an optional key prefix or glob (`config ls server`, `config view 'notify.*'`) to print just a subtree.
+`vigolium config ls` (aliases `list` / `view`) redacts sensitive values (API keys, tokens, credentials) as `[redacted]` by default. Pass `--show-secrets` to print them in plaintext, with a warning on stderr. The generic `-F/--force` no longer shows secrets (it only skips confirmation prompts). Both accept an optional key prefix or glob (`config ls server`, `config view 'notify.*'`) to print only a subtree.
 
-`vigolium config set <key> <value>` takes a dotted path and **creates missing intermediate sections**, so a previously-unset nested key, `notify.telegram.bot_token`, `server.burp_bridge_url`, `server.enable_burp_bridge`, can be set directly instead of failing with *"key not found"*. The value is coerced to the field's declared type (bool / int / float / comma-separated list), and the key is validated against the config schema so a typo is rejected up front.
+`vigolium config set <key> <value>` takes a dotted path and **creates missing intermediate sections**. You can set a nested key that was never set, such as `notify.telegram.bot_token`, `server.burp_bridge_url` or `server.enable_burp_bridge`, without the *"key not found"* error. Vigolium converts the value to the field's declared type (bool / int / float / comma-separated list) and checks the key against the config schema, so it rejects a typo immediately.
 
-Since v0.5.3 `config set` also parses **JSON and YAML list and map values**, validates before writing, and writes **atomically** (as does `scope set`), so an interrupted write cannot leave a half-written config.
+Since v0.5.3 `config set` also parses **JSON and YAML list and map values** and validates before writing. It writes **atomically** (as does `scope set`), so an interrupted write cannot leave a half-written config.
 
 <Warning>
-  **A broken `--config` exits `1` (v0.5.2).** It used to fall back to the defaults silently, so a typo'd path or a malformed file produced a scan with none of your settings and no indication why.
+  **A broken `--config` exits `1` (v0.5.2).** It used to fall back to the defaults without a warning, so a mistyped path or a malformed file ran a scan with none of your settings.
 </Warning>
 
 ### `config validate`: catch a config that weakens scans
@@ -2024,15 +2024,15 @@ vigolium config validate -j                           # items[] of {key, severit
 vigolium config validate --project <uuid> --strict    # a project's merged settings; fail on warnings too
 ```
 
-Added in v0.5.3. It checks the effective configuration, the global file, plus a project's overlay with `--project`, with the same rules `config set` and `scope set` enforce and `doctor`'s Scope check reports:
+Added in v0.5.3. It checks the effective configuration, which is the global file, plus a project's overlay with `--project`. It uses the same rules that `config set` and `scope set` enforce and `doctor`'s Scope check reports:
 
 - Malformed scope patterns, and host patterns carrying a scheme, path or port.
-- **An exact-host include that silently drops every subdomain**: the misconfiguration that makes a scan look clean because it never reached anything.
+- **An exact-host include that drops every subdomain.** With this misconfiguration a scan looks clean because it never reached anything.
 - Invalid status-code patterns, origin modes and body actions.
 - OAST settings, each section's own checks, and keys your config file sets that Vigolium does not recognise.
 
-With a database available, a wildcard-free `scope.host.include` is also checked against the targets of the last `--recent` scans. `--strict` fails on warnings as well as errors.
+With a database available, Vigolium also checks a wildcard-free `scope.host.include` against the targets of the last `--recent` scans. `--strict` fails on warnings as well as errors.
 
 <Note>
-This page covers the most common invocations. Every command supports `--help` for the full flag reference, and most commands accept the global flags shown by `vigolium --help`.
+This page covers the most common commands. Every command supports `--help` for the full flag reference, and most accept the global flags shown by `vigolium --help`.
 </Note>
