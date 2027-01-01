@@ -3,12 +3,18 @@ title: "Gimorra, the autonomous red team"
 sidebarTitle: "Overview"
 description: "Vigolium is the engine. Gimorra is the whole red team. Point it at a target, walk away, and come back to findings that are already proven."
 icon: "bolt"
+"og:image": "https://docs.vigolium.com/images/gimorra/banners/gimorra-social-card-dark.png"
 ---
+
+import GimorraScan from "/snippets/gimorra-scan.mdx";
+
+<img className="block dark:hidden" src="/images/gimorra/banners/gimorra-x-twitter-light.svg" alt="The Gimorra logo and name, drawn in dots" noZoom />
+<img className="hidden dark:block" src="/images/gimorra/banners/gimorra-x-twitter-dark.svg" alt="The Gimorra logo and name, drawn in dots" noZoom />
 
 Gimorra arms your model with agents, attack skills, validators and an evidence trail, then pushes it to its ceiling: planning the attack, chaining bugs, re-proving every finding and writing the report. Point it at a target and walk away.
 
-<Frame caption="One run from start to finish. A brief becomes a plan, recon maps the target, the agents propose candidates, and the proof engine drops every candidate it cannot prove.">
-  <img src="/images/gimorra/gimorra-scan.svg" alt="An illustrative gimorra scan in six scenes: the scope guard strikes out a denied host, recon passes union onto one attack-surface table, a master agent dispatches four specialist children, probers hunt four asserted premises and refute two, the proof engine re-proves eleven proposed PoCs and keeps three, and the run comes back as one folder of reproduced findings." />
+<Frame caption="One run from start to finish. A brief becomes a plan, recon maps the target, the agents attack with your own hunting prompts running beside them, and only the exploits that land come back as findings.">
+  <GimorraScan />
 </Frame>
 
 <Callout icon="rocket" color="#FFC107" iconType="regular">
@@ -21,6 +27,7 @@ Gimorra arms your model with agents, attack skills, validators and an evidence t
 - **Any starting point.** A URL, an IP range, a domain, a repo, an app bundle, an API spec or a whole bug-bounty scope document. One command takes all of them.
 - **Brief it in plain English.** `-p "focus on IDOR and broken access control"` and the run aims there. `--dry-run` shows which words set which flag.
 - **Re-proved, not guessed.** Deterministic code with no AI in it re-tests every candidate. An agent can never mark its own finding confirmed.
+- **Runs your own hunts too.** Write a hunting prompt in Markdown and it runs as a [sidecar](/gimorra/running-a-scan#run-your-own-hunting-prompts): a loop of its own beside the attack, round after round. Three come with Gimorra.
 - **Chains bugs, chases impact.** Gimorra combines findings into larger attacks, then follows a confirmed bug to see what else it hands an attacker.
 - **Hunts what scanners miss.** The hypothesis phase assumes a critical bug exists and goes looking for it, long after an ordinary pass would give up.
 - **Logged in like a real user.** Hand it accounts and it logs in as each one before the attack. Access-control bugs between users are fair game.
@@ -79,6 +86,9 @@ One command runs a whole engagement through a fixed order of phases. The console
   <Step title="❖ Attack">
     A supervisor splits the work across specialist child agents, one lead each. A cheaper model reviews the plan and flags what it misses. The scope guard checks every call.
   </Step>
+  <Step title="⊶ Sidecar">
+    Your own hunting prompts run beside the attack and the phases after it, each in its own loop. Every round leaves a handoff that the next round reads first. What they claim goes to the proof engine, and the leads they didn't chase go to the hypothesis phase.
+  </Step>
   <Step title="⊢ Proof">
     Deterministic code, with no AI in it, re-tests every candidate. Only what this proof engine confirms becomes a finding.
   </Step>
@@ -107,7 +117,7 @@ Some phases switch on when you give the run their input:
 | **⍟ OSINT** | You ask for host discovery with `--recon deep` or `gimorra recon`. The run sweeps the whole domain for hosts first. |
 | **⊞ Netscan** | You pass `--netscan`. The run hunts for open network services. |
 
-Turn off a default phase with `--skip <phase>`, for example `--skip hypothesis`. [Running a scan](/gimorra/running-a-scan) covers the rest of the flags.
+Turn off a default phase with `--skip <phase>`, for example `--skip hypothesis` or `--skip sidecar`. [Running a scan](/gimorra/running-a-scan) covers the rest of the flags.
 
 ## Safety controls in code
 
@@ -138,6 +148,7 @@ None of the three depends on the model, the agent or the network stack. A prompt
 | A URL, host, domain, IP or CIDR | A scoped, authorized engagement that maps the target, tests it, and proves the real bugs |
 | A sentence of plain English | The same engagement, aimed where you asked, for example *"focus on IDOR and broken access control"* |
 | An API spec or a captured session | Every documented operation becomes a test target before the first request goes out |
+| A hunting prompt of your own | A sidecar that hunts your way beside the run, with its claims re-proved like any other |
 | A repository or a shipped app bundle | A source-code audit, alongside the live target or on its own |
 | A bug-bounty scope document | One engagement that covers every in-scope asset |
 
@@ -162,6 +173,7 @@ None of the three depends on the model, the agent or the network stack. A prompt
 
     - Squeezes every ounce of intelligence out of the model you bring
     - Any starting point: URL, IP range, repo or app bundle
+    - Your own hunting prompts run beside the attack
     - Every candidate re-proved before it counts as confirmed
   </Card>
 </Columns>
