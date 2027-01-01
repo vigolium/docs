@@ -39,30 +39,30 @@ Gimorra arms your model with agents, attack skills, validators and an evidence t
 
 ## Inside the console
 
-Everything a run does lands in the console, live while it runs and frozen when it finishes. These screenshots come straight from the [demo console](https://gimorra-demo.vigolium.com/).
+Everything a run does lands in the console, live while it runs and frozen when it finishes. These screenshots show the sample data of the [demo console](https://gimorra-demo.vigolium.com/).
 
 <Frame caption="The Gimorra console. Every engagement, every finding, every dollar spent, on one screen.">
-  <img src="/images/gimorra/gimorra-console-dashboard.png" alt="Gimorra console dashboard showing 6 engagements, 39 findings, 25 proven, 234 mapped assets, spend, a findings-over-time chart by severity and the proof-engine verdict breakdown" />
+  <img src="/images/gimorra/gimorra-console-dashboard.png" alt="The console overview: eight findings that need a decision, findings recorded over time, severity per day, six engagements with how many findings each confirmed, and the job queue by status" />
 </Frame>
 
 <Columns cols={2}>
-  <Frame caption="Engagement report: proven versus recorded, by severity and by class">
-    <img src="/images/gimorra/gimorra-console-engagement-report.png" alt="Engagement report for soylent-source showing 11 findings, 7 jobs, 43 attack-surface assets, 11 hash-chained proofs, spend, severity bars and verdict breakdown" />
+  <Frame caption="Engagement report: what was confirmed, by severity, and the write-up">
+    <img src="/images/gimorra/gimorra-console-engagement-report.png" alt="The report tab of a finished engagement: 4 of 10 findings confirmed, verdicts, attack surface counts, and the written report with its contents" />
   </Frame>
-  <Frame caption="Finding detail: the proof verdict and the requests that reproduce it">
-    <img src="/images/gimorra/gimorra-console-finding-proof.png" alt="A confirmed critical SQL injection finding with CVSS vector, triage state, a differential true-versus-false proof verdict and two copyable curl reproduction steps" />
+  <Frame caption="Finding detail: the verdict, the steps to reproduce it and the evidence">
+    <img src="/images/gimorra/gimorra-console-finding-proof.png" alt="A confirmed critical SQL injection open beside the findings list, with its CVSS vector, affected endpoint, summary, steps to reproduce and evidence" />
   </Frame>
-  <Frame caption="Agent jobs: the supervisor, its specialists, and what each one cost">
-    <img src="/images/gimorra/gimorra-console-agent-jobs.png" alt="Jobs table listing agent and recon jobs with goals, status, commands run, cost, tokens and turns, with the sub-agents each job spawned" />
+  <Frame caption="Agent jobs: the specialists, your sidecars, and what each one cost">
+    <img src="/images/gimorra/gimorra-console-agent-jobs.png" alt="The jobs tab listing agent, sidecar and scanning jobs with goal, status, commands run, cost, tokens and turns, and the sub-agents each job started" />
   </Frame>
   <Frame caption="Attack surface: every host, service, endpoint and parameter, scope-checked">
-    <img src="/images/gimorra/gimorra-console-attack-surface.png" alt="Attack surface table of hosts, services and endpoints with who found each one and whether it is in scope" />
+    <img src="/images/gimorra/gimorra-console-attack-surface.png" alt="The attack surface tab: hosts, services, endpoints and parameters with who found each one and whether it is in scope" />
   </Frame>
   <Frame caption="Coverage: which technique ran where, and what the run never answered">
-    <img src="/images/gimorra/gimorra-console-coverage.png" alt="Coverage matrix of techniques run per asset, with skipped work, out-of-scope items and the leads the run could not finish" />
+    <img src="/images/gimorra/gimorra-console-coverage.png" alt="The coverage tab: techniques run per asset with the status and reason for each, and the assets the scan left unfinished" />
   </Frame>
   <Frame caption="Engagements: every run, its phase, findings and surface at a glance">
-    <img src="/images/gimorra/gimorra-console-engagements.png" alt="Engagements list with target, status, lifecycle, current phase, findings, jobs and surface counts for six engagements" />
+    <img src="/images/gimorra/gimorra-console-engagements.png" alt="The engagements list with mode, latest scan, current phase, jobs, surface and findings by severity for six engagements" />
   </Frame>
 </Columns>
 
