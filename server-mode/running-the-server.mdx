@@ -46,7 +46,7 @@ The server listens on `127.0.0.1:9002` by default.
 
 **The scan-on-receive queue** is stored at `~/.vigolium/server-queue/` and **resumes on restart**, so you do not lose queued work. `--discard-queued` drops what a previous run left behind. Vigolium always drops tasks older than 24 h. The server also prunes stale `status.json` files at start, as `vigolium log ls --reap` does.
 
-## Narrowing the exposed surface
+## Limiting what the server exposes
 
 For shared, public, or demo deployments, these flags remove whole groups of endpoints, so you don't rely on auth alone:
 

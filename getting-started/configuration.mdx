@@ -526,7 +526,7 @@ server:
   burp_bridge_url: ""              # loopback bridge address used when enable_burp_bridge is true
 ```
 
-These flags limit what the server exposes and are CLI-only: `--view-only`, `--no-agent`, `--demo-only`, `--alternative-ingest-key`, `--disable-warm-session`. See [Narrowing the exposed surface](/server-mode/running-the-server#narrowing-the-exposed-surface).
+These flags limit what the server exposes and are CLI-only: `--view-only`, `--no-agent`, `--demo-only`, `--alternative-ingest-key`, `--disable-warm-session`. See [Limiting what the server exposes](/server-mode/running-the-server#limiting-what-the-server-exposes).
 
 `burp_bridge_url` has a default address, so the boolean decides whether Vigolium contacts the bridge. Precedence is `-B/--burp-bridge-url`, then `$VIGOLIUM_BURP_BRIDGE_URL`, then config (only when `enable_burp_bridge: true`). The flag works whatever the boolean says. `--caido-bridge-url` is an alias of the same flag, because the [Caido plugin](/getting-started/caido-plugin) exposes the same loopback bridge. Both spellings set the same value and read the same env var and config key.
 

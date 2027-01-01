@@ -279,7 +279,7 @@ This has two consequences:
 - **Record UUIDs keep the `burp:` prefix** for every vendor. The prefix means "this record lives behind the bridge, not in the database". The vendor is in `source`.
 - **A Vigolium older than v0.3.12 reads every bridge record as `burp`**, because it does not read the `implementation` field.
 
-## Under the hood
+## How it works
 
 The plugin calls the standard Vigolium API (authenticated with `Authorization: Bearer {API_KEY}`):
 

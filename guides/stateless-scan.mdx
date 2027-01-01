@@ -114,7 +114,7 @@ vigolium scan --stateless \
 
 This produces both `results.jsonl` and `results.html`.
 
-### Reach for `-S` for isolation, not just for CI
+### Use `-S` for isolation outside CI too
 
 `-S` also gives you an **empty database**. A scan against the project database works on every origin already in the project that passes the scope matcher (see [Host scope](/native-scan/scan-scope#host-scope)). Repeated scans into the default store therefore touch more each time, and records from earlier scans are scanned *before* the target you named.
 

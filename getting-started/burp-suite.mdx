@@ -344,7 +344,7 @@ vigolium finding --min-severity high --push-to-burp --send-via-burp \
 | `--matches-to-organizer` | `fuzz` | Push each **matched** result's request into Burp's Organizer (Burp re-issues it) for triage |
 | `--push-to-burp` | `finding` | Push the selected finding(s)' evidence request+response into Burp's Organizer, severity-coloured |
 
-## Under the hood
+## How it works
 
 The extension calls the standard Vigolium API (authenticated with `Authorization: Bearer {API_KEY}`):
 
