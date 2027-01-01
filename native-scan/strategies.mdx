@@ -213,7 +213,6 @@ New in v0.5.3. The `param-mining` phase discovers parameters an endpoint reads a
 vigolium scan -t https://example.com --param-mining           # force it on
 vigolium scan -t https://example.com --intensity deep         # on by default here
 vigolium scan -t https://example.com --intensity deep --param-mining=false
-vigolium run param-mining -t https://example.com
 ```
 
 It is **on by default at `--intensity deep` and off below**; the budget is `dynamic-assessment.param_mining` in config. Two baselines with a random parameter profile the endpoint first, candidates then go out in chunks, a chunk whose answer differs is bisected to single names, and every survivor is re-sent twice with fresh values — kept only if the difference reproduces. The same machinery is available standalone as [`vigolium kit param-mine`](/others/cli-references#kit-standalone-utilities).
@@ -238,11 +237,11 @@ It is **on by default at `--intensity deep` and off below**; the budget is `dyna
 |------|---------|-------------|
 | `-c` / `--concurrency` | 25 | Number of concurrent scan workers |
 | `--max-per-host` | 40 | Max concurrent requests per host |
-| `-r` / `--rate-limit` | 100 | Max request submissions per second |
+| `-r` / `--rate-limit` | 100 per server, 500 in all | Max request submissions per second; a value you set is one limit for the whole scan |
 | `--max-requests` | 0 (unlimited) | Stop the scan after N requests to the targets (`scanning_pace.max_requests`) |
 | `--max-requests-per-host` | 0 (unlimited) | The same, per host |
 | `--max-host-error` | 30 | Skip host after N consecutive errors |
-| `--max-findings-per-module` | 10 | Suppress findings after this many per module (0 = unlimited) |
+| `--max-findings-per-module` | 50 | Suppress findings after this many per module (0 = unlimited) |
 | `--timeout` | 15s | Per-request HTTP timeout |
 | `--retries` | 1 | Retry count for failed requests |
 | `--scanning-max-duration` | unset | Override global max scan duration |
@@ -258,7 +257,7 @@ vigolium scan -t https://example.com -c 10 -r 20 --max-per-host 1
 
 # Time-boxed deep scan
 vigolium scan -t https://example.com --strategy deep \
-  --scanning-max-duration 1h \
+  --max-time 1h \
   --discover-max-time 20m \
   --spider-max-time 10m
 ```

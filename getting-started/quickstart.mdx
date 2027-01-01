@@ -189,10 +189,10 @@ vigolium scan -t https://example.com --format jsonl,html -o scan
 | Flag | Effect |
 |------|--------|
 | `--format console` | Human-readable terminal output (default) |
-| `--format jsonl` / `-j` | One JSON object per line |
+| `--format jsonl` | One JSON object per line |
+| `-j, --json` | One JSON document for the whole scan, ideal for scripts |
 | `--format html` | Interactive ag-grid report (requires `-o`) |
 | `-o, --output` | Output file path (base name; extension added per format) |
-| `--ci-output-format` | JSONL only, no banners or color, ideal for CI |
 | `--silent` | Suppress everything except findings |
 
 ## Step 8: Run a single phase
@@ -226,7 +226,7 @@ vigolium update --check          # is there a newer release? exit code says so
 vigolium update --dry-run        # show what would happen; change nothing
 vigolium update --skip-templates # only reinstall the binary
 vigolium update --install-dir /opt/bin
-vigolium update -F               # skip the confirmation prompt
+vigolium update --skip-binary    # only refresh the nuclei templates
 ```
 
 Homebrew, npm, and Docker installs are upgraded through their own tooling (`brew upgrade vigolium` / `npm update -g @vigolium/vigolium` / `docker pull`), not `vigolium update`.

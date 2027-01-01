@@ -272,7 +272,7 @@ type phaseInfra struct {
 Built in order:
 1. **Notifier**: Telegram and/or Discord backends (from config or env vars).
 2. **Services**: wraps Options, Notifier, DedupManager, and HostErrors (circuit breaker for unresponsive hosts).
-3. **HostRateLimiter**: per-host concurrency control (CLI default 30 concurrent per host, 1000 max tracked hosts, 30s idle eviction).
+3. **HostRateLimiter**: per-host concurrency control (CLI default 40 concurrent per host, 1000 max tracked hosts, 30s idle eviction).
 4. **HTTP Requester**: HTTP client with retry, proxy, redirect, and middleware support.
 5. **ScopeMatcher**: host/path/status/content-type/body-string filtering from config.
 6. **JS Engine**: Grafana Sobek engine for JavaScript extensions, including pre/post hook chains.
@@ -334,7 +334,7 @@ Phases 0-4 populate the database with HTTP records. Phase 5 reads those records 
 4. Runs a **feedback loop** (up to `maxFeedbackRounds = 3`):
    - Creates a `OneShotDBInputSource` that reads records after the scan cursor.
    - Builds an Executor with all active + passive modules, `SkipBaseline: true` (responses already in DB).
-   - The Executor enforces a per-module finding cap (`MaxFindingsPerModule`, default 10), once a module emits this many findings, further results from that module are suppressed.
+   - The Executor enforces a per-module finding cap (`MaxFindingsPerModule`, default 50), once a module emits this many findings, further results from that module are suppressed.
    - After each round, checks for newly created records. Breaks early if none.
 5. **Post-phase dedup**: calls `DeduplicateFindings()` to merge findings where the same module fired on the same URL with different payloads.
 6. Marks the scan as completed.

@@ -8,7 +8,7 @@ The **Vigolium Caido plugin** turns Caido into a front-end for your Vigolium ser
 
 The plugin does **not** run the scanner inside Caido. It forwards traffic to the Vigolium server and polls it for findings, so scans use your Vigolium server resources and keep running even after Caido is closed.
 
-It is the Caido counterpart to the [Burp Suite extension](/getting-started/burp-suite) and speaks the **same bridge protocol**, so every `vigolium --burp-bridge-url` command works against Caido with no CLI changes. Vigolium also accepts **`--caido-bridge-url`** as an alias for the same flag — either spelling works on every command and both resolve to the same value.
+It is the Caido counterpart to the [Burp Suite extension](/getting-started/burp-suite) and speaks the **same bridge protocol**, so every vigolium command that takes `--burp-bridge-url` works against Caido with no CLI changes. Vigolium also accepts **`--caido-bridge-url`** as an alias for the same flag — either spelling works on every command and both resolve to the same value.
 
 <Frame caption="Findings tab in Caido — filterable findings, request/response evidence, and Copy as Markdown">
   <img src="/images/caido-plugin/vigolium-caido-plugin-2.png" alt="Vigolium Caido plugin Findings tab showing findings, severity filters, and request and response evidence" />

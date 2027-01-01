@@ -29,7 +29,7 @@ curl -s 'http://localhost:9002/api/projects?owner=00000000-0000-0000-0000-000000
 ```json
 [
   {
-    "uuid": "00000000-0000-0000-0000-000000000001",
+    "uuid": "00000000-0000-0000-defa-c01001000001",
     "name": "default",
     "description": "Default project",
     "owner_uuid": "00000000-0000-0000-0000-000000000001",
@@ -170,6 +170,16 @@ curl -s http://localhost:9002/api/projects/a1b2c3d4-e5f6-7890-abcd-ef1234567890 
 
 ---
 
+## GET /api/projects/:uuid/stats, Get Project Statistics
+
+Returns only the aggregate statistics object, for refreshing a dashboard without fetching project metadata.
+
+```bash
+curl -s http://localhost:9002/api/projects/a1b2c3d4-e5f6-7890-abcd-ef1234567890/stats | jq .
+```
+
+---
+
 ## PUT /api/projects/:uuid, Update Project
 
 Update fields on an existing project. Only non-empty fields are applied.
@@ -211,7 +221,7 @@ curl -s -X PUT http://localhost:9002/api/projects/a1b2c3d4-e5f6-7890-abcd-ef1234
 
 ## DELETE /api/projects/:uuid, Delete Project
 
-Delete a project by UUID. The default project (`00000000-0000-0000-0000-000000000001`) cannot be deleted. All data (scans, HTTP records, findings, scopes, source repos, OAST interactions, scan logs) belonging to the deleted project is automatically reassigned to the default project.
+Delete a project by UUID. The default project (`00000000-0000-0000-defa-c01001000001`) cannot be deleted. All data (scans, HTTP records, findings, scopes, source repos, OAST interactions, scan logs) belonging to the deleted project is automatically reassigned to the default project.
 
 ```bash
 curl -s -X DELETE http://localhost:9002/api/projects/a1b2c3d4-e5f6-7890-abcd-ef1234567890 | jq .

@@ -10,10 +10,23 @@ A curated tour of the most common `vigolium` invocations, grouped by command. Fo
 
 ```bash
 vigolium --help              # All available commands and global flags
-vigolium <command> --help    # Flags and help for a specific command
+vigolium <command> --help    # Flags, description and up to 10 examples
+vigolium man <command>       # The command's full page: every example, and its subcommands' examples
+vigolium status              # Where you stand: database, project, scope, running scans, counts, proxy
+vigolium update              # Install the latest signed release and refresh the nuclei templates
 vigolium --full-example      # Curated tour of all common usage
 vigolium version             # Build and version info
 ```
+
+`vigolium man` with no command prints an overview with one example per command, and `-j` prints a page as data. It was added after v0.6.2. `vigolium status` makes no network calls and stays under 2 KB with `-j`, so it is the cheap first call for a coding agent.
+
+To check a command line without running it, put it after `--`:
+
+```bash
+vigolium explain-argv -j -- scan-url https://app.example.com/login --include-stored
+```
+
+The answer names the canonical command, its targets and how far it reaches (`none`, `line`, `store` or `unbounded`). Nothing is sent.
 
 ### Exit codes
 
@@ -64,10 +77,9 @@ These work on every command (run `vigolium --help` for the authoritative list):
 | `--silent` | Suppress everything except findings |
 | `--dump-traffic` | Print every request/response pair to stderr, Burp-style (bypasses the logger) |
 | `--log-file <path>` | Write all log output to a file, in JSON |
-| `--color auto\|always\|never` | Since v0.5.3 colour is **automatic**, not always on: `auto` emits ANSI only when stdout *and* stderr are both terminals. `-j`, `--events` and `--ci-output-format` force `never`. `NO_COLOR`, `FORCE_COLOR` and `CLICOLOR_FORCE` are honoured under `auto` |
+| `--color auto\|always\|never` | Since v0.5.3 colour is **automatic**, not always on: `auto` emits ANSI only when stdout *and* stderr are both terminals. `-j` and `--events` force `never`. `NO_COLOR`, `FORCE_COLOR` and `CLICOLOR_FORCE` are honoured under `auto` |
 | `--no-color` | Same as `--color=never` (also honoured via `NO_COLOR`) |
 | `--width <n>` | Maximum column width for table output (default `70`) |
-| `--ci-output-format` | CI-friendly output: JSONL findings only, no colour, no banners |
 | `-o, --output <path>` | *(read commands, with `-j`)* Write the result document to a file and print a receipt instead; `-` forces stdout. See [Saving a `-j` result](#saving-a-j-result-to-a-file) |
 | `--read-only` | Open the database without modifying it - no directory creation, no journal-mode change, no WAL checkpoint, and no `-wal`/`-shm` siblings left behind. Read commands only (exit `2` elsewhere); use it when the source file is evidence |
 | `--config <path>` / `--db <path>` | Override the config file / SQLite database path |
@@ -83,6 +95,7 @@ These work on every command (run `vigolium --help` for the authoritative list):
 | `--soft-fail` | Always exit `0` (see above) |
 
 <Note>
+{/* doccheck: skip */}
 Mistype a long flag and Vigolium suggests the nearest match instead of a bare "unknown flag" error — e.g. `--module` yields `unknown flag: --module. Did you mean --modules? (run 'vigolium scan --help' for all flags)`. Added in v0.3.0. Since v0.4.7 a short name has to be within **one** edit of a candidate before it is offered, and a name with no near match points at the command's help rather than inventing one — `--url` used to be answered with "did you mean `--all`?".
 </Note>
 
@@ -229,7 +242,7 @@ vigolium scan-url -S -t https://example.com --silent --print-traffic        # ra
 vigolium scan -t https://example.com --proxy http://127.0.0.1:8080
 vigolium scan -t https://example.com -c 100 --rate-limit 200
 vigolium scan -t https://example.com --rate-limit known-issue-scan=20   # cap ONE phase (repeatable, mixes with the bare form)
-vigolium scan -t https://example.com --scanning-max-duration 2h
+vigolium scan -t https://example.com --max-time 2h
 vigolium scan -t https://example.com --no-waf-pacing         # Disable proactive WAF/CDN pre-throttling (speed control)
 
 # Machine event stream on stdout while the scan runs (human console stays on stderr)
@@ -270,7 +283,7 @@ vigolium scan -t https://example.com --dry-run
 <Warning>
   **`scan` and `run` no longer fall back to the database on their own (v0.5.3).** With no `-t` / `-T` / `-i` / stdin they exit `2`, and the message names the database and project a rescan would touch. Pass **`--all-records`** to rescan every HTTP record in the active project; it cannot be combined with `-t`, `-T`, `-i` or `-S` (exit `2`).
 
-  On an interactive terminal the bare form still rescans for one release, with a deprecation warning. Under `-j`, `--events`, `--ci-output-format`, or when stdout or stderr is not a terminal, it is **already** an error — so a CI job or agent harness sees the new behavior today.
+  On an interactive terminal the bare form still rescans for one release, with a deprecation warning. Under `-j`, `--events`, or when stdout or stderr is not a terminal, it is **already** an error — so a CI job or agent harness sees the new behavior today.
 
   **`vigolium scan <uuid>` exits `2`** as a mistyped subcommand rather than treating the UUID as a target.
 </Warning>
@@ -298,7 +311,7 @@ The repeatable "opaque" flags — `-H/--header`, `--auth`, `--auth-file`, `-t/--
 The three speed dials — `-c/--concurrency`, `--rate-limit`, `--max-per-host` — each take an **optional phase qualifier** (v0.4.5), repeatable and mixable with the bare form:
 
 ```bash
-# Cap the nuclei phase without capping the ~200 native modules, which pace themselves
+# Cap the nuclei phase without capping the native modules, which pace themselves
 vigolium scan -t https://example.com --rate-limit known-issue-scan=20
 
 # 50 rps everywhere, 20 for the nuclei phase
@@ -369,7 +382,7 @@ Contracts you can build on:
 This replaces scraping `vigolium log` for `[waf-block-detected]` / `[waf-pacing-armed]` markers — every notice that reaches the log also reaches the stream. The WAF notifiers are deliberately **not** gated on `--silent`: that flag asks for a quiet terminal, and a driver passing `--silent --events` wants exactly that.
 
 <Warning>
-  **`--events` owns stdout exclusively.** Combining it with another writer of stdout — `-j/--json`, `--format jsonl` without `-o`, `--ci-output-format`, `--print-finding`, `--print-traffic`, `--print-traffic-tree` — is **rejected before any work starts**, exit `2` naming the conflict. It used to produce a corrupt interleaved stream and exit `0`. Exactly one protocol on stdout, always.
+  **`--events` owns stdout exclusively.** Combining it with another writer of stdout — `-j/--json`, `--format jsonl` without `-o`, `--print-finding`, `--print-traffic`, `--print-traffic-tree` — is **rejected before any work starts**, exit `2` naming the conflict. It used to produce a corrupt interleaved stream and exit `0`. Exactly one protocol on stdout, always.
 </Warning>
 
 <Note>
@@ -681,7 +694,7 @@ Start the REST API and ingest proxy.
 vigolium server                                              # Binds 127.0.0.1:9002 — loopback only
 vigolium server --host 0.0.0.0 --service-port 8443           # Deliberately expose it
 vigolium server --no-auth                                    # Local use only — disables bearer auth
-vigolium server -t https://example.com --scan-on-receive     # Auto-scan ingested traffic
+vigolium server --scan-on-receive                            # Auto-scan ingested traffic
 vigolium server --scan-on-receive --passive-only             # Passive modules only — no active traffic; includes secret detection
 vigolium server --mirror-fs ./mirror                         # Live-mirror ingested traffic + findings to a filesystem tree
 vigolium server --burp-bridge-url http://127.0.0.1:9009      # Merge live Burp Proxy history into GET /api/http-records
@@ -953,6 +966,12 @@ Two outputs are shaped for piping rather than reading:
 <Note>
   The not-found baseline is what `traffic --exclude-not-found` and `--fields matches_not_found` judge against. Fingerprint an origin first and a later `traffic` read can drop its soft-404 pages — which a status filter cannot, because they are `200`s.
 </Note>
+
+`vigolium match-not-found` applies the stored not-found baseline to responses Vigolium did not record. It reads one JSON object per line on stdin and never sends a request:
+
+```bash
+my-fetcher | vigolium match-not-found -j
+```
 
 ### What each search flag actually searches
 
@@ -1445,6 +1464,36 @@ vigolium kit tmp-clean --max-age 0       # everything not currently held
 
 Names go on the query string for `GET`/`HEAD`/`DELETE` and into the form or JSON body otherwise. The same machinery runs inside a scan as the **`param-mining` phase** — on by default at `--intensity deep`, off below, and forced either way with `--param-mining` / `--param-mining=false`. Its budget is `dynamic-assessment.param_mining` in config. Mined parameters become insertion points, so the injection modules test them too.
 
+## Recon (public sources)
+
+`vigolium recon` asks public and keyed third-party sources what they already know about a target. It sends nothing to the target and stores nothing: no database, no project. It was added after v0.6.2.
+
+| Command | Finds |
+|---|---|
+| `vigolium recon subs <domain...>` | Subdomains, from subfinder's sources and certificate logs |
+| `vigolium recon search <query...>` | Exposed hosts, from the search engines uncover supports |
+| `vigolium recon urls <domain...>` | Known URLs, from archives and indexes |
+| `vigolium recon ports <ip\|cidr...>` | Open ports Shodan's InternetDB has seen |
+| `vigolium recon asn <asn\|ip\|org...>` | Address ranges of an AS, an address or an organization |
+| `vigolium recon ptr <ip\|cidr...>` | Hostnames that addresses point back to |
+| `vigolium recon cdn <ip\|domain...>` | Which addresses are a CDN, web firewall or cloud |
+| `vigolium recon cluster <ip\|domain...>` | Addresses grouped by the AS that announces them |
+| `vigolium recon related <domain\|org...>` | Other domains that may have the same owner, graded |
+| `vigolium recon tenant <domain...>` | Microsoft 365, Okta and Auth0 tenants |
+| `vigolium recon dns <domain...>` | Mail spoofing protection, mail and SaaS vendors |
+| `vigolium recon apps <domain...>` | Android apps a site vouches for |
+| `vigolium recon code <text...>` | Public code that mentions the text |
+| `vigolium recon keys` | Which subfinder and uncover API keys were found |
+
+```bash
+vigolium recon subs example.com
+vigolium recon asn AS13335 -j
+vigolium recon subs example.com | vigolium recon urls -     # Input also comes from stdin or -T files
+vigolium recon                                              # Every source, and whether it has the key it needs
+```
+
+Output is one value per line, ready to pipe; `cdn`, `cluster`, `dns` and `tenant` print tab-separated columns. `-j` has every field and names the source of each row. A source that fails is reported on stderr and in `source_errors`. API keys come from the config files subfinder and uncover already use.
+
 ## Tool shims
 
 A coding agent reaching for `ffuf`, `nuclei`, `katana`, `gau` or `arjun` will often *find* them on the host — and then the whole run happens outside the pinned database, outside the phase model, invisible to every later `finding`/`traffic`/`replay` call. So Vigolium accepts each tool's own argv and routes it to the native phase, printing the translation before it runs:
@@ -1464,8 +1513,10 @@ $ vigolium ffuf -u https://target.example/FUZZ -w words.txt
 
 Mapped flags include the pace knobs (`-t`/`-threads`/`-c` → `--concurrency`, `-rate`/`-rl` → `--rate-limit`), headers, proxy, and each tool's own selectors. Both `-u X` and `-u=X` parse.
 
-- **An unmapped argument is a hard error naming the native command**, never a silent drop — a dropped flag is a scan that ran with a scope nobody chose. `vigolium ffuf --mc 200` tells you to run `vigolium run discovery --help`.
+- **An unmapped argument is a hard error naming the native command**, never a silent drop — a dropped flag is a scan that ran with a scope nobody chose. `vigolium ffuf -u <url> --mc 200` tells you to run `vigolium run discovery --help`.
 - **Where a concept doesn't exist, the shim says so rather than approximating.** `katana -d 3` errors: Vigolium's spider is a state machine over DOM snapshots, not a depth-limited link follower, so bound it with `--spider-max-time` instead.
+
+The `dig` and `host` shims (for example `vigolium dig +short MX example.com` or `vigolium host example.com`) route to `vigolium dns`, which stores the answers as host facts.
 
 The shims are a redirect for muscle memory, not a full port — once you know the native form, prefer it. It takes every Vigolium flag; the shims take a subset.
 
@@ -1499,24 +1550,26 @@ Module IDs carry no `active-` / `passive-` prefix — the id in `vigolium module
 
 ## Skills
 
-Install the coding-agent skill bundles shipped **inside** the binary (so they always match your CLI version) into a coding agent's skills directory. See [Using Vigolium in your agent](/agentic-scan/using-vigolium-in-your-agent).
+Set up coding agents to use Vigolium. See [Using Vigolium in your agent](/agentic-scan/using-vigolium-in-your-agent).
 
 ```bash
-vigolium skills                                   # List bundled skills (alias: vigolium skills list)
-vigolium skills get vigolium-scanner              # Print a bundle without installing it
-vigolium skills install                           # Install vigolium-scanner for Claude into the current project
-vigolium skills install --agent codex --scope global   # --agent claude|codex|agents, --scope project|global
-vigolium skills install --all                     # Install every bundled skill
-vigolium skills install --dir ./.claude/skills    # Override the destination directory
-vigolium skills get vigolium-scanner --full       # Include the reference files, not just SKILL.md
-vigolium skills get --all                         # Output every bundled skill
+vigolium skills setup                             # Every supported agent on this machine: Claude Code and Codex
+vigolium skills setup claude --scope project      # One agent, current project only (default: global)
+vigolium skills setup --no-hook                   # The skill without the session-start hook
+vigolium skills setup --dry-run                   # Show what would change
+vigolium skills status                            # Is each skill and hook installed and current?
+vigolium skills show                              # Print the guide the skill gives agents
+vigolium skills show --ref recipes                # Print one reference file (--list-refs lists them)
+vigolium skills remove                            # Undo setup
 ```
 
-An already-installed skill is skipped unless `--force` is given. Because the content is embedded in the binary it always matches the installed version — prefer `vigolium skills install` over copying stale files by hand.
+The skill has the agent read its guide from the CLI, so it always matches the installed version. The hook tells the agent the current database, project, scope and running scans when a session starts. A skill with local edits is left alone unless `--force` is given.
+
+`setup`, `status`, `show` and `remove` were added after v0.6.2. The older verbs still work: `install` and `uninstall` copy or remove the full bundle in one directory, and `list` and `get` read the bundles inside the binary.
 
 ## Extensions
 
-Run and manage JavaScript extensions that hook into the scanner.
+Run and manage JavaScript extensions that hook into the scanner. `ext` is short for `vigolium extensions`.
 
 ```bash
 vigolium ext ls
@@ -1526,11 +1579,11 @@ vigolium ext example                       # Print every example extension (all 
 vigolium ext example --list                # Just the catalog index (keys + titles)
 vigolium ext example js-active-insertion   # Print a single example by its catalog key
 vigolium ext example --lang yaml           # Restrict to one language
-vigolium ext eval 'vigolium.log("hello")'
+vigolium ext eval 'vigolium.log.info("hello")'
 vigolium ext eval --ext-file script.js
 
 # Lint — loads the file in a side-effect-free VM
-vigolium ext lint my-ext.js another.vgm.yaml
+vigolium ext lint my-ext.js
 vigolium ext lint --strict my-ext.js
 cat my-ext.js | vigolium ext lint --stdin-kind js
 
@@ -1540,13 +1593,13 @@ vigolium ext run --ext my-ext.js --record-uuid <uuid> --handler scanPerInsertion
 vigolium ext run --ext my-ext.js --record-uuid <uuid> --insertion URL_PARAM:id
 vigolium ext run --ext my-ext.js --record-uuid <uuid> --allow-network
 
-# Run every extension against its fixture cases
-vigolium ext test
+# Run extensions against their fixture cases: a directory or one file
+vigolium ext test ./my-extensions
 vigolium ext test my-ext.js -j
 
 # Run ad-hoc JavaScript against the full vigolium.* API
-echo 'vigolium.log(vigolium.payloads("xss").length)' | vigolium js
-vigolium js --code 'vigolium.log("hello")'
+echo 'vigolium.log.info(vigolium.payloads("xss").length)' | vigolium js
+vigolium js --code 'vigolium.log.info("hello")'
 vigolium js --code-file script.js --target https://example.com --timeout 60s
 ```
 
@@ -1586,9 +1639,22 @@ vigolium scope view
 vigolium scope set host.include '*.example.com'
 ```
 
+## Out-of-band callbacks and storage
+
+```bash
+# Callbacks logged by your own OAST endpoint (a scan run with a {nonce} in --oast-url)
+vigolium oast ingest callbacks.jsonl
+
+# Cloud object storage for the active project (needs storage.enabled: true)
+vigolium storage ls
+vigolium storage upload ./scan-bundle.tar.gz
+vigolium storage results <scan-uuid>
+vigolium storage presign --key ugc/scan-bundle.tar.gz --expiry 30m
+```
+
 ## Agent (AI)
 
-Run agentic and source-audit modes. See [Agent Mode](/agentic-scan/agent-mode) for the full list of subcommands.
+Run agentic and source-audit modes. See [Agent Mode](/agentic-scan/agent-mode) for the full list of subcommands. `vigolium audit` and `vigolium olium` are short for `vigolium agent audit` and `vigolium agent olium`.
 
 ### `agent query`: single-shot prompts
 
@@ -1648,7 +1714,7 @@ vigolium agent swarm -t https://example.com --discover --skill-tag xss,idor
 vigolium agent swarm -t https://example.com --discover --no-skill-filter
 
 # Olium provider/model overrides (same set as `agent autopilot` / `agent query`)
-vigolium agent swarm -t https://example.com --discover --provider anthropic-api-key --model claude-opus-4-7
+vigolium agent swarm -t https://example.com --discover --provider anthropic-api-key --model claude-opus-5
 vigolium agent swarm -t https://example.com --discover --base-url http://localhost:11434/v1 --llm-api-key "$KEY"
 
 # Plan from traffic already in the project DB instead of discovering
@@ -1757,7 +1823,7 @@ vigolium agent audit --driver both --source https://github.com/org/repo.git --co
 
 # Override pi's provider/model for the piolium leg
 vigolium agent audit --driver both --source ./backend \
-  --pi-provider vertex-anthropic --pi-model claude-opus-4-6
+  --pi-provider vertex-anthropic --pi-model claude-opus-5
 
 # Driver-specific modes (piolium=longshot/smoke, audit=mock)
 vigolium agent audit --driver piolium --source ./mono-repo --mode longshot \
@@ -1811,7 +1877,7 @@ vigolium log <session-id>          # Replay a specific session
 vigolium log ls                    # Merged table of native + agentic sessions
 vigolium log --raw                 # Print the raw transcript JSONL verbatim instead of the rendered replay
 vigolium log --strip-ansi > run.txt   # Strip ANSI colour codes (for piping into a file or another tool)
-vigolium log -S --db ./scan.sqlite <uuid>   # Read the session from a standalone export
+VIGOLIUM_DB_PATH=./scan.sqlite vigolium log <uuid>   # Read the session from a standalone export
 ```
 
 Three v0.4.5 fixes worth knowing:
@@ -1821,7 +1887,7 @@ Three v0.4.5 fixes worth knowing:
 - **WAF notices survive the tail window.** They fire *early* (the edge is fingerprinted on the first clean response), so the default 200-line tail was structurally the wrong end of the file for the most important thing in it. Any `[waf-block-detected]` / `[waf-pacing-armed]` line above the window is now reprinted above it under an "N earlier notice(s)" header.
 
 <Note>
-  For live progress from a **program**, prefer [`--events ndjson`](#machine-event-stream-events-ndjson) on the scan itself — a structured stream rather than a rendered log.
+  For live progress from a **program**, prefer [`--events ndjson`](#machine-event-stream) on the scan itself — a structured stream rather than a rendered log.
 </Note>
 
 ## Configuration

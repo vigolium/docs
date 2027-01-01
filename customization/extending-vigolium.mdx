@@ -401,7 +401,7 @@ scanning_pace:
   concurrency: 100
   rate_limit: 200
   max_per_host: 20
-  audit:
+  dynamic-assessment:
     concurrency: 100
     max_duration: 60m
 
@@ -416,7 +416,7 @@ spidering:
   headless: true
   strategy: aggressive
 
-audit:
+dynamic-assessment:
   enabled_modules:
     active_modules:
       - all
@@ -632,14 +632,14 @@ Default provider is `openai-compatible` with model `gemma4:latest` (a local Olla
 | Provider | Typical model | Credential source |
 |---|---|---|
 | `openai-codex-oauth` | `gpt-5.5` | `oauth_cred_path` (`~/.codex/auth.json`, produced by `codex login`) |
-| `anthropic-api-key` | `claude-opus-4-7` | `llm_api_key` or `$ANTHROPIC_API_KEY` |
-| `anthropic-oauth` | `claude-opus-4-7` | `oauth_token` from `claude setup-token` (or `$ANTHROPIC_API_KEY`) |
+| `anthropic-api-key` | `claude-opus-5` | `llm_api_key` or `$ANTHROPIC_API_KEY` |
+| `anthropic-oauth` | `claude-opus-5` | `oauth_token` from `claude setup-token` (or `$ANTHROPIC_API_KEY`) |
 | `openai-api-key` | `gpt-5.5` | `llm_api_key` or `$OPENAI_API_KEY` |
 | `openai-responses` | `gpt-5.5` | `llm_api_key` or `$OPENAI_API_KEY` (public OpenAI Responses API, `/v1/responses`) |
-| `anthropic-cli` *(alias `anthropic-claude-cli`)* | `claude-opus-4-7` | shells out to the local `claude` binary on `$PATH` |
+| `anthropic-cli` *(alias `anthropic-claude-cli`)* | `claude-opus-5` | shells out to the local `claude` binary on `$PATH` |
 | `anthropic-claude-sdk-bridge` | Claude Code default | logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar (no key); `bridge_binary` / `--bridge-bin` override |
 | `anthropic-compatible` | via `custom_provider.model_id` | `custom_provider.base_url` (Anthropic Messages `/v1/messages` gateway / proxy) |
-| `anthropic-vertex` | `claude-opus-4-6` | GCP service-account JSON (or `$GOOGLE_APPLICATION_CREDENTIALS`) + project/location |
+| `anthropic-vertex` | `claude-opus-5` | GCP service-account JSON (or `$GOOGLE_APPLICATION_CREDENTIALS`) + project/location |
 | `google-vertex` | `gemini-2.5-pro` | same GCP creds; routes `gemini-*` models |
 | `openai-compatible` *(default)* | `gemma4:latest` | `custom_provider.base_url` (Ollama / OpenRouter / LM Studio / vLLM / Groq / …); `api_key` optional |
 
@@ -650,7 +650,7 @@ Default provider is `openai-compatible` with model `gemma4:latest` (a local Olla
 agent:
   olium:
     provider: anthropic-api-key
-    model: claude-opus-4-7
+    model: claude-opus-5
     llm_api_key: ${ANTHROPIC_API_KEY}
     reasoning_effort: medium       # codex providers only
     max_tokens: 1000000
@@ -664,7 +664,7 @@ Override per-run from any agent subcommand:
 
 ```bash
 vigolium agent query --prompt-template security-code-review --source ./app \
-  --provider anthropic-api-key --model claude-opus-4-7
+  --provider anthropic-api-key --model claude-opus-5
 
 vigolium agent autopilot -t https://example.com \
   --provider anthropic-oauth --oauth-token "$ANTHROPIC_API_KEY"
@@ -732,8 +732,8 @@ database:
     password: ${VIGOLIUM_DB_PASSWORD}
 
 agent:
-  llm:
-    api_key_env: ANTHROPIC_API_KEY
+  olium:
+    llm_api_key: ${ANTHROPIC_API_KEY}
 ```
 
 ### Pros

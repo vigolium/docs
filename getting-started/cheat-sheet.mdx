@@ -80,13 +80,13 @@ When you forward traffic into Vigolium from another source (the Burp extension, 
 ```bash
 # Passive-only, continuously scan forwarded traffic as it arrives.
 # No active requests are sent; secret detection runs.
-vigolium server -S --passive-only -A
+vigolium server --scan-on-receive --passive-only -A
 
 # Same, but also mirror everything to disk for your agent to read
-vigolium server -S --passive-only --mirror-fs output-dir -A
+vigolium server --scan-on-receive --passive-only --mirror-fs output-dir -A
 
 # Record + passively scan HTTP(S) through the transparent ingest proxy
-vigolium server -S --passive-only --ingest-proxy-port 9003 -A
+vigolium server --scan-on-receive --passive-only --ingest-proxy-port 9003 -A
 ```
 
 Scan-on-receive modes at a glance:
@@ -589,7 +589,7 @@ Cap the wall-clock time with `--scanning-max-duration`, and tune throughput with
 
 ```bash
 # Override max scan duration
-vigolium scan -t https://example.com --scanning-max-duration 2h
+vigolium scan -t https://example.com --max-time 2h
 
 # Adjust concurrency and rate limit
 vigolium scan -T targets.txt -c 100 --rate-limit 200 --max-per-host 5
@@ -599,8 +599,8 @@ vigolium scan -T targets.txt -c 100 --rate-limit 200 --max-per-host 5
 |------|---------|--------|
 | `--scanning-max-duration` | `0` (use config) | Hard cap on total scan wall-clock time (e.g. `30m`, `1h`, `2h`) |
 | `-c` / `--concurrency` | `25` | Number of concurrent scan workers |
-| `-r` / `--rate-limit` | `100` | Maximum HTTP requests per second (global) |
-| `--max-per-host` | `50` | Maximum concurrent requests to any single host |
+| `-r` / `--rate-limit` | `100` per server, `500` in all | Maximum HTTP requests per second; a value you set is one limit for the whole scan |
+| `--max-per-host` | `40` | Maximum concurrent requests to any single host |
 | `--no-waf-pacing` | `false` (pacing on) | Disable proactive WAF/CDN pre-throttling (reactive back-off after a confirmed block still applies) |
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
@@ -843,7 +843,7 @@ vigolium finding xss --burp-bridge-url http://127.0.0.1:9009 --push-to-burp
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Pairs naturally with [section 1 (live filesystem mirror)](#1-mirror-ingested-traffic-findings-to-a-live-filesystem-tree) and [section 3 (passive/secret scan on forwarded traffic)](#3-passive-secret-scan-on-forwarded-traffic): run `vigolium server -S --passive-only --mirror-fs output-dir -A` and the extension feeds it while findings and readable request/response files appear in real time. **Full walkthrough** — install, connect, the three dispatch workflows, proxy forwarding, site-map snapshots, and the live bridge: [Using Vigolium with Burp Suite](/getting-started/burp-suite).
+  Pairs naturally with [section 1 (live filesystem mirror)](#1-mirror-ingested-traffic-findings-to-a-live-filesystem-tree) and [section 3 (passive/secret scan on forwarded traffic)](#3-passive-secret-scan-on-forwarded-traffic): run `vigolium server --scan-on-receive --passive-only --mirror-fs output-dir -A` and the extension feeds it while findings and readable request/response files appear in real time. **Full walkthrough** — install, connect, the three dispatch workflows, proxy forwarding, site-map snapshots, and the live bridge: [Using Vigolium with Burp Suite](/getting-started/burp-suite).
 </Callout>
 
 ### Using Caido instead
@@ -870,12 +870,12 @@ Bridge rows are labelled by the vendor that actually answered (`source: caido` v
 
 Vigolium is built to be shelled out to by an LLM/coding agent. The `finding` and `traffic` read commands emit **compact, token-aware** output under `-j/--json` (headers kept, bodies bounded to ~1–2 KB with `body_size`/`body_sha256`/`body_truncated`, binary bodies stubbed, findings windowed to a `response_evidence` snippet), so an agent can survey dozens of findings without blowing its context window and pull full detail only for the ones worth confirming.
 
-Teach your agent to drive Vigolium by installing the **`vigolium-scanner` skill**. The copy embedded in your binary always matches the CLI version, so prefer the native installer:
+Teach your agent to drive Vigolium by installing the **`vigolium-scanner` skill**. The copy embedded in your binary always matches the CLI version, so prefer the native setup:
 
 ```bash
-# Install the embedded skill (recommended — version-matched to your binary)
-vigolium skills install --agent claude --scope project   # --agent claude|codex|agents, --scope project|global
-vigolium skills                                          # list what's bundled
+# Set up Claude Code and Codex, whichever are installed (recommended)
+vigolium skills setup                   # add --scope project for the current folder only
+vigolium skills status                  # is it installed and current?
 
 # Or pull the latest from the repo (github.com/vigolium/skills)
 bunx skills add vigolium/skills --skill vigolium-scanner --agent <agent-name> --yes
@@ -1003,7 +1003,7 @@ vigolium version --json           # the cheap form: {version, commit, schema_ver
   ],
   "targets_not_scanned": [],
   "phase_outcomes": [],
-  "modules": { "selected": 334, "executed": 41 },
+  "modules": { "selected": 337, "executed": 41 },
   "counts_by_severity": { "critical": 0, "high": 1, "medium": 1, "low": 0, "suspect": 0, "info": 0 },
   "candidates": 3, "observations": 7,
   "errors": [],
@@ -1292,7 +1292,7 @@ vigolium ol -p 'what model are you running'
 which claude   # must resolve
 
 vigolium config set agent.olium.provider anthropic-cli   # alias: anthropic-claude-cli
-vigolium config set agent.olium.model claude-opus-4-7
+vigolium config set agent.olium.model claude-opus-5
 
 vigolium ol -p 'what model are you running'
 ```

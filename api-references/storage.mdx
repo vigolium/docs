@@ -160,13 +160,9 @@ Result bundles use `.tar.gz` format (gzip-compressed tar), matching the `vigoliu
 
 ### Source Download from Storage
 
-Use `gs://` URIs with `--source` to download and extract source code from cloud storage before scanning:
+Use `gs://` URIs with `--source` on the agent commands to download and extract source code from cloud storage first:
 
 ```bash
-# Native scan with source from GCS
-vigolium scan -t https://example.com \
-  --source gs://<project-uuid>/ugc/source-code.tar.gz
-
 # Agentic swarm with source from GCS
 vigolium agent swarm -t https://example.com \
   --source gs://<project-uuid>/ugc/source-code.tar.gz

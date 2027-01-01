@@ -11,7 +11,7 @@ Vigolium supports project-based data isolation. Every scan record, finding, scop
 | Concept | Meaning |
 |---------|---------|
 | **Project** | A named container for all scan data. Has a UUID, name, description, optional owner, and an optional per-project config overlay. |
-| **Default project** | A built-in project (`00000000-0000-0000-0000-000000000001`) created during `vigolium init`. All data belongs to it unless you specify otherwise. |
+| **Default project** | A built-in project (`00000000-0000-0000-defa-c01001000001`) created during `vigolium init`. All data belongs to it unless you specify otherwise. |
 | **Project config** | An optional YAML overlay at `~/.vigolium/projects/<uuid>/config.yaml` that merges on top of the global config. |
 | **Scoping** | The `--project-uuid` / `--project-name` flags and the `VIGOLIUM_PROJECT_UUID` env var scope CLI operations; the `X-Project-UUID` header scopes server API operations. |
 
@@ -96,10 +96,10 @@ vigolium project delete a1b2c3d4-...
 vigolium project rm a1b2c3d4-...
 
 # Skip the confirmation prompt
-vigolium project delete a1b2c3d4-... -F
+vigolium project delete a1b2c3d4-... --force
 
 # Delete the project's data but keep its config directory on disk
-vigolium project delete a1b2c3d4-... --keep-config -F
+vigolium project delete a1b2c3d4-... --keep-config --force
 ```
 
 Deletion removes all scan data scoped to the project (scans, HTTP records, findings, scopes, OAST interactions). By default the project's config directory (`~/.vigolium/projects/<uuid>/`) is removed too; `--keep-config` leaves it in place.
@@ -133,7 +133,7 @@ Several mechanisms select the active project, listed by precedence (highest firs
   my-engagement` came back empty after a scan that had just reported findings.
   Upgrading fixes new runs; data already written that way stays in the default
   project and is not migrated â€” reach it with `--project-uuid
-  00000000-0000-0000-0000-000000000001`.
+  00000000-0000-0000-defa-c01001000001`.
 </Warning>
 
 A failed project lookup is fatal on the scan commands: if `--project-name` matches
@@ -185,8 +185,9 @@ The project config file uses the same partial-YAML format as scanning profiles â
 ```yaml
 # ~/.vigolium/projects/a1b2c3d4-.../config.yaml
 scope:
-  hosts:
-    - "*.example.com"
+  host:
+    include:
+      - "*.example.com"
 
 scanning_pace:
   concurrency: 30

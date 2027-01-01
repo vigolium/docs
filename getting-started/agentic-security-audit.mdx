@@ -132,7 +132,7 @@ The practical workaround is to **run the audit in multiple rounds** rather than 
 
 1. **Round 1, broad pass** — run `balanced` or `deep` against the source. Expect a mix of real bugs, plausible-but-wrong reasoning, and design-intent false positives.
 2. **Round 2, revisit** — run `--mode revisit` on the same source. It reuses round one's knowledge base and explicitly hunts for what the first pass missed, often surfaces variants and missed sinks without re-reporting the same findings.
-3. **Round 3, confirm with intent** — run `--mode confirm` against the prior `vigolium-results/` directory and feed it the **product context** the agent couldn't infer: which endpoints are intentionally public, which "auth bypass" is a documented dev-only flag, which "SSRF" is the metadata-service probe your own infra needs, etc. The agent re-reads each finding against that context, drops the design-intent false positives, and locks in what's left.
+3. **Round 3, confirm with intent** — run `--mode confirm` against the prior `vigolium-results/` directory with `--interactive`, and give the agent the **product context** it couldn't infer: which endpoints are intentionally public, which "auth bypass" is a documented dev-only flag, which "SSRF" is the metadata-service probe your own infra needs, etc. The agent re-reads each finding against that context, drops the design-intent false positives, and locks in what's left.
 
 <Frame caption="vigolium-audit confirm mode rerunning over a prior vigolium-results/ directory">
   <img src="/images/audit/vigolium-audit-confirm-mode.png" alt="vigolium-audit confirm mode dispatching with codex" />
@@ -145,12 +145,11 @@ vigolium agent audit --source ~/src/your-app --mode balanced
 # Round 2 — revisit, reuses the KB and hunts for misses
 vigolium agent audit --source ~/src/your-app --mode revisit
 
-# Round 3 — confirm pass with your own intent / feature context
-vigolium agent audit --source ~/src/your-app --mode confirm \
-  --context ./audit-intent.md
+# Round 3 — confirm pass you drive yourself, so you can add your own intent / feature context
+vigolium agent audit --source ~/src/your-app --mode confirm --interactive
 ```
 
-`audit-intent.md` is a free-form note you write describing what's a feature vs a bug for this codebase. A useful skeleton:
+No flag passes that context in. Keep it in a note and have the agent read it once the session opens. A useful skeleton:
 
 ```markdown
 # Intent / known-design notes
@@ -161,7 +160,7 @@ vigolium agent audit --source ~/src/your-app --mode confirm \
 - Anything under `internal/migrations/` is non-routable in prod; ignore findings there.
 ```
 
-The confirm pass treats this file as ground truth when adjudicating prior findings, what survives is much more likely to be a real bug worth triaging.
+Ask the agent to treat the note as ground truth when it judges the earlier findings; what survives is much more likely to be a real bug worth triaging.
 
 ---
 
@@ -187,7 +186,7 @@ vigolium agent audit --driver=piolium --source ~/src/your-app --mode deep
 
 # Override pi's provider/model for a single run
 vigolium agent audit --driver=piolium --source ~/src/your-app \
-  --pi-provider vertex-anthropic --pi-model claude-opus-4-6
+  --pi-provider vertex-anthropic --pi-model claude-opus-5
 ```
 
 See [Agent Mode](/agentic-scan/agent-mode) for the full flag reference and the `--plm-*` passthroughs.

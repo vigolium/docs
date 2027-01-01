@@ -159,8 +159,8 @@ Every agent run writes a session directory under `~/.vigolium/agent-sessions/<ru
 
 ```bash
 vigolium agent session              # list recent
-vigolium agent session --tail       # live-tail the active run
-vigolium agent session --full <id>  # full detail
+vigolium log --follow               # follow the most recent run
+vigolium agent session <id> --full  # full detail
 ```
 
 Findings ingest into the same `findings` table as native scans, tagged by source (`autopilot`, `swarm`, `audit`, `piolium`). Query them with:

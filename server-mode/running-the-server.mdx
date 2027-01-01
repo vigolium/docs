@@ -179,9 +179,10 @@ A condensed view — see the [API References](/others/api-references) index for 
 |--------|------|-------------|
 | GET | `/` | Static UI (no auth required) |
 | GET | `/health` | Health check (no auth required) |
+| GET | `/ready` | Readiness check, pings the database (no auth required) |
 | GET | `/metrics` | Prometheus metrics (no auth required) |
 | GET | `/swagger/*` | Swagger UI and OpenAPI spec (no auth required) |
-| GET | `/server-info` | Server status (no auth required) |
+| GET | `/server-info` | Server status |
 | POST | `/api/auth/login` | File-based login → bearer token |
 | GET | `/api/info` | App info / build metadata |
 | GET | `/api/user/info` | Current user |
@@ -189,7 +190,7 @@ A condensed view — see the [API References](/others/api-references) index for 
 | GET | `/api/modules` | List available scanner modules |
 | GET | `/api/http-records` | Query stored HTTP records |
 | GET | `/api/findings` | Query scan findings |
-| PATCH | `/api/findings/:id/status` | Update finding status (open/triaged/closed) |
+| PATCH | `/api/findings/:id/status` | Update finding status (see [Findings](/api-references/findings)) |
 | POST | `/api/ingest-http` | Ingest HTTP traffic into the database |
 | POST | `/api/burp/sitemap/snapshot` | Ingest a chunked Burp Target Site map snapshot |
 | POST | `/api/import` | Bulk import scans/records/findings |
@@ -227,7 +228,7 @@ A condensed view — see the [API References](/others/api-references) index for 
 | GET | `/api/db/tables` | List database tables |
 | GET, POST | `/api/db/tables/:name/records` | Generic table browser (read / queries) |
 | GET | `/api/extensions` | List loaded extensions |
-| PUT, POST | `/api/extensions/:name` | Upload / enable extension |
+| GET, PUT | `/api/extensions/:name` | Read / edit an extension |
 
 ## Scan Management via API
 
@@ -249,8 +250,8 @@ curl -s -X POST http://localhost:9002/api/scans/run \
   -H "Authorization: Bearer my-secret-key" \
   -H "Content-Type: application/json" \
   -d '{
-    "force": true,
-    "enable_modules": ["xss-scanner", "sqli-error-based"]
+    "targets": ["https://example.com"],
+    "modules": ["xss-light-url-params", "sqli-error-based"]
   }' | jq .
 ```
 
