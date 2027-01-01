@@ -8,6 +8,13 @@ Vigolium is a high-fidelity web vulnerability scanner written in Go. It combines
 
 ## Gimorra — An autonomous offensive-security agent
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="images/gimorra/banners/gimorra-x-twitter-dark.svg" />
+    <img src="images/gimorra/banners/gimorra-x-twitter-light.svg" alt="Gimorra" width="900" />
+  </picture>
+</p>
+
 **Gimorra** is the autonomous offensive-security platform within Vigolium — *hunts while you sleep*. Pointed at an **authorized** target with a goal and a scope, it runs recon → scan → propose PoC → deterministically prove → report, with a human in the loop only where blast radius requires one. Vigolium is the scan engine underneath it.
 
 Autonomy is bought with deterministic guardrails, not with a human gating every action: a non-destructive **deterministic validator** re-proves every finding (the agent proposes, code disposes), **auto-cleanup and a kill switch** bound what a run can leave behind, and a deny-wins **scope guard** is evaluated per tool call. None of the three depends on the model, so a prompt-injected agent does not get past them.

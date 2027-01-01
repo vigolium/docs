@@ -2,6 +2,7 @@
 title: "Running a scan"
 description: "Start a Gimorra scan against a target you are authorized to test, and control its focus, intensity, budget, scope and accounts."
 icon: "play"
+"og:image": "https://docs.vigolium.com/images/gimorra/banners/gimorra-social-card-dark.png"
 ---
 
 ## Your first scan
@@ -17,7 +18,7 @@ That's it. One command runs the whole engagement: Gimorra authorizes the target 
 Rather click than type? The console's **New scan** page builds the same run from a target, an intensity and a brief.
 
 <Frame caption="New scan in the console: a target, an intensity and a plain-English brief">
-  <img src="/images/gimorra/gimorra-console-new-scan.png" alt="The New scan form with a target field, four intensity tiers from Passive to Aggressive, and a prompt box with suggested briefs such as focus on IDOR and broken access control" />
+  <img src="/images/gimorra/gimorra-console-new-scan.png" alt="The New scan form with a target, a prompt asking to focus on IDOR and broken access control, four intensity tiers from Passive to Aggressive, and a summary of the budget" />
 </Frame>
 
 ## Targets
@@ -109,6 +110,47 @@ export ALICE_SID=...
 gimorra scan -t https://app.example.com --account alice:acme:admin=cookie:sid:env:ALICE_SID
 ```
 
+## Run your own hunting prompts
+
+A sidecar is a hunting prompt in a Markdown file. It runs in a loop beside the scan's own phases, one round at a time. Each round writes a handoff, and the next round reads it first. The proof engine re-tests everything a sidecar claims, so a sidecar can't confirm its own findings either.
+
+Three sidecars come with Gimorra, and every scan runs them by default:
+
+| Sidecar | Starts from | What it does |
+|---|---|---|
+| `deep-hunt` | The attack surface | Builds its own worklist and hunts for high and critical server-side bugs. |
+| `chasing` | A confirmed high or critical finding | Pushes one proven bug to the most impact it can show. |
+| `reporting` | A confirmed finding | Checks that the finding still works and writes a report you can submit. |
+
+To add your own, write a Markdown file with a name, what it starts from (`surface`, `finding`, `negative` or `report`) and the phases that open it:
+
+```markdown my-angle.md
+---
+name: my-angle
+seed: surface
+phases: [attack]
+description: Hunts for tenant mix-ups in the export and report endpoints.
+---
+Start with every endpoint that exports, renders or emails a report.
+Ask for another tenant's data in each one, and note what changes.
+```
+
+Then pass the file to the scan. If you name any sidecar, only the ones you name run:
+
+```bash
+gimorra scan -t https://app.example.com --sidecar ./my-angle.md,deep-hunt
+```
+
+| Flag | What it does |
+|---|---|
+| `--sidecar <name or file>` | Picks which sidecars run, by name or by `.md` path. |
+| `--sidecar-rounds <n>` | Sets how many rounds a loop gets. The default is 10. |
+| `--sidecar-concurrency <n>` | Sets how many rounds run at once. |
+| `--mode sidecar` | Gives the run to the sidecars, and leaves out the other phases that spend money. |
+| `--skip sidecar` | Turns sidecars off for this run. |
+
+Sidecar sessions spend from the same engagement limit as the rest of the run.
+
 ## Find hosts before you scan
 
 By default, Gimorra scans a domain you type as a single target. To find the hosts in a domain first, run `gimorra recon`. It finds and ranks the hosts, and scans none of them. Then scan the ranked hosts, best first:
@@ -150,10 +192,10 @@ gimorra scan -t https://app.example.com --output ./out --report-html ./out/repor
 
 <Columns cols={2}>
   <Frame caption="A finding with its proof and reproduction steps">
-    <img src="/images/gimorra/gimorra-console-finding-proof.png" alt="A confirmed critical SQL injection with CVSS vector, triage state, a differential proof verdict and copyable curl reproduction steps" />
+    <img src="/images/gimorra/gimorra-console-finding-proof.png" alt="A confirmed critical SQL injection with its CVSS vector, affected endpoint, summary, steps to reproduce and evidence" />
   </Frame>
-  <Frame caption="The engagement report: proven versus recorded">
-    <img src="/images/gimorra/gimorra-console-engagement-report.png" alt="Engagement report showing findings, jobs, attack surface, hash-chained proofs, spend and severity breakdown" />
+  <Frame caption="The engagement report: what was confirmed, and the write-up">
+    <img src="/images/gimorra/gimorra-console-engagement-report.png" alt="The report tab of a finished engagement, with confirmed findings by severity, verdicts, attack surface counts and the written report" />
   </Frame>
 </Columns>
 
@@ -182,3 +224,7 @@ gimorra skills get gimorra-scanner                                  # the CLI, r
 gimorra skills get gimorra-scanner --file references/scanning.md   # the full `gimorra scan` reference
 gimorra skills install -g                                           # installs the skills into ~/.claude/skills/
 ```
+
+---
+
+Questions, or need an invite? Email [jessie@vigolium.com](mailto:jessie@vigolium.com).
