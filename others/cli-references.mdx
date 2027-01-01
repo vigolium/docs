@@ -18,7 +18,7 @@ vigolium --full-example      # Curated tour of all common usage
 vigolium version             # Build and version info
 ```
 
-`vigolium man` with no command prints an overview with one example per command, and `-j` prints a page as data. It was added after v0.6.2. `vigolium status` makes no network calls and stays under 2 KB with `-j`, so it is the cheap first call for a coding agent.
+`vigolium man` with no command prints an overview with one example per command, and `-j` prints a page as data. It was added in v0.6.2. `vigolium status` makes no network calls and stays under 2 KB with `-j`, so it is the cheap first call for a coding agent.
 
 To check a command line without running it, put it after `--`:
 
@@ -1466,7 +1466,7 @@ Names go on the query string for `GET`/`HEAD`/`DELETE` and into the form or JSON
 
 ## Recon (public sources)
 
-`vigolium recon` asks public and keyed third-party sources what they already know about a target. It sends nothing to the target and stores nothing: no database, no project. It was added after v0.6.2.
+`vigolium recon` asks public and keyed third-party sources what they already know about a target. It sends nothing to the target and stores nothing: no database, no project. It was added in v0.6.2.
 
 | Command | Finds |
 |---|---|
@@ -1565,7 +1565,7 @@ vigolium skills remove                            # Undo setup
 
 The skill has the agent read its guide from the CLI, so it always matches the installed version. The hook tells the agent the current database, project, scope and running scans when a session starts. A skill with local edits is left alone unless `--force` is given.
 
-`setup`, `status`, `show` and `remove` were added after v0.6.2. The older verbs still work: `install` and `uninstall` copy or remove the full bundle in one directory, and `list` and `get` read the bundles inside the binary.
+`setup`, `status`, `show` and `remove` were added in v0.6.2. The older verbs still work: `install` and `uninstall` copy or remove the full bundle in one directory, and `list` and `get` read the bundles inside the binary.
 
 ## Extensions
 
