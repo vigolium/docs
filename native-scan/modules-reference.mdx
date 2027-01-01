@@ -534,10 +534,10 @@ Passive modules analyze existing request/response pairs without sending new traf
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
 | `anomaly-ranking` | Anomaly Ranking | Statistical anomaly detection across per-host response batches; updates risk_score | Suspect | Tentative | `detection` |
-| `surface-scoring` | Attack Surface Scoring | Deterministic attack-surface score (0-100, percent of a 17-signal set present); writes `surface_score` and the host's `technology` stack onto every record | Info | Certain | `detection`, `recon` |
+| `surface-scoring` | Attack Surface Scoring | Deterministic attack-surface score (0-100, weighted by what to open first); writes `surface_score`, `surface_reasons` and the host's `technology` stack onto every record | Info | Certain | `detection`, `recon` |
 
 <Note>
-  **`surface-scoring` writes columns, not findings.** It produces `http_records.surface_score` - an absolute, reproducible score you can rank a large sweep by - and flushes each host's detected stack into `http_records.technology`. Contrast `anomaly-ranking`, whose `risk_score` is a *rank within the batch a record was flushed alongside*, so it answers "is this unusual here" rather than "is this worth attacking". See [Probe → Attack-surface scoring](/native-scan/phases/probe#attack-surface-scoring).
+  **`surface-scoring` writes columns, not findings.** It produces `http_records.surface_score` - an absolute, reproducible score you can rank a large sweep by, with `surface_reasons` saying why - and flushes each host's detected stack into `http_records.technology`. Contrast `anomaly-ranking`, whose `risk_score` is a *rank within the batch a record was flushed alongside*, so it answers "is this unusual here" rather than "is this worth attacking". See [Probe → Attack-surface scoring](/native-scan/phases/probe#attack-surface-scoring).
 </Note>
 
 ### JS Framework Security (Runtime Analysis)

@@ -1,6 +1,6 @@
 ---
 title: "Agentic Security Audit"
-description: "Multi-phase AI-driven whitebox source-code audit, vigolium-audit (embedded, Claude/Codex) and piolium (Pi-native), with a unified driver that runs both."
+description: "Multi-phase AI-driven whitebox source-code audit, vigolium-audit (Claude/Codex) and piolium (Pi-native), with a unified driver that runs both."
 icon: "shield-keyhole"
 ---
 
@@ -8,7 +8,7 @@ Vigolium's agentic security audit is a multi-phase whitebox source-code audit dr
 
 Two harnesses cover the audit surface:
 
-- **`vigolium agent audit --driver=audit`**: embedded driver that drives the `claude` or `codex` CLI under the hood. Up to 12 phases at `deep`. No extra install.
+- **`vigolium agent audit --driver=audit`**: drives the `claude` or `codex` CLI under the hood. Up to 12 phases at `deep`. Its helper is downloaded from npm on the first run.
 - **`vigolium agent audit --driver=piolium`**: Pi-native driver. Up to 17 phases at `deep`. Requires the `pi` runtime and the `piolium` extension. Supports any provider Pi supports, including local models.
 
 Both produce findings in the same on-disk schema and DB shape; the unified `vigolium agent audit` dispatcher can run either harness alone, both side-by-side, or auto-pick based on what is available.
@@ -22,7 +22,7 @@ Both produce findings in the same on-disk schema and DB shape; the unified `vigo
 ## Prerequisites
 
 - A working olium provider (Claude / OpenAI / Codex / local). See [Setting Up the Agent](/getting-started/setup-agent).
-- For the embedded audit driver, either the `claude` or `codex` CLI on `$PATH` — the embedded harness drives whichever one matches your configured olium provider (anthropic-* → claude, openai-* → codex), or pass `--agent claude|codex` to override.
+- For the audit driver, either the `claude` or `codex` CLI on `$PATH` — the harness drives whichever one matches your configured olium provider (anthropic-* → claude, openai-* → codex), or pass `--agent claude|codex` to override.
 - For `piolium`, `pi` on `$PATH` plus `pi install git:git@github.com:vigolium/piolium.git`.
 
 Verify your setup with the smoke test:
@@ -37,7 +37,7 @@ If that streams phase output and writes findings to the DB, you're wired up.
 
 ## Quick Start, `vigolium agent audit`
 
-The unified driver, fastest path to a first audit. By default (`--driver=auto`) it runs the embedded vigolium-audit harness and only falls back to piolium if audit is unavailable.
+The unified driver, fastest path to a first audit. By default (`--driver=auto`) it runs the vigolium-audit harness and only falls back to piolium if audit is unavailable.
 
 <Tip>`vigolium audit` is a top-level alias for `vigolium agent audit` — every flag and example below works with the shorter form too.</Tip>
 
@@ -51,7 +51,7 @@ vigolium agent audit --source ~/src/your-app
 # Deep (12 phases — commit archaeology, cold-verify, variant hunting)
 vigolium agent audit --source ~/src/your-app --mode deep
 
-# Use Codex instead of Claude for the embedded audit driver
+# Use Codex instead of Claude for the audit driver
 vigolium agent audit --source ~/src/your-app --mode balanced --agent codex
 ```
 
@@ -116,7 +116,7 @@ For a piolium run, `--oauth-cred-file` is staged under the pi agent directory wi
 | `mock` | — | Wire-up test, emits sample output without spending tokens. Audit-only. |
 | `smoke` | — | Piolium-only smoke test. |
 
-Run `vigolium agent audit --list-modes` to print the full mode graph and time estimates for the embedded audit binary.
+Run `vigolium agent audit --list-modes` to print the full mode graph and time estimates for the audit helper.
 
 <Note>
   **`knowledge-base` is a prep mode, not a scan.** It writes a reusable application model (`knowledge-base-report.md`, `unauthenticated-surface.md`, `sbom.json`) under `vigolium-results/attack-surface/` and reports **no findings**. Use it to front-load context once — then run `lite`/`balanced`/`deep` against the same source (or chain it in one run with `--modes knowledge-base,deep`) so the scan reuses that model instead of rebuilding it.
@@ -195,7 +195,7 @@ See [Agent Mode](/agentic-scan/agent-mode) for the full flag reference and the `
 
 ## Running both, `--driver=both`
 
-`vigolium agent audit` is the unified dispatcher. By default (`--driver=auto`) it runs the embedded audit harness and only falls back to piolium if audit is unavailable. Pass `--driver=both` to run audit and piolium back-to-back against the same source tree under one parent `AgenticScan`, with per-driver child rows and a post-pass project-wide findings dedup.
+`vigolium agent audit` is the unified dispatcher. By default (`--driver=auto`) it runs the audit harness and only falls back to piolium if audit is unavailable. Pass `--driver=both` to run audit and piolium back-to-back against the same source tree under one parent `AgenticScan`, with per-driver child rows and a post-pass project-wide findings dedup.
 
 ```bash
 # Auto (default): audit, fall back to piolium only if audit is unavailable
@@ -228,7 +228,7 @@ Findings land in the same `findings` table as the rest of Vigolium, tagged by so
 # All audit findings (both drivers)
 vigolium finding list --source piolium,audit
 
-# Just the embedded vigolium-audit harness
+# Just the vigolium-audit harness
 vigolium finding list --source audit
 
 # Just piolium

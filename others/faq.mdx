@@ -101,7 +101,7 @@ Answers to the questions that come up most often. For a system-level picture, st
     - **Query**: single-shot prompt; no network scanning. Good for code review, endpoint discovery, secret detection.
     - **Autopilot**: an autonomous operator with full tool access. It can use a legacy conversation or durable, resumable sections with candidate verification.
     - **Swarm**: a multi-phase pipeline where native Go does the heavy lifting and AI intervenes at checkpoints (planning, triage, custom extension generation).
-    - **Audit**: a foreground multi-phase source-code audit. `vigolium agent audit` is the unified dispatcher driving the embedded vigolium-audit harness and/or piolium via `--driver auto|both|audit|piolium`.
+    - **Audit**: a foreground multi-phase source-code audit. `vigolium agent audit` is the unified dispatcher driving the vigolium-audit harness and/or piolium via `--driver auto|both|audit|piolium`.
 
     All scan-oriented modes support `--source` for source-aware analysis. See [Agent Mode](/agentic-scan/agent-mode).
   </Accordion>
@@ -124,7 +124,9 @@ Answers to the questions that come up most often. For a system-level picture, st
     The legacy `VIGOLIUM_PROJECT` env var was **removed in v0.4.3** — a shell still exporting it now falls back to the default project. Use `VIGOLIUM_PROJECT_UUID` or `VIGOLIUM_PROJECT_NAME`.
   </Accordion>
   <Accordion title="I upgraded, what happens to my existing scan data?">
-    Existing databases are migrated in place. The `project_uuid` column is added with the default-project UUID as its default, so pre-multi-tenancy data lands in the default project.
+    Run `vigolium db migrate` once after an upgrade that changes the database. Vigolium never migrates a database on its own: a command that opens an older one exits with `schema_outdated` and sends nothing. Your data is kept. Pass `--db <path>` for a database other than the default, or set `VIGOLIUM_AUTO_MIGRATE=1` to migrate on open. A database a newer version wrote is refused with `schema_too_new`; upgrade Vigolium instead.
+
+    v0.6.2 needs this step: records and host facts gained new columns.
   </Accordion>
   <Accordion title="My scan reported findings, but the project has none">
     On builds **older than v0.4.0**, project selection applied to reads but not to writes: `scan`/`scan-url`/`scan-request`/`ingest` and the server stamped every finding and HTTP record with the **default** project regardless of `--project-uuid`, `--project-name`, `VIGOLIUM_PROJECT_UUID` or `X-Project-UUID`. The scan printed its findings, then `vigolium finding list --project-name <name>` returned nothing.

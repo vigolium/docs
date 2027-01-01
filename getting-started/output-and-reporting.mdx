@@ -81,12 +81,13 @@ Severity colors:
 vigolium scan --target https://example.com --format jsonl
 ```
 
-One JSON object per line, machine-readable. Each line is a self-contained JSON document representing a single finding or event. This format is well suited for piping to `jq`, ingesting into SIEMs, or processing with custom scripts.
+One JSON object per line, machine-readable. Each line is an envelope, `{"type": "finding", "data": {…}}`; other types include `http_record` and `scan`. This format is well suited for piping to `jq`, ingesting into SIEMs, or processing with custom scripts.
 
 Example usage with `jq`:
 
 ```bash
-vigolium scan --target https://example.com --format jsonl | jq 'select(.severity == "high")'
+vigolium scan --target https://example.com --format jsonl \
+  | jq 'select(.type == "finding") | .data | select(.severity == "high")'
 ```
 
 For CI/CD pipelines, write the findings to a file with no banners or color codes:
@@ -296,13 +297,13 @@ JSONL output can be piped to other tools for processing:
 
 ```bash
 # Filter high and critical findings
-vigolium scan --target https://example.com --format jsonl | jq 'select(.severity == "high" or .severity == "critical")'
+vigolium scan --target https://example.com --format jsonl | jq 'select(.type == "finding") | .data | select(.severity == "high" or .severity == "critical")'
 
 # Count findings by severity
-vigolium scan --target https://example.com --format jsonl | jq -s 'group_by(.severity) | map({severity: .[0].severity, count: length})'
+vigolium scan --target https://example.com --format jsonl | jq -s 'map(select(.type == "finding") | .data) | group_by(.severity) | map({severity: .[0].severity, count: length})'
 
 # Extract just URLs with findings
-vigolium scan --target https://example.com --format jsonl | jq -r '.url'
+vigolium scan --target https://example.com --format jsonl | jq -r 'select(.type == "finding") | .data.url'
 ```
 
 ## Discovery and Spidering Output

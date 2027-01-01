@@ -14,7 +14,7 @@ Vigolium searches for configuration in this order:
 2. `~/.vigolium/vigolium-configs.yaml`
 3. `./vigolium-configs.yaml` (current working directory)
 
-If no config file is found, built-in defaults are used.
+If no config file is found, built-in defaults are used. `vigolium init` writes a config whose values differ from the built-in defaults in a few places; the blocks below show the values it writes. `vigolium config ls` prints each key with its value, default and source.
 
 ## Config Precedence
 
@@ -61,7 +61,8 @@ vigolium config set scanning_pace.max_requests 20000
 | `VIGOLIUM_PROJECT_UUID` | Default project UUID for CLI operations (equivalent to `--project-uuid`) |
 | `VIGOLIUM_PROJECT_NAME` | Default project *name* for CLI operations (equivalent to `--project-name`) |
 | `VIGOLIUM_PROXY` | HTTP/SOCKS proxy URL, used when `--proxy` is not set |
-| `VIGOLIUM_HOME` | Base directory for Vigolium data (used by the installer; defaults to `~/.vigolium`) |
+| `VIGOLIUM_STATE_DIR` | Root of everything Vigolium writes, in place of `~/.vigolium`: config, database, sessions and caches. Nothing is written under `HOME` when it is set |
+| `VIGOLIUM_AUTO_MIGRATE` | `1` migrates a database written by an older version when a command opens it, instead of refusing it |
 | `VIGOLIUM_DB` | Default for `--db`, **keeping project scoping on** for reads (v0.5.3) |
 | `VIGOLIUM_DB_PATH` | The same, but reads treat the file as a standalone source with project scoping **off** |
 | `VIGOLIUM_CONFIG` | Default for the global `--config` flag (v0.5.3) |
@@ -69,6 +70,22 @@ vigolium config set scanning_pace.max_requests 20000
 | `VIGOLIUM_JSON_LEGACY_KEYS` | `1` restores the pre-envelope row aliases |
 | `VIGOLIUM_UPDATE_BASE_URL` | Where `vigolium update` fetches releases from |
 | `VIGOLIUM_SERVER_HOST` | Default bind address for `vigolium server` (default `127.0.0.1`) |
+| `VIGOLIUM_AUDIT_BINARY` | Path of a `vigolium-audit` helper to use instead of the downloaded one |
+| `VIGOLIUM_AUDIT_NPM_REGISTRY` | npm mirror the audit helper is downloaded from (https only) |
+
+`vigolium config env` lists every variable with its current state.
+
+### Guardrails for an agent or a shared shell
+
+Set these before you hand a shell to a coding agent, so that no single command can leave the limits you chose:
+
+| Variable | Effect |
+|---|---|
+| `VIGOLIUM_REQUIRE_SCOPE=1` | Commands that send traffic refuse to run when the scope names no hosts |
+| `VIGOLIUM_RATE_CEILING=<n>` | No command sends more than `n` requests per second, whatever its flags say |
+| `VIGOLIUM_REDACT=1` | Masks credentials in `-j` output. This is already on when a coding agent is detected |
+| `VIGOLIUM_CALLER_TAG=agent=claude` | Labels every scan and record the shell creates |
+| `VIGOLIUM_PINNED=1` | Makes the variables binding: a flag that would widen them, such as another `--db` or `--ignore-scope`, exits `2` with `refused_by_policy` |
 
 ### Choosing the database
 
@@ -223,9 +240,11 @@ Centralized speed control. Common values serve as baselines; per-phase subsectio
 ```yaml
 scanning_pace:
   concurrency: 25          # global worker count
-  rate_limit: 100          # max requests/sec across all hosts
+  # rate_limit: 100        # one limit for the whole scan; unset = 100 per server (see Rate limit)
   max_per_host: 40         # max concurrent requests per host
-  max_duration: 45m        # base for the phase budgets: each phase gets this x its duration_factor
+  max_duration: 1h         # base for the phase budgets: each phase gets this x its duration_factor (45m when unset)
+  scan_max_duration: 1h    # total wall clock of the scan ("0" = unlimited; --max-time)
+  max_requests: 0          # stop after N requests to the targets (0 = unlimited)
 
   # Per-phase overrides (zero = inherit from common):
   discovery:
@@ -234,7 +253,7 @@ scanning_pace:
     concurrency_factor: 0  # multiplier on common concurrency
     duration_factor: 0.5   # multiplier on common max_duration
   spidering:
-    duration_factor: 0.1   # e.g. 45m * 0.1 = 4m30s
+    duration_factor: 0.1   # e.g. 1h * 0.1 = 6m
   known_issue_scan:
     duration_factor: 0.5
   external_harvester:
@@ -244,6 +263,18 @@ scanning_pace:
     parallel_passive: true         # run passive modules in parallel
     feedback_drain_timeout: 500ms  # wait for feedback loop items
 ```
+
+#### Rate limit
+
+When you set no rate, each **server** gets up to 100 requests per second and the whole scan up to 500. Any rate you set, with `--rate-limit`, the config, a project, a profile or a strategy, is **one limit for the whole scan**, even if it is 100.
+
+- A server is an address. Hostnames that resolve to one address share its limit, and a known CDN counts as one server.
+- With a proxy configured, the whole scan has one limit of 100 requests per second.
+- `VIGOLIUM_RATE_CEILING` caps the total as well.
+
+<Warning>
+  Config files written before v0.6.2 contain `rate_limit: 100`, which is a set rate. Delete that line to get the per-server default.
+</Warning>
 
 ### `discovery`
 
@@ -264,6 +295,7 @@ discovery:
     max_depth: 5
 
   wordlists:
+    tier: auto                 # auto | short | long | large (auto: large at deep intensity, else short)
     short_file_path: ""        # custom wordlist paths
     long_file_path: ""
     short_dir_path: ""
@@ -287,10 +319,10 @@ discovery:
     timeout: 10s                   # per-request timeout (1s-300s)
     custom_headers: {}
     enable_cookie_jar: false
-    max_consecutive_errors: 0
-    max_consecutive_waf_blocks: 0
+    max_consecutive_errors: 50     # stop after N network errors in a row; 0 = never
+    max_consecutive_waf_blocks: 50 # stop after N WAF blocks in a row; 0 = never
     observed_max_items: 4000
-    disable_secret_scan: false     # turn off in-process secret scanning during discovery
+    disable_secret_scan: true      # no secret scan during discovery; known-issue scan does it
     protocol: auto                 # auto | http1 | http2 | http3 — auto resolves to h3, else h2,
                                    # else 1.1, and pins that choice per origin (v0.5.5)
     brute_force_concurrency: 0     # workers for wordlist/FUZZ requests only; 0 = the per-host
@@ -456,7 +488,16 @@ scope:
   response_string:
     include: []
     exclude: []
+  methods: []                    # HTTP methods in scope, e.g. [GET, POST]; empty = all
+  cidr:                          # address ranges, e.g. ["10.0.0.0/8"]
+    include: []
+    exclude: []
+  port:                          # ports or ranges, e.g. ["443", "8000-8100"]
+    include: []
+    exclude: []
 ```
+
+Edit the rules with `vigolium scope add` and `vigolium scope rm`, and ask about one URL with `vigolium scope check <url>`. See [Keeping traffic in scope](/native-scan/scan-scope#host-scope).
 
 <Warning>
   **`cli_origin_mode` defaulted to `relaxed` before v0.4.9.** `relaxed` matches the target's keyword against the *candidate's* registrable label, so a scan of `app.example.net` admitted `example.com`, `example.io` and anything else whose label contained "example" - in practice an organization's SSO/IdP and marketing estate. The default is now `balanced` (hosts sharing the target's eTLD+1). This setting also decides which **stored** records a scan picks up, not just which new traffic is allowed; see [Host scope](/native-scan/scan-scope#host-scope).
@@ -473,6 +514,7 @@ server:
   ingest_proxy_port: 0             # 0 = disabled
   mirror_fs_path: ""               # mirror ingested traffic + findings to this dir as a live filesystem tree (see --mirror-fs)
   cors_allowed_origins: reflect-origin
+  allowed_hosts: []                # extra Host names a loopback-bound API answers to
   enable_metrics: true
   agent_heavy_max: 5               # max concurrent autopilot/swarm runs via API
   agent_light_max: 10              # max concurrent query/chat runs via API
@@ -494,7 +536,6 @@ AI agent integration. Every agent invocation is dispatched through the in-proces
 
 ```yaml
 agent:
-  default_agent: olium
   templates_dir: ~/.vigolium/prompts/
   sessions_dir: ~/.vigolium/agent-sessions/
   stream: true                     # real-time output streaming
@@ -504,12 +545,12 @@ agent:
     provider: openai-compatible    # openai-codex-oauth | anthropic-api-key | anthropic-oauth | openai-api-key | openai-responses | anthropic-cli | anthropic-claude-sdk-bridge | anthropic-compatible | anthropic-vertex | google-vertex | openai-compatible (default: openai-compatible)
     model: gemma4:latest           # empty = provider default; matches custom_provider.model_id default (openai-compatible / anthropic-compatible)
     oauth_cred_path: ~/.codex/auth.json    # openai-codex-oauth provider
-    bridge_binary: ""              # anthropic-claude-sdk-bridge: path to the vigolium-audit binary hosting the SDK bridge (empty = embedded blob, then PATH)
+    bridge_binary: ""              # anthropic-claude-sdk-bridge: path to the vigolium-audit binary hosting the SDK bridge (empty = the downloaded helper, then PATH)
     oauth_token: ""                # anthropic-oauth bearer token (from `claude setup-token`); supports ${ENV_VAR}
     llm_api_key: ""                # for anthropic-api-key / openai-api-key / openai-responses; supports ${ENV_VAR}; falls back to provider env
     reasoning_effort: medium       # minimal | low | medium | high | xhigh (codex)
     system_prompt: ""              # override built-in olium system prompt
-    max_tokens: 1000000
+    max_tokens: 0                  # 0 = the provider's own default
     temperature: 0.0
     max_turns: 32                  # tool-loop iteration cap
     cache_size: 1024               # LRU entries; 0 disables
@@ -569,10 +610,11 @@ agent:
     enable: true
     binary_path: agent-browser     # default: looked up on $PATH
 
-  # Vigolium-audit integration (embedded harness)
+  # Vigolium-audit integration
   audit:
-    enable: false                  # auto-enabled by --audit flag on autopilot/swarm
-    mode: lite                     # lite | balanced | deep | mock
+    enable: true
+    mode: balanced                 # lite | balanced | deep | mock
+    default_agent: codex           # claude | codex
     sync_interval: 30              # seconds between state syncs
     # The audit driver runs the `claude` or `codex` CLI. There is no
     # platform knob here — the agent is resolved from agent.olium.provider
@@ -639,7 +681,9 @@ known_issue_scan:
   exclude_tags: [dos]
   severities: [critical, high]     # filter: critical, high, medium, low, info
   templates_dir: ""                # custom templates path
-  enrich_targets: true             # feed discovered paths into known-issue scan
+  templates: []                    # run only these template files or directories
+  tech_selection: auto             # auto = skip templates that cannot match the detected stack | off
+  enrich_targets: false            # true = also scan discovered paths, not only host roots
 
   # Remap the severity a finding is recorded with, keyed by nuclei template ID.
   # Default tones down generic config.json exposure (often only public base
@@ -691,14 +735,31 @@ Pre-scan intelligence gathering from public data sources.
 ```yaml
 external_harvester:
   sources: [wayback, commoncrawl, alienvault, arquivo]   # keyless — the default set
-  # Additional sources: urlscan, virustotal (join the set only once their key is set)
+  # Additional sources: urlscan, virustotal, intelx (need an API key), ghostarchive
 
   api_keys:
     urlscan: ""
     virustotal: ""
+    alienvault: ""      # optional; OTX refuses many anonymous callers
+    intelx: ""
+
+  per_shape: 3          # URLs kept per host, path template and query names; -1 = no cap
+  max_urls: 5000        # URLs kept per domain; -1 = no cap
+  probe: true           # check harvested URLs on the live target before later phases scan them
 ```
 
 `wayback` and `commoncrawl` also mine archived response **bodies** (and Wayback's `robots.txt` history) for URLs no index holds. Mined URLs are scope-checked and junk-extension filtered before they enter the scan, while index rows are passed through verbatim. Budgets are fixed constants rather than flags, since the phase runs unattended.
+
+### `output` and `offline`
+
+```yaml
+output:
+  redact_evidence: true   # mask credentials in HTML, PDF, SARIF and Markdown reports (--no-redact)
+
+offline: false            # true = no traffic to anything but the target (--offline)
+```
+
+JSONL exports and the database always keep the raw exchange. `offline` turns off third-party lookups, OAST, template and browser downloads, and update checks.
 
 ### `oast`
 

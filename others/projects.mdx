@@ -253,4 +253,4 @@ All major data tables carry a `project_uuid` column and are filtered by the acti
 
 `scans` · `http_records` · `findings` · `scopes` · `source_repos` · `oast_interactions` · `scan_logs`
 
-Existing databases are migrated automatically — the `project_uuid` column is added with the default project UUID as its default value, so pre-project data stays accessible under the default project.
+Data from before projects existed lands in the default project when you run `vigolium db migrate`.

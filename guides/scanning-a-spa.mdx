@@ -117,7 +117,7 @@ If you see an error about a missing browser executable:
 
 SPAs with heavy client-side rendering or slow APIs may cause page load timeouts:
 
-- Increase the page timeout via `spidering.page_timeout` in the config.
+- Give the crawl more time with `spidering.max_duration` (the per-target deadline) in the config, or `--spider-max-time` on the scan.
 - Ensure the target application is responsive and accessible from the scanner host.
 
 ### Headless Detection

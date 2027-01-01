@@ -89,15 +89,15 @@ vigolium doctor
 vigolium doctor --fix                          # auto-install/fix every failing check
 ```
 
-`--only` accepts any of: `nuclei`, `chrome`, `bun`, `claude`, `agent-browser`, `pi`, `piolium`.
+`--only` accepts any of: `nuclei`, `chrome`, `bun`, `claude`, `agent-browser`, `pi`, `piolium`, `vigolium-audit`.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Everything Vigolium stores lives under `~/.vigolium/` (override with `VIGOLIUM_HOME`): config at `vigolium-configs.yaml`, scan DB at `database-vgnm.sqlite`, agent artifacts under `agent-sessions/`. Run `vigolium init` to create the workspace explicitly.
+  Everything Vigolium stores lives under `~/.vigolium/` (override with `VIGOLIUM_STATE_DIR`): config at `vigolium-configs.yaml`, scan DB at `database-vgnm.sqlite`, agent artifacts under `agent-sessions/`. Run `vigolium init` to create the workspace explicitly.
 </Callout>
 
 ## Step 3: Run a full scan
 
-`vigolium scan` runs the full multi-phase pipeline (discovery → spidering → dynamic-assessment) using the **balanced** strategy by default:
+`vigolium scan` runs the full multi-phase pipeline (spidering → discovery → dynamic-assessment → known-issue-scan) using the **balanced** strategy by default:
 
 ```bash
 vigolium scan -t https://example.com

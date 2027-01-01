@@ -103,7 +103,7 @@ Eleven drivers in `pkg/olium/provider/`. The provider ID is vendor-first so it's
 | `openai-api-key` | `x-api-key` header | `gpt-5.5` | `--llm-api-key` → `agent.olium.llm_api_key` → `$OPENAI_API_KEY` |
 | `openai-responses` | `x-api-key` header | `gpt-5.5` | `--llm-api-key` → `agent.olium.llm_api_key` → `$OPENAI_API_KEY`; public OpenAI Responses API (`/v1/responses`) instead of Chat Completions |
 | `anthropic-cli` | (none, subprocess) | `claude-opus-5` | `--claude-bin` (default `claude` on `$PATH`); alias `anthropic-claude-cli` |
-| `anthropic-claude-sdk-bridge` | (none, subscription) | Claude Code default | Drives Claude Code via the `vigolium-audit bridge` sidecar using your logged-in subscription; `--bridge-bin` → `agent.olium.bridge_binary` → embedded blob → `vigolium-audit` on `$PATH` |
+| `anthropic-claude-sdk-bridge` | (none, subscription) | Claude Code default | Drives Claude Code via the `vigolium-audit bridge` sidecar using your logged-in subscription; `--bridge-bin` → `agent.olium.bridge_binary` → the downloaded helper → `vigolium-audit` on `$PATH` |
 | `anthropic-compatible` | optional bearer | via `custom_provider.model_id` | `custom_provider.base_url` (Anthropic Messages `/v1/messages` gateway or proxy), `custom_provider.api_key`, `custom_provider.model_id`, `custom_provider.extra_headers` |
 | `anthropic-vertex` | GCP SA JSON | `claude-opus-5` | `agent.olium.oauth_cred_path` (or `$GOOGLE_APPLICATION_CREDENTIALS`) + `google_cloud_project` / `google_cloud_location`; routes `claude-*` models to publishers/anthropic |
 | `google-vertex` | GCP SA JSON | `gemini-2.5-pro` | Same GCP creds as `anthropic-vertex`; routes `gemini-*` models to publishers/google |
@@ -210,7 +210,7 @@ In the TUI, type `/skill:<name> [args]` to inline-expand a skill body into your 
 --oauth-token       Claude Code OAuth bearer token (anthropic-oauth)
 --llm-api-key       API key for anthropic-api-key / openai-api-key / openai-responses
 --claude-bin        Path to the `claude` binary (anthropic-cli)
---bridge-bin        Path to the vigolium-audit binary hosting the SDK bridge (anthropic-claude-sdk-bridge; empty = embedded blob, then PATH)
+--bridge-bin        Path to the vigolium-audit binary hosting the SDK bridge (anthropic-claude-sdk-bridge; empty = the downloaded helper, then PATH)
 --base-url          Override custom_provider.base_url (openai-compatible / anthropic-compatible)
 --system            Override the built-in system prompt
 -p, --prompt        Initial prompt (alternative to a positional arg). Forces non-interactive mode.
@@ -243,7 +243,7 @@ agent:
       model_id: gemma4:latest               # fallback for olium.model
       api_key: ""                           # optional
       extra_headers: []                     # curl-style "Key: Value" entries
-    max_tokens: 1000000
+    max_tokens: 0                  # 0 = the provider's own default
     temperature: 0.0
     max_turns: 32                  # short non-autopilot uses; autopilot uses its own cap (DefaultAutopilotMaxTurns=200)
     cache_size: 1024               # LRU; 0 disables
