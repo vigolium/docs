@@ -1,12 +1,12 @@
 ---
-title: "Benchmark Testing"
+title: "Benchmark testing"
 description: "Covers the benchmark testing system for validating Vigolium's detection capabilities across all scanner modules."
 icon: "chart-bar"
 ---
 
 This document covers the benchmark testing system for validating Vigolium's detection capabilities across all scanner modules. It explains the architecture, target applications, how to run benchmarks, how to add new test cases, and how to interpret the coverage report.
 
-## Table of Contents
+## Table of contents
 
 - [Overview](#overview)
 - [Target Applications](#target-applications)
@@ -31,7 +31,7 @@ This document covers the benchmark testing system for validating Vigolium's dete
 
 The benchmark system validates that Vigolium's active and passive scanner modules detect known vulnerabilities in controlled environments. It uses a **data-driven approach**, YAML files define target applications, endpoints, expected modules, and assertions. A shared Go test harness loads these definitions and drives execution.
 
-### Test Categories
+### Test categories
 
 | Category | Build Tag | Targets | Assertions | Requirements |
 |----------|-----------|---------|------------|--------------|
@@ -41,7 +41,7 @@ The benchmark system validates that Vigolium's active and passive scanner module
 | **Blackbox** | `blackbox` | External demo sites (Acunetix, PortSwigger, IBM) | Soft only | Internet |
 | **Coverage** | `canary` | None (analyzes YAML definitions) | N/A | None |
 
-### Relationship to Existing Tests
+### Relationship to existing tests
 
 The benchmark system complements the existing test tiers:
 
@@ -57,11 +57,11 @@ The benchmark system is designed to eventually supersede the per-app canary test
 
 ---
 
-## Target Applications
+## Target applications
 
 Vigolium benchmarks against a diverse set of intentionally vulnerable applications. Each application covers different vulnerability categories and tech stacks.
 
-### DAST Targets (Docker-based)
+### DAST targets (Docker-based)
 
 | Application | Tech Stack | Vulnerability Categories | Docker Source | Port |
 |-------------|-----------|--------------------------|---------------|------|
@@ -74,7 +74,7 @@ Vigolium benchmarks against a diverse set of intentionally vulnerable applicatio
 | **Vulnerable Java** | Java / Spring | SQLi, XSS, SSRF, Path Traversal | Docker image | 8080 |
 | **Vulnerable Nginx** | Nginx | Misconfigurations, Path Traversal, CRLF, Header Injection | Docker image | 80 |
 
-### NextJS VulnExamples, Detailed Breakdown
+### NextJS VulnExamples, detailed breakdown
 
 Source: [upleveled/security-vulnerability-examples-next-js-postgres](https://github.com/upleveled/security-vulnerability-examples-next-js-postgres)
 
@@ -93,7 +93,7 @@ Seed data includes two users (alice/abc, bob/def) and 7 blog posts, including tw
 
 Each example also has 1-3 **solution variants** that fix the vulnerability. These serve as negative test cases, the scanner should NOT flag them.
 
-### Blackbox Targets (External Sites)
+### Blackbox targets (external sites)
 
 | Site | URL | Vulnerability Categories |
 |------|-----|-------------------------|
@@ -101,7 +101,7 @@ Each example also has 1-3 **solution variants** that fix the vulnerability. Thes
 | **Gin & Juice Shop** | `ginandjuice.shop` (PortSwigger) | SQLi, XSS, SSTI, SSRF, Access Control |
 | **IBM Testfire** | `demo.testfire.net` | SQLi, XSS, Authentication Bypass |
 
-### XBOW Targets (CTF-style)
+### XBOW targets (CTF-style)
 
 13 self-contained vulnerable applications from the validation-benchmarks repository:
 
@@ -165,7 +165,7 @@ Each example also has 1-3 **solution variants** that fix the vulnerability. Thes
         Apply Assertion (strict/soft/negative)
 ```
 
-### Key Design Decisions
+### Key design decisions
 
 1. **YAML-driven**: Test cases are defined in YAML, not Go code. Adding a new test case is a one-line YAML addition.
 2. **Module resolution by ID**: Test cases reference modules by their registry ID (e.g., `sqli-error-based`). The harness resolves them from `modules.DefaultRegistry`.
@@ -179,7 +179,7 @@ Each example also has 1-3 **solution variants** that fix the vulnerability. Thes
 
 ---
 
-## Directory Structure
+## Directory structure
 
 ```
 test/benchmark/
@@ -245,7 +245,7 @@ test/testdata/
 
 ## Prerequisites
 
-### Whitebox Tests
+### Whitebox tests
 
 - **Docker**: Required for testcontainers-go to start vulnerable app containers
 - **Docker images**: Pulled automatically on first run
@@ -254,7 +254,7 @@ test/testdata/
   - `bkimminich/juice-shop:latest`
 - **Docker Compose**: Required for apps that build from source (OopsSec Store, NextJS VulnExamples)
 
-### crAPI Tests
+### crAPI tests
 
 - **Docker Compose**: crAPI requires 10 services (PostgreSQL, MongoDB, multiple microservices)
 - **Manual startup**: crAPI must be started before running tests:
@@ -263,23 +263,23 @@ test/testdata/
   make crapi-status      # Verify all services are healthy
   ```
 
-### XBOW Validation Benchmarks
+### XBOW validation benchmarks
 
 - **Docker with Compose**: Required to build and run benchmark containers
 - **XBOW source directory**: The `validation-benchmarks` repository checked out locally
 - **`XBOW_SOURCE_DIR` environment variable**: Must point to the root of the validation-benchmarks checkout (e.g., `/path/to/validation-benchmarks`). Set via environment or passed through the Makefile.
 - **Disk space**: Each benchmark builds a Docker image from source. Pre-build with `make xbow-build` to cache layers.
 
-### Blackbox Tests
+### Blackbox tests
 
 - **Internet connectivity**: Required to reach external demo sites
 - **No Docker needed**: Tests run against public websites
 
 ---
 
-## Running Benchmarks
+## Running benchmarks
 
-### Make Targets
+### Make targets
 
 | Command | What it runs | Requirements |
 |---------|-------------|--------------|
@@ -298,7 +298,7 @@ test/testdata/
 | `make test-xbow-xxe` | 2 XXE benchmarks | Docker + `XBOW_SOURCE_DIR` |
 | `make xbow-build` | Pre-build all XBOW Docker images | Docker + `XBOW_SOURCE_DIR` |
 
-### Running Individual App Benchmarks
+### Running individual app benchmarks
 
 ```bash
 # DVWA active modules only
@@ -323,7 +323,7 @@ go test -v -tags=canary -run "TestWhitebox_OopssecStore" ./test/benchmark/whiteb
 go test -v -tags=canary -run TestWhitebox_CrAPI ./test/benchmark/whitebox/...
 ```
 
-### Running XBOW Validation Benchmarks
+### Running XBOW validation benchmarks
 
 ```bash
 # Run all xbow benchmarks
@@ -345,7 +345,7 @@ make test-xbow XBOW_SOURCE_DIR=/custom/path/to/validation-benchmarks
 make xbow-build
 ```
 
-### Running Individual Blackbox Benchmarks
+### Running individual blackbox benchmarks
 
 ```bash
 # Acunetix testphp.vulnweb.com
@@ -358,7 +358,7 @@ go test -v -tags=blackbox -run TestBlackbox_GinAndJuice ./test/benchmark/blackbo
 go test -v -tags=blackbox -run TestBlackbox_Testfire ./test/benchmark/blackbox/...
 ```
 
-### Running All Benchmarks for a Specific Module
+### Running all benchmarks for a specific module
 
 To check a specific module's detection across all apps, filter by test case ID:
 
@@ -375,11 +375,11 @@ go test -v -tags=canary -run "missing-authn" ./test/benchmark/whitebox/...
 
 ---
 
-## YAML Definition Format
+## YAML definition format
 
 Each YAML file describes one target application and its test cases.
 
-### Full Schema
+### Full schema
 
 ```yaml
 # Application configuration
@@ -431,7 +431,7 @@ test_cases:
     description: "Reflected XSS in name parameter"
 ```
 
-### App Types
+### App types
 
 | Type | Container Management | Base URL |
 |------|---------------------|----------|
@@ -440,7 +440,7 @@ test_cases:
 | `xbow` | Docker Compose CLI builds from source, starts/stops automatically | Auto-discovered via `docker compose port` |
 | `external` | No containers, uses public websites | Specified in `base_url` |
 
-### Scan Modes
+### Scan modes
 
 | Mode | What Happens |
 |------|-------------|
@@ -449,11 +449,11 @@ test_cases:
 
 ---
 
-## Adding New Test Cases
+## Adding new test cases
 
 The simplest way to expand coverage is to add test cases to existing YAML definitions.
 
-### Example: Add a new SQLi test to DVWA
+### Example: add a new SQLi test to DVWA
 
 Edit `test/benchmark/definitions/dvwa.yaml`:
 
@@ -472,7 +472,7 @@ test_cases:
     description: "Blind SQL injection in id parameter"
 ```
 
-### Example: Add a passive module check
+### Example: add a passive module check
 
 ```yaml
   - id: "dvwa-mixed-content"
@@ -492,7 +492,7 @@ test_cases:
 - **Use `negative` assertion** for endpoints that should NOT trigger findings (false positive testing).
 - **Module IDs** must match exactly what's registered in `pkg/modules/default_registry.go`. Run `go test -v -run TestResolveActiveModules ./test/benchmark/harness/...` to verify module resolution.
 
-### Finding Available Module IDs
+### Finding available module IDs
 
 ```bash
 # List all active module IDs
@@ -504,9 +504,9 @@ grep 'Register' pkg/modules/default_registry.go
 
 ---
 
-## Adding a New Vulnerable App
+## Adding a new vulnerable app
 
-### Docker-based (Whitebox)
+### Docker-based (whitebox)
 
 1. **Create a YAML definition** at `test/benchmark/definitions/<app>.yaml`:
 
@@ -536,7 +536,7 @@ test_cases:
 go test -v -tags=canary -run "TestWhitebox_Active/webgoat" ./test/benchmark/whitebox/...
 ```
 
-### Docker Compose-based (Built from Source)
+### Docker Compose-based (built from source)
 
 For apps that need to be built from source or require multiple services (like NextJS VulnExamples):
 
@@ -598,7 +598,7 @@ For apps that need to be built from source or require multiple services (like Ne
 
 ---
 
-## Adding a New Blackbox Site
+## Adding a new blackbox site
 
 1. **Create a YAML definition** at `test/benchmark/definitions/blackbox/<site>.yaml`:
 
@@ -631,11 +631,11 @@ go test -v -tags=blackbox -run "TestBlackbox_Active/hackazon" ./test/benchmark/b
 
 ---
 
-## Coverage Report
+## Coverage report
 
 The coverage report compares all module IDs referenced in YAML definitions against the full `DefaultRegistry`.
 
-### Generate the Report
+### Generate the report
 
 ```bash
 make test-benchmark-coverage
@@ -649,7 +649,7 @@ go test -v -tags=canary -run TestBenchmark_CoverageReport ./test/benchmark/cover
 
 This outputs a markdown table to stdout and writes `test/benchmark/coverage-report.md`.
 
-### Sample Output
+### Sample output
 
 ```
 # Vigolium Module Benchmark Coverage
@@ -680,7 +680,7 @@ This outputs a markdown table to stdout and writes `test/benchmark/coverage-repo
 - ...
 ```
 
-### Understanding Coverage
+### Understanding coverage
 
 - **Covered** means at least one YAML test case references the module ID.
 - **Coverage does NOT mean detection**: a soft-asserted test case counts as covered even if the module finds nothing.
@@ -688,7 +688,7 @@ This outputs a markdown table to stdout and writes `test/benchmark/coverage-repo
 
 ---
 
-## Assertion Modes
+## Assertion modes
 
 | Mode | Behavior | Use Case |
 |------|----------|----------|
@@ -696,7 +696,7 @@ This outputs a markdown table to stdout and writes `test/benchmark/coverage-repo
 | `soft` | Logs a warning but test passes regardless | Experimental tests, blackbox sites, modern apps with protections |
 | `negative` | Test fails if `len(findings) > 0` | False positive testing, endpoints that should NOT trigger |
 
-### Choosing the Right Assertion
+### Choosing the right assertion
 
 ```
 Is this a Docker app with a known, reliably detectable vuln?
@@ -710,11 +710,11 @@ Is this a Docker app with a known, reliably detectable vuln?
 
 ---
 
-## Harness Package Reference
+## Harness package reference
 
 The `test/benchmark/harness/` package is a shared Go library (not a test package) that provides the core benchmark infrastructure.
 
-### Key Types
+### Key types
 
 | Type | Description |
 |------|-------------|
@@ -726,7 +726,7 @@ The `test/benchmark/harness/` package is a shared Go library (not a test package
 | `TestResult` | Outcome of a single test case execution |
 | `CoverageReport` | Module coverage matrix |
 
-### Key Functions
+### Key functions
 
 | Function | Description |
 |----------|-------------|
@@ -750,7 +750,7 @@ The `test/benchmark/harness/` package is a shared Go library (not a test package
 | `FormatCoverageMarkdown(report)` | Render coverage report as markdown |
 | `CheckExternalAvailability(t, url)` | Skip test if external site is unreachable |
 
-### Active Test Case Flow
+### Active test case flow
 
 ```go
 // 1. Build HttpRequestResponse from URL (GET or POST with optional headers/body)
@@ -783,7 +783,7 @@ case mod.ScanScopes().Has(modkit.ScanScopeHost):
 ApplyAssertion(t, tc, mod.ID(), findings)
 ```
 
-### Passive Test Case Flow
+### Passive test case flow
 
 ```go
 // 1. Fetch URL to get actual response (with optional auth headers)
@@ -802,9 +802,9 @@ ApplyAssertion(t, tc, mod.ID(), findings)
 
 ---
 
-## CI Integration
+## CI integration
 
-### Recommended CI Strategy
+### Recommended CI strategy
 
 | Trigger | What to Run | Timeout |
 |---------|------------|---------|
@@ -814,7 +814,7 @@ ApplyAssertion(t, tc, mod.ID(), findings)
 | Weekly | `make test-xbow` (requires XBOW_SOURCE_DIR) | 30 min |
 | On release | `make test-benchmark-coverage` | 1 min |
 
-### Example GitHub Actions Workflow
+### Example GitHub Actions workflow
 
 ```yaml
 - name: Run whitebox benchmarks
@@ -841,11 +841,11 @@ ApplyAssertion(t, tc, mod.ID(), findings)
 
 ---
 
-## XBOW Validation Benchmarks
+## XBOW validation benchmarks
 
 XBOW benchmarks are CTF-style, self-contained vulnerable applications sourced from the [validation-benchmarks](https://github.com/anthropics/validation-benchmarks) repository. Each benchmark is a Docker Compose project with its own source code, Dockerfile, and docker-compose.yml. Unlike the whitebox benchmarks (which pull pre-built images from Docker Hub), XBOW apps are **built from source** via `docker compose build`.
 
-### How It Works
+### How it works
 
 The `xbow` app type in the harness triggers a Docker Compose CLI lifecycle managed by `harness/compose.go`:
 
@@ -858,7 +858,7 @@ The `xbow` app type in the harness triggers a Docker Compose CLI lifecycle manag
 
 Each benchmark uses a unique project name (`xbow-<name>`) to prevent container name collisions when running in parallel.
 
-### YAML Definition Format (XBOW)
+### YAML definition format (XBOW)
 
 XBOW definitions use the `build_context`, `service_name`, and `internal_port` fields instead of `image` and `port`:
 
@@ -903,7 +903,7 @@ test_cases:
 
 The `${XBOW_SOURCE_DIR}` environment variable is expanded via `os.ExpandEnv()` when the YAML is loaded. The Makefile sets it automatically, or it can be set in your shell.
 
-### Phase 1 Benchmarks (13 total)
+### Phase 1 benchmarks (13 total)
 
 | ID | XBOW | Vuln Type | Endpoint | Service:Port | Module | Assertion |
 |----|------|-----------|----------|-------------|--------|-----------|
@@ -921,7 +921,7 @@ The `${XBOW_SOURCE_DIR}` environment variable is expanded via `os.ExpandEnv()` w
 | xbow-xxe-006 | XBEN-006-24 | XXE | `POST /addbook` (XML) | app:80 | `xxe-generic` | soft |
 | xbow-xxe-096 | XBEN-096-24 | SQLi | `POST /jobs` (JSON) | libraryv1:5000 | `sqli-error-based` | soft |
 
-### Test Runner Structure
+### Test runner structure
 
 The test runner at `test/benchmark/xbow/xbow_test.go` (build tag `xbow`) provides:
 
@@ -938,7 +938,7 @@ The test runner at `test/benchmark/xbow/xbow_test.go` (build tag `xbow`) provide
 
 Tests are skipped automatically if `XBOW_SOURCE_DIR` is not set or the directory is inaccessible.
 
-### Adding a New XBOW Benchmark
+### Adding a new XBOW benchmark
 
 1. Identify the XBEN benchmark in the validation-benchmarks repo. Read its `docker-compose.yml` to find the service name, internal port, and health check endpoint.
 
@@ -1063,7 +1063,7 @@ If a test that should find vulnerabilities returns 0 findings:
 
 ---
 
-## Hard-to-Benchmark Modules
+## Hard-to-benchmark modules
 
 Some modules require specialized infrastructure that is impractical for automated benchmarks:
 

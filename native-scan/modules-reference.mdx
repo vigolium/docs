@@ -1,35 +1,43 @@
 ---
-title: "Scanner Modules Reference"
-description: "Reference for Vigolium's 337 scanner modules, 218 active and 119 passive, covering the OWASP Top 10 and beyond."
+title: "Scanner modules reference"
+description: "Reference for Vigolium's 337 scanner modules: 218 active and 119 passive, including checks for the OWASP Top 10."
 icon: "cubes"
 ---
 
-Vigolium ships with **337 scanner modules**, 218 active and 119 passive, covering the OWASP Top 10 and beyond. Run `vigolium module ls` for the up-to-date enabled list (the registry can grow between releases without a docs refresh).
+Vigolium ships with **337 scanner modules**: 218 active and 119 passive. They include checks for the OWASP Top 10. Run `vigolium module ls` for the current enabled list, because the registry can grow between releases before this page is updated.
 
-Active modules send modified requests to detect vulnerabilities; passive modules analyze existing request/response pairs without generating traffic. Recent additions include `sourcemap-ingest` (v0.4.9), the v0.3.8 batch (`ssi-injection`, `server-side-js-injection`, `smtp-header-injection`, `react-rsc-rce`, `dependent-response`, `path-relative-stylesheet`), the GraphQL security suite, the Adobe Experience Manager (AEM) family, the SaaS data-exposure family (Salesforce / ServiceNow / Power Pages), the Model Context Protocol (MCP) suite, the expanded IIS family, the `dependency-confusion` and `js-beautify` passives, and the v0.2.1 batch (out-of-band SQLi, XPath injection, unauthenticated infra-service exposure, TLS protocol/cipher audit, session fixation, and the LLM-endpoint / payment-integration / DOM-clobbering / CSS-injection / cross-origin-isolation / reverse-tabnabbing passives) — filter the list by tag with `vigolium module ls graphql`, `vigolium module ls aem`, `salesforce`, `servicenow`, `powerpages`, `mcp`, or `iis` (the positional filter matches on id, name, description, and tag; `vigolium module ls --tags` dumps every known tag).
+Active modules send modified requests to detect vulnerabilities. Passive modules analyze existing request/response pairs and send no traffic. Recent additions include:
+
+- `sourcemap-ingest` (v0.4.9).
+- The v0.3.8 batch: `ssi-injection`, `server-side-js-injection`, `smtp-header-injection`, `react-rsc-rce`, `dependent-response`, `path-relative-stylesheet`.
+- The GraphQL, Adobe Experience Manager (AEM), Model Context Protocol (MCP) and IIS families, and the SaaS data-exposure family (Salesforce / ServiceNow / Power Pages).
+- The `dependency-confusion` and `js-beautify` passives.
+- The v0.2.1 batch: out-of-band SQLi, XPath injection, unauthenticated infra-service exposure, TLS protocol/cipher audit and session fixation, plus passives for LLM endpoints, payment integrations, DOM clobbering, CSS injection, cross-origin isolation and reverse tabnabbing.
+
+Filter the list with a word, such as `vigolium module ls graphql` or `vigolium module ls aem`. Other useful filters are `salesforce`, `servicenow`, `powerpages`, `mcp`, and `iis`. The filter matches on id, name, description, and tag. `vigolium module ls --tags` prints every known tag.
 
 <Note>
-  The **Module ID** column is the exact id `-m` / `--module-id` and `--module-tag` expect (`vigolium scan-url -m xss-stored,sqli-error-based`). Ids carry no `active-` / `passive-` prefix — `--module-id` requires an exact match and `-m` falls back to substring matching, so a prefixed name selects nothing.
+  The **Module ID** column is the exact id to use with `-m` / `--module-id` (`vigolium scan-url -m xss-stored,sqli-error-based`), and the **Tags** column is what `--module-tag` takes. Ids carry no `active-` / `passive-` prefix. `--module-id` requires an exact match and `-m` falls back to substring matching, so a prefixed name selects nothing.
 </Note>
 
-## Severity Scale
+## Severity scale
 
 `critical` > `high` > `medium` > `low` > `suspect` > `info`
 
-## Confidence Scale
+## Confidence scale
 
-- **certain** - Definitively confirmed (payload executed, error matched)
-- **firm** - Likely confirmed by behavioral analysis
-- **tentative** - Possible but unconfirmed (heuristic-based)
+- **certain**: Confirmed (payload executed, error matched)
+- **firm**: Likely, based on behavioral analysis
+- **tentative**: Possible but unconfirmed (heuristic)
 
 ---
 
 ## Hardening advisories (`hygiene`)
 
-Fourteen modules tagged `hygiene` report a **missing best-practice control** rather than an exploitable condition: absent security headers, weak TLS protocol and cipher policy, cookie and session-cookie attributes, and the CSP / HSTS / SRI / Permissions-Policy / COOP audits. They are cheap to run and fire on nearly every response, so on a crawl of any size they contribute one near-identical Info/Low row per URL and bury the findings worth triaging.
+Fourteen modules tagged `hygiene` report a **missing best-practice control**, not an exploitable condition. They cover absent security headers, weak TLS protocol and cipher policy, cookie and session-cookie attributes, and the CSP / HSTS / SRI / Permissions-Policy / COOP audits. They fire on nearly every response, so a large crawl gets one near-identical Info/Low row per URL, which hides the findings worth triaging.
 
 <Warning>
-  **They do not run below `--intensity deep`** (v0.5.0). A report that counted on those rows will come back shorter until you turn them back on.
+  **They do not run below `--intensity deep`** (v0.5.0). If you counted on those rows, your report will be shorter until you turn them back on.
 </Warning>
 
 | Severity | Modules |
@@ -37,7 +45,7 @@ Fourteen modules tagged `hygiene` report a **missing best-practice control** rat
 | Info | `security-headers-missing`, `permissions-policy-detect`, `cross-origin-isolation-audit`, `subresource-integrity-detect`, `password-autocomplete-detect` |
 | Low | `tls-protocol-cipher-audit`, `hsts-preload-audit`, `csp-weakness-audit`, `cors-vary-origin-missing`, `cookie-security-detect`, `mixed-content-detect`, `reverse-tabnabbing-detect`, `content-type-mismatch`, `express-session-audit` |
 
-Three ways to get them back:
+There are three ways to turn them back on:
 
 ```bash
 vigolium scan -t https://example.com --intensity deep          # per scan
@@ -46,47 +54,47 @@ vigolium scan -t https://example.com --module-id security-headers-missing
 vigolium config set dynamic-assessment.hygiene_modules true    # every scan
 ```
 
-`dynamic-assessment.hygiene_modules` sets the default for a broad (`["all"]`) selection: `true` runs them at every intensity, `false` suppresses them even at `deep`. Naming them explicitly with `--module-tag` or `--module-id` always wins, the same way an explicit selection already bypasses the intensity tier ceiling.
+`dynamic-assessment.hygiene_modules` sets the default for a broad (`["all"]`) selection: `true` runs them at every intensity, `false` suppresses them even at `deep`. If you name them with `--module-tag` or `--module-id`, they always run, because an explicit selection also bypasses the intensity tier ceiling.
 
 <Note>
-  The Info-tier fingerprints, the endpoint/param observers and `surface-scoring` are **not** in this set - their output feeds tech tags, scoring and active-module targeting, so they still run at every intensity. Neither is `clickjacking-detect`, which stays on at Medium.
+  The Info-tier fingerprints, the endpoint/param observers and `surface-scoring` are **not** in this set. Tech tags, scoring and active-module targeting use their output, so they still run at every intensity. `clickjacking-detect` is not in the set either and stays on at Medium.
 </Note>
 
 ---
 
-## Active Modules (218)
+## Active modules (218)
 
-Active modules send modified requests to detect vulnerabilities via fuzzing, injection, and behavioral analysis. Every registered active module is listed below; `vigolium module ls --type active` prints the same set from your installed build.
+Active modules send modified requests to detect vulnerabilities through fuzzing, injection, and behavioral analysis. This list has every registered active module. `vigolium module ls --type active` prints the same set from your installed build.
 
 ### XSS
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
-| `xss-light-url-params` | XSS Light - URL Parameters | Reflected XSS in URL parameters with POST→GET conversion | High | Firm | `xss`, `injection` |
-| `xss-light-body-params` | XSS Light - Body Parameters | Reflected XSS in form, JSON, XML and multipart body parameters whose value already reflects; a GET is browser-confirmed, any other method is reported as a lead | High | Firm | `injection`, `xss`, `light` |
-| `xss-light-path` | XSS Light - Path Injection | Reflected XSS via path manipulation (recursive, cut, append) | High | Firm | `xss`, `injection` |
-| `xss-light-param-discovery` | XSS Light - Parameter Discovery | Reflected XSS via echo parameter discovery | High | Firm | `xss`, `injection` |
-| `xss-light-encoded` | XSS Light - Pre-encoded Injection | Detects XSS where the app decodes a parameter (base64 / double-URL) before reflecting | High | Firm | `injection`, `xss`, `light`, `encoded` |
+| `xss-light-url-params` | XSS Light, URL Parameters | Reflected XSS in URL parameters, including POST requests converted to GET | High | Firm | `xss`, `injection` |
+| `xss-light-body-params` | XSS Light, Body Parameters | Reflected XSS in form, JSON, XML and multipart body parameters whose value already reflects. A GET is browser-confirmed, any other method is reported as a lead | High | Firm | `injection`, `xss`, `light` |
+| `xss-light-path` | XSS Light, Path Injection | Reflected XSS via path manipulation (recursive, cut, append) | High | Firm | `xss`, `injection` |
+| `xss-light-param-discovery` | XSS Light, Parameter Discovery | Reflected XSS via echo parameter discovery | High | Firm | `xss`, `injection` |
+| `xss-light-encoded` | XSS Light, Pre-encoded Injection | Detects XSS where the app decodes a parameter (base64 / double-URL) before reflecting | High | Firm | `injection`, `xss`, `light`, `encoded` |
 | `xss-dom-confirm` | XSS DOM Confirm (Browser) | Confirms reflected and DOM-based XSS by observing alert() in a real browser | High | Certain | `xss`, `dom-xss`, `browser`, `slow` |
 | `xss-stored` | Stored XSS (browser-confirmed) | Injects a canary, then confirms it executes on a later retrieval of the page | High | Firm | `injection`, `xss`, `stored` |
 | `blind-xss-oast` | Blind XSS (out-of-band) | Plants a script URL in stored input and reports when a web browser fetches it, possibly days later (`vigolium oast poll`) | High | Firm | `xss`, `stored`, `blind`, `oast`, `injection`, `moderate` |
 
-### SQL Injection
+### SQL injection
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
 | `sqli-error-based` | SQLi Error Based | Error-based SQLi via database error messages (MySQL, PostgreSQL, MSSQL, Oracle, SQLite) | Critical | Certain | `sqli`, `injection` |
 | `sqli-boolean-blind` | Blind SQL Injection (Boolean-Based) | Boolean-based blind SQLi using a randomized boundary matrix with difflib-style page-similarity comparison, a multi-round/multi-factor logic battery (AND/OR oracle, alternating comparison operators, invalid-syntax probe), and WAF-adaptive payload mutation. Only reports 200-vs-200 differentials with a large body-size delta (rejects status-flip false positives) | High | Certain | `sqli`, `injection`, `heavy` |
-| `sqli-out-of-band` | SQL Injection (Out-of-Band) | Blind SQLi confirmed via out-of-band DBMS callbacks (`LOAD_FILE` / `xp_dirtree` / `UTL_HTTP`) to a per-payload OAST subdomain — an unforgeable hit proves execution | Critical | Certain | `sqli`, `injection`, `oast` |
+| `sqli-out-of-band` | SQL Injection (Out-of-Band) | Blind SQLi confirmed via out-of-band DBMS callbacks (`LOAD_FILE` / `xp_dirtree` / `UTL_HTTP`) to a per-payload OAST subdomain. A hit proves execution | Critical | Certain | `sqli`, `injection`, `oast` |
 
-### NoSQL Injection
+### NoSQL injection
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
 | `nosqli-error-based` | NoSQLi Error Based | NoSQL injection via error messages (MongoDB, CouchDB, Cassandra) | High | Tentative | `nosqli`, `injection` |
 | `nosqli-operator-injection` | NoSQL Operator Injection | MongoDB operator injection (`$ne`, `$gt`, `$regex`, `$where`) for auth bypass | High | Tentative | `nosqli`, `injection` |
 
-### Template Injection
+### Template injection
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -94,14 +102,14 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `ssti-detection` | SSTI Detection | Diff-based SSTI via Boolean Error-Based Blind technique | Info | Certain | `ssti`, `injection` |
 | `csti-detection` | Client-Side Template Injection | CSTI in AngularJS/Vue.js applications via literal reflection | Medium | Firm | `ssti`, `injection` |
 
-### File Inclusion
+### File inclusion
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
-| `lfi-generic` | LFI Generic | LFI via path traversal payloads; matches known OS file signatures | High | Certain | `lfi`, `injection` |
+| `lfi-generic` | LFI Generic | LFI via path traversal payloads. Matches known OS file signatures | High | Certain | `lfi`, `injection` |
 | `lfi-path-traversal` | LFI Path Traversal | Advanced LFI with null bytes, double encoding, Unicode bypass | High | Firm | `lfi`, `injection` |
 
-### Code Execution & Injection
+### Code execution & injection
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -110,7 +118,7 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `command-injection-oast` | OS Command Injection (Out-of-Band) | Blind OS command injection via DNS/HTTP OAST callbacks (classified distinctly from SSRF/XXE) | Critical | Certain | `rce`, `command-injection`, `oast` |
 | `command-injection-timing` | OS Command Injection (Time-Based) | Time-based blind OS command injection with delay-scaling confirmation across rounds | Critical | Tentative | `rce`, `command-injection`, `injection`, `heavy` |
 | `crlf-injection` | CRLF Injection | CRLF injection in HTTP headers via CR/LF character sequences | Medium | Firm | `injection` |
-| `xxe-generic` | XXE Generic | XML external entity injection in generic XML endpoints; includes blind / out-of-band detection via external- and parameter-entity DTDs referencing a unique OAST URL | Critical | Certain | `xxe`, `injection` |
+| `xxe-generic` | XXE Generic | XML external entity injection in generic XML endpoints. Includes blind / out-of-band detection via external- and parameter-entity DTDs referencing a unique OAST URL | Critical | Certain | `xxe`, `injection` |
 | `xpath-injection` | XPath Injection | XPath/XQuery injection detected via engine error signatures and a boolean oracle (e.g. `' or '1'='1`) | High | Firm | `xpath`, `injection` |
 | `insecure-deserialization` | Insecure Deserialization | Error-based detection for Java, PHP, Python, Ruby, and .NET deserialization | High | Firm | `injection` |
 | `input-behavior-probe` | Input Behavior Probe | Behavior change detection via header, path, debug param, and char probing | Info | Tentative | `injection` |
@@ -120,14 +128,14 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `text4shell-probe` | Text4Shell Probe | Apache Commons Text interpolation (CVE-2022-42889), confirmed by an OAST callback from a dns or url lookup | Critical | Certain | `java`, `rce`, `injection`, `oast`, `moderate` |
 | `struts-ognl-injection` | Struts OGNL Injection | Detects Apache Struts OGNL injection via Content-Type and parameter payloads | Critical | Firm | `java`, `rce`, `moderate` |
 | `response-header-injection` | HTTP Response Header Injection | Detects HTTP response header injection via CRLF in parameters | Medium | Certain | `crlf`, `injection`, `header`, `response-splitting`, `moderate` |
-| `ssi-injection` | Server-Side Includes (SSI) Injection | Injects a set/echo SSI directive whose value is emitted only when the server parses SSI, with the directive markup consumed — proving evaluation rather than reflection; also confirms `exec` out of band | High | Firm | `injection`, `ssi`, `rce`, `heavy` |
+| `ssi-injection` | Server-Side Includes (SSI) Injection | Injects a set/echo SSI directive whose value appears only when the server parses SSI and consumes the directive markup, which proves evaluation and not reflection. Also confirms `exec` out of band | High | Firm | `injection`, `ssi`, `rce`, `heavy` |
 | `esi-injection` | Edge Side Includes (ESI) Injection | Edge Side Includes injection, confirmed by an in-band ESI comment the edge removes or by an out-of-band include | Medium | Firm | `injection`, `esi`, `ssrf`, `moderate` |
 | `server-side-js-injection` | Server-Side JavaScript Injection | Server-side JavaScript (Node.js) code injection through `eval` / `Function` / `vm` / `$where`, confirmed via an OAST callback or a consistent busy-wait time differential | Critical | Firm | `injection`, `ssji`, `nodejs`, `rce`, `heavy` |
-| `smtp-header-injection` | SMTP Header Injection | CRLF injection into a mail header via an email-bearing parameter, confirmed by grafting a `Bcc` at a unique collaborator address the mailer resolves on delivery | Medium | Firm | `injection`, `smtp`, `crlf`, `email`, `heavy` |
-| `php2shell` | php2shell Multipart Parser Crash | Flags PHP hosts whose `multipart/form-data` parser crashes on deeply nested array keys (php2shell, CVE-2026-109618 / CVE-2026-109619). Confirmed when a nested-key probe makes the handler fail where a 42-byte multipart control succeeded; hosts advertising a patched release are skipped | Suspect | Tentative | `php`, `cve`, `rce`, `dos`, `intrusive` |
+| `smtp-header-injection` | SMTP Header Injection | CRLF injection into a mail header via an email-bearing parameter, confirmed by adding a `Bcc` at a unique collaborator address the mailer resolves on delivery | Medium | Firm | `injection`, `smtp`, `crlf`, `email`, `heavy` |
+| `php2shell` | php2shell Multipart Parser Crash | Flags PHP hosts whose `multipart/form-data` parser crashes on deeply nested array keys (php2shell, CVE-2026-109618 / CVE-2026-109619). Confirmed when a nested-key probe makes the handler fail where a 42-byte multipart control succeeded. Hosts advertising a patched release are skipped | Suspect | Tentative | `php`, `cve`, `rce`, `dos`, `intrusive` |
 | `redos-probe` | ReDoS Probe | Regular expressions that backtrack catastrophically: the added delay grows faster than the input in two rounds while same-length matching inputs stay fast | Suspect | Tentative | `dos`, `redos`, `intrusive`, `risk:high` |
 
-### SSRF & Out-of-Band (OAST)
+### SSRF & out-of-band (OAST)
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -136,7 +144,7 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `proxy-pingback` | Proxy Pingback | Open proxy/callback endpoints via OAST URL injection | High | Certain | `ssrf`, `injection` |
 | `ssrf-filter-bypass` | SSRF Filter Bypass (URL Parser Confusion) | SSRF that defeats URL allow/deny filters via parser confusion (`@`, `#`, backslash, embedded credentials) | High | Firm | `ssrf`, `injection`, `heavy` |
 | `ssrf-protocol-smuggling` | SSRF Protocol Smuggling (CRLF in URL) | SSRF via CRLF-in-URL protocol smuggling against fetchers that don't sanitize the target URL | High | Firm | `ssrf`, `injection`, `heavy` |
-| `routing-ssrf` | Routing-Based SSRF (Request-Line) | Routing-based SSRF from PortSwigger's "Cracking the Lens" — absolute-URI / `@` / `///` request-line targets with OAST + internal-marker confirmation | Info | Firm | `ssrf`, `proxy`, `routing`, `oast`, `heavy` |
+| `routing-ssrf` | Routing-Based SSRF (Request-Line) | Routing-based SSRF from PortSwigger's "Cracking the Lens". Uses absolute-URI / `@` / `///` request-line targets and confirms with OAST and an internal marker | Info | Firm | `ssrf`, `proxy`, `routing`, `oast`, `heavy` |
 | `upgrade-routing-ssrf` | WebSocket-Upgrade SSRF Filter Bypass | Routing SSRF that bypasses filters via a WebSocket `Upgrade`, confirmed by a with-vs-without differential | High | Tentative | `ssrf`, `proxy`, `websocket`, `heavy` |
 | `pdf-generation-injection` | PDF Generation Injection | Detects HTML/JS injection into server-side PDF generation endpoints for SSRF/file read | High | Firm | `ssrf`, `injection`, `moderate` |
 
@@ -147,7 +155,7 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `cors-misconfiguration` | CORS Misconfiguration | Permissive CORS policies (reflected origins, null origin, wildcard+credentials), plus a single-mutation trusted-origin probe gated on a negative control so a blanket reflector isn't re-reported | Low | Firm | `misconfiguration` |
 | `host-header-injection` | Host Header Injection | Host header injection via value reflection (password reset/cache poisoning) | Medium | Firm | `misconfiguration` |
 | `web-cache-poisoning` | Web Cache Poisoning | Cache poisoning via unkeyed header injection (`X-Forwarded-Host`, `X-Forwarded-Scheme`, `X-Host`, `X-Forwarded-Server`, `X-Original-Host`, `X-Forwarded-Prefix`) | High | Tentative | `misconfiguration` |
-| `cache-poisoned-dos` | Cache-Poisoned Denial of Service (CPDoS) | CPDoS via header-only HMO/HHO variants that make a shared cache store and replay an origin error; safe unique-buster oracle, never affects shared keys | Medium | Firm | `cache-poisoning`, `cpdos`, `dos` |
+| `cache-poisoned-dos` | Cache-Poisoned Denial of Service (CPDoS) | CPDoS via header-only HMO/HHO variants that make a shared cache store and replay an origin error. Tests with a unique cache-buster, so it never affects shared keys | Medium | Firm | `cache-poisoning`, `cpdos`, `dos` |
 | `unauth-service-exposure` | Unauthenticated Infrastructure Service Exposure | Unauthenticated Docker / Kubernetes / datastore APIs exposed over HTTP, confirmed by a service-specific structural signature and re-verified | Critical | Certain | `exposure`, `infrastructure`, `misconfiguration` |
 | `tls-protocol-cipher-audit` | TLS Protocol & Cipher Audit | Grades a host's TLS by directly negotiating deprecated protocols and weak cipher suites | Low | Certain | `tls`, `crypto`, `transport`, `misconfiguration` |
 | `cache-deception` | Web Cache Deception | Detects web cache deception via path confusion with static file extensions and delimiter-confusion variants | Medium | Tentative | `cache-poisoning`, `auth-bypass`, `moderate` |
@@ -159,7 +167,7 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `tls-cert-recon` | TLS Certificate Recon | Reads each host's live TLS certificate for recon: self-signed / private-CA certs and the subdomains and internal names in their SANs | Info | Certain | `recon`, `tls`, `certificate`, `fingerprint`, `light` |
 | `path-relative-stylesheet` | Path-Relative Stylesheet Import (PRSSI) | A page carrying a path-relative stylesheet that the server also serves at a path-info-confused URL without `X-Content-Type-Options: nosniff`, so attacker content can resolve as CSS | Low | Firm | `client-side`, `css-injection`, `prssi`, `moderate` |
 
-### Access Control
+### Access control
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -169,13 +177,13 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `idor-detection` | IDOR Detection | Missing authorization on object ID parameters via neighbor ID probing | High | Tentative | `auth-bypass` |
 | `mass-assignment` | Mass Assignment | Mass assignment via injecting privilege keys into JSON APIs | High | Firm | `auth-bypass` |
 | `open-redirect` | Open Redirect | Open redirect via injected external URL in Location/meta refresh, across a wide set of leading separators that catch blocklist-bypass redirect targets | Medium | Firm | `auth-bypass` |
-| `open-redirect-confusion` | Open Redirect via URL Parser Confusion | Open redirect reached through URL-parser-confusion payloads (`@`, backslash, embedded host) that slip past naive redirect validation | High | Firm | `open-redirect`, `ssrf`, `moderate` |
+| `open-redirect-confusion` | Open Redirect via URL Parser Confusion | Open redirect reached through URL-parser-confusion payloads (`@`, backslash, embedded host) that simple redirect validation misses | High | Firm | `open-redirect`, `ssrf`, `moderate` |
 | `session-fixation` | Session Fixation | Permissive session mechanism that adopts an attacker-supplied session ID across authentication | Medium | Firm | `session`, `auth`, `session-fixation` |
 | `authz-compare` | Cross-Session Authorization Compare | Compares responses across authenticated sessions to detect IDOR/BOLA | High | Firm | `idor`, `bola`, `auth-bypass`, `access-control`, `api-security`, `moderate` |
 | `bfla-detection` | BFLA Detection | Detects Broken Function-Level Authorization on privileged endpoints | High | Tentative | `auth-bypass`, `api-security`, `moderate` |
 | `idor-guid` | IDOR GUID Predictability | Detects predictable GUID patterns like UUIDv1 with extractable timestamps | Medium | Firm | `idor`, `auth-bypass`, `moderate` |
 
-### Path Analysis
+### Path analysis
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -186,7 +194,7 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `client-path-traversal-confirm` | Client-Side Path Traversal Confirm | Browser-confirms a URL-controlled value escaping a client-side request path prefix | Medium | Firm | `cspt`, `dom`, `browser`, `heavy` |
 | `cdn-object-traversal-listing` | CDN Object-Storage Traversal Listing | Detects bucket object enumeration via ..; path traversal on CDN-fronted object storage | High | Firm | `cloud`, `cloud-storage`, `path-traversal`, `info-disclosure`, `light` |
 
-### Differential & Behavior Detection
+### Differential & behavior detection
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -194,38 +202,38 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `suspect-transform` | Suspect Transform Detection | Expression evaluation, quote consumption, and unicode normalizations | Suspect | Firm | `detection` |
 | `backslash-transformation` | Backslash Transformation | Escape sequence interpretation, backslash consumption, character handling | Suspect | Firm | `detection` |
 | `internal-header-probe` | Internal Header Probe | Fuzzes custom/internal request headers advertised via Access-Control-Allow-Headers and reports value-dependent response changes | Suspect | Tentative | `cors`, `header`, `recon`, `ssrf`, `intrusive` |
-| `dependent-response` | Referer / User-Agent Dependent Response | Response content that varies on a spoofable `Referer` or `User-Agent` — ineffective gating, cloaking, or weak access control — with each variant re-sampled to rule out dynamic-content noise | Info | Firm | `recon`, `behavior`, `cloaking`, `moderate` |
+| `dependent-response` | Referer / User-Agent Dependent Response | Response content that varies on a spoofable `Referer` or `User-Agent`, which can mean ineffective gating, cloaking, or weak access control. Re-samples each variant to rule out dynamic content | Info | Firm | `recon`, `behavior`, `cloaking`, `moderate` |
 
-### Prototype Pollution
+### Prototype pollution
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
 | `prototype-pollution` | Prototype Pollution | Server-side prototype pollution via `__proto__` and `constructor.prototype` JSON injection | High | Firm | `javascript`, `injection` |
 | `client-prototype-pollution` | Client-Side Prototype Pollution | Client-side prototype pollution via JavaScript static analysis (source + gadget patterns) | Medium | Tentative | `javascript`, `injection` |
 
-### Race Conditions
+### Race conditions
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
 | `race-interference` | Race Interference Detection | Race conditions via parallel request analysis (input storage, cross-contamination, TOCTOU) | Medium | Firm | `injection` |
 
-### XML, JWT & HTTP Protocol
+### XML, JWT & HTTP protocol
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
 | `xml-saml-security` | XML SAML Security | XXE and DTD injection in SAML XML processing | High | Firm | `injection` |
-| `jwt-vulnerability` | JWT Vulnerability | JWT algorithm confusion (`none` algorithm, empty signature, RS256→HS256) | Critical | Certain | `injection` |
+| `jwt-vulnerability` | JWT Vulnerability | JWT algorithm confusion (`none` algorithm, empty signature, RS256 to HS256) | Critical | Certain | `injection` |
 | `http-request-smuggling` | HTTP Request Smuggling | CL.TE and TE.CL desync via conflicting Content-Length and Transfer-Encoding | Suspect | Tentative | `injection` |
-| `brotli-request-decoding-exposure` | Brotli Request Decoding Exposure | Flags servers that decode **Brotli request bodies** (`Content-Encoding: br`) — the attack surface of CVE-2026-111497 in Node.js, Bun, Envoy/Istio and libbrotli. Confirmed when the answer follows the *decoded* content and not the header, with decoy-encoding controls. **Never sends the crash trigger** | Info | Tentative | `brotli`, `cve`, `light` |
+| `brotli-request-decoding-exposure` | Brotli Request Decoding Exposure | Flags servers that decode **Brotli request bodies** (`Content-Encoding: br`), which CVE-2026-111497 affects in Node.js, Bun, Envoy/Istio and libbrotli. Confirmed when the answer follows the *decoded* content and not the header, with decoy-encoding controls. **Never sends the crash trigger** | Info | Tentative | `brotli`, `cve`, `light` |
 | `node2shell` | node2shell Brotli Decoder Version Probe | Request paths whose Brotli decoder lacks the CVE-2026-111497 fix, told apart by a stream only an unpatched decoder accepts | Suspect | Tentative | `brotli`, `cve`, `rce`, `intrusive` |
 
-### API & Endpoint Security
+### API & endpoint security
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
-| `graphql-scan` | GraphQL Security Scanner | Runs only against a confirmed GraphQL endpoint: introspection & schema exercise, exposed IDE/console (GraphiQL/Playground/Altair), error- and boolean-based SQLi, field-level authorization (IDOR/BOLA), reflected XSS in errors, uncapped query batching, and DoS via deeply-nested/aliased/circular queries. Endpoint discovery walks endpoint names over parent-path prefixes and nested `api`/version permutations | Medium | Certain | `graphql`, `injection`, `idor`, `bola`, `xss`, `dos`, `batching`, `console` |
-| `file-upload-scan` | File Upload Scanner | File upload bypass (extension, null byte, magic bytes, SVG XXE, HTML XSS); a PHP web shell is confirmed by an arithmetic execution marker that proves evaluation, not mere storage | High | Certain | `injection` |
-| `default-credentials` | Default Credentials | Login endpoints tested with common credential pairs; CAPTCHA/lockout aware | High | Certain | `auth-bypass` |
+| `graphql-scan` | GraphQL Security Scanner | Runs only against a confirmed GraphQL endpoint. Checks introspection and schema, exposed IDE/console (GraphiQL/Playground/Altair), error- and boolean-based SQLi, field-level authorization (IDOR/BOLA), reflected XSS in errors, uncapped query batching, and DoS via deeply-nested/aliased/circular queries. Endpoint discovery tries endpoint names over parent-path prefixes and nested `api`/version permutations | Medium | Certain | `graphql`, `injection`, `idor`, `bola`, `xss`, `dos`, `batching`, `console` |
+| `file-upload-scan` | File Upload Scanner | File upload bypass (extension, null byte, magic bytes, SVG XXE, HTML XSS). An arithmetic execution marker confirms a PHP web shell, which proves evaluation and not only storage | High | Certain | `injection` |
+| `default-credentials` | Default Credentials | Login endpoints tested with common credential pairs. Detects CAPTCHA and lockout | High | Certain | `auth-bypass` |
 | `sensitive-file-discovery` | Sensitive File Discovery | ~25 marker-based sensitive files and ~1,350 generic paths (.env, .git, logs) | Medium | Tentative | `info-disclosure` |
 | `jsonp-callback` | JSONP Callback Injection | JSONP endpoints via callback injection enabling cross-origin data theft | Medium | Firm | `injection` |
 | `grpc-surface-audit` | gRPC-Web Surface Audit | gRPC-Web (HTTP/1.1) endpoints with missing authorization and exposed reflection/health services | High | Firm | `grpc`, `api`, `authorization`, `heavy` |
@@ -237,7 +245,7 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `ws-cswsh` | WebSocket CSWSH | Tests for Cross-Site WebSocket Hijacking via insufficient origin validation | Medium | Firm | `csrf`, `session`, `moderate` |
 | `ws-injection` | WebSocket Injection | Tests for injection vulnerabilities in parameters forwarded to WebSocket message processing | Medium | Firm | `injection`, `xss`, `moderate` |
 
-### Proxy & Utility
+### Proxy & utility
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -246,20 +254,20 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `backup-file-discovery` | Backup File Discovery | Exposed backup archives derived from hostname and year variants | Medium | Tentative | `sensitive-file`, `moderate` |
 | `angular-template-injection` | Angular Template Injection | Angular template injection via expression evaluation | High | Firm | `angular`, `injection`, `ssti` |
 
-### SQL Injection (Time-Based)
+### SQL injection (time-based)
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
-| `sqli-time-blind` | Blind SQL Injection (Time-Based) | Time-based blind SQLi with a per-target statistical delay threshold and multi-round confirmation that the delay scales with the injected sleep value (rejects fixed/jitter delays); prioritizes payloads by any DBMS identified for the host | Suspect | Tentative | `injection`, `sqli`, `heavy` |
+| `sqli-time-blind` | Blind SQL Injection (Time-Based) | Time-based blind SQLi with a per-target statistical delay threshold. Confirms over several rounds that the delay scales with the injected sleep value (rejects fixed/jitter delays). Tries payloads for the DBMS identified on the host first | Suspect | Tentative | `injection`, `sqli`, `heavy` |
 
-### SSRF & SSTI (Blind)
+### SSRF & SSTI (blind)
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
 | `ssrf-blind` | Blind SSRF Detection | Blind SSRF via OAST callbacks | High | Firm | `ssrf`, `injection`, `heavy` |
-| `ssti-blind` | Blind SSTI | Blind SSTI via OAST callbacks and time-delay payloads; JVM template stacks are confirmed with a pure-JVM DNS/URL callback that needs no shell on the target | Critical | Firm | `injection`, `ssti`, `heavy` |
+| `ssti-blind` | Blind SSTI | Blind SSTI via OAST callbacks and time-delay payloads. Confirms JVM template stacks with a pure-JVM DNS/URL callback that needs no shell on the target | Critical | Firm | `injection`, `ssti`, `heavy` |
 
-### Framework Security
+### Framework security
 
 #### Next.js
 
@@ -274,7 +282,7 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `fastify-hono-probe` | Fastify/Hono Probe | Detects exposed Fastify and Hono framework endpoints | Medium | Firm | `nodejs`, `misconfiguration`, `light` |
 | `metaframework-probe` | Metaframework Probe | Detects exposed Remix, Astro, and SvelteKit internal files and endpoints | Low | Firm | `javascript`, `misconfiguration`, `light` |
 | `nextjs-chunk-audit` | Next.js Static Chunk Audit | Fetches Next.js static JS chunks and extracts routes, domains, and embedded secrets | Info | Certain | `nextjs`, `javascript`, `intel`, `info-disclosure`, `medium`, `light` |
-| `react-rsc-rce` | React Server Components RCE | The React Flight server-action decoder RCE (CVE-2025-55182 / CVE-2025-66478) — a crafted colon-delimited object reference makes the decoder dereference a missing property, surfacing as a Next.js error digest while a well-formed control request does not | Critical | Firm | `nextjs`, `react`, `rce`, `deserialization`, `heavy` |
+| `react-rsc-rce` | React Server Components RCE | The React Flight server-action decoder RCE (CVE-2025-55182 / CVE-2025-66478). A crafted colon-delimited object reference makes the decoder dereference a missing property. This causes a Next.js error digest, which a well-formed control request does not | Critical | Firm | `nextjs`, `react`, `rce`, `deserialization`, `heavy` |
 
 #### Spring / Java
 
@@ -364,7 +372,7 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 | `firebase-rtdb-exposure` | Firebase RTDB Exposure | Publicly readable Realtime Database | Medium | Certain | `firebase` |
 | `firebase-storage-exposure` | Firebase Storage Exposure | Publicly accessible Cloud Storage buckets | High | Certain | `firebase`, `cloud` |
 
-#### Cloud Infrastructure
+#### Cloud infrastructure
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -390,7 +398,7 @@ Active modules send modified requests to detect vulnerabilities via fuzzing, inj
 
 #### Adobe Experience Manager (AEM)
 
-Every module gates on a confirmed AEM instance (`passive-aem-fingerprint`), is detection-only, and confirms across multiple rounds.
+Every module runs only on a confirmed AEM instance (`passive-aem-fingerprint`), only detects, and confirms across multiple rounds.
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -401,28 +409,28 @@ Every module gates on a confirmed AEM instance (`passive-aem-fingerprint`), is d
 | `aem-default-credentials` | AEM Default Credentials | AEM default and demo-account credentials on the Granite login and Felix Web Console | High | Certain | `aem`, `adobe`, `default-credentials`, `cms` |
 | `aem-cloudsettings-injection` | AEM Cloud Settings Node Write / EL Injection | BulkImportConfigServlet pre-auth node write (CVE-2025-54246) and the EL injection it enables (CVE-2025-54247/54248), proven with a benign marker / `7*7` read-back | Critical | Firm | `aem`, `adobe`, `el-injection`, `rce`, `cms` |
 | `aem-xss` | AEM Reflected XSS | Reflected XSS in AEM-specific sinks (childlist selector, CRXDE setPreferences, DAM merge-metadata, WCM contentfinder) with headless popup confirmation | High | Firm | `aem`, `adobe`, `xss`, `cms` |
-| `aem-ssrf` | AEM SSRF-Capable Proxy Servlet Exposure | Reachable AEM proxy/fetch servlets known for SSRF (ContentInsight proxy, opensocial/shindig, SalesforceSecretServlet, accesstoken/verify) — surface detection, no OAST fired | Medium | Tentative | `aem`, `adobe`, `ssrf`, `cms` |
+| `aem-ssrf` | AEM SSRF-Capable Proxy Servlet Exposure | Reachable AEM proxy/fetch servlets known for SSRF (ContentInsight proxy, opensocial/shindig, SalesforceSecretServlet, accesstoken/verify). Checks only that they are reachable and fires no OAST | Medium | Tentative | `aem`, `adobe`, `ssrf`, `cms` |
 | `aem-oob-injection` | AEM Blind SSRF / XXE (Out-of-Band) | Out-of-band probes for the AccessTokenServlet full-read SSRF (CVE-2025-54249) and CRX Package Manager blind XXE (CVE-2025-54251), confirmed by collaborator callback | High | Firm | `aem`, `adobe`, `ssrf`, `xxe`, `oob`, `cms` |
 | `aem-xxe` | AEM Adaptive Forms XXE | XML external-entity processing in Adaptive Forms `guideContainer` internalsubmit (CVE-2019-8086) via an exploit-free internal-entity expansion proof | High | Firm | `aem`, `adobe`, `xxe`, `cms` |
-| `aem-rce-surface` | AEM RCE-Capable Surface Exposure | Exposed AEM code-execution surfaces (Groovy Console, ACS Fiddle, Forms GetDocumentServlet, WebDAV PUT) — detection only, no exec/write payload sent | Critical | Firm | `aem`, `adobe`, `rce`, `cms` |
+| `aem-rce-surface` | AEM RCE-Capable Surface Exposure | Exposed AEM endpoints that can execute code (Groovy Console, ACS Fiddle, Forms GetDocumentServlet, WebDAV PUT). Detection only, with no exec/write payload sent | Critical | Firm | `aem`, `adobe`, `rce`, `cms` |
 
-#### SaaS Platforms (Salesforce / ServiceNow / Power Pages)
+#### SaaS platforms (Salesforce / ServiceNow / Power Pages)
 
-Each family gates on a live per-vendor fingerprint, pairs a catch-all negative control with the positive, and confirms across multiple rounds.
+Each family runs only on a live per-vendor fingerprint, pairs a catch-all negative control with the positive, and confirms across multiple rounds.
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
-| `salesforce-aura-object-exposure` | Salesforce Aura Guest Object Enumeration | An Experience Cloud Guest user can invoke the Aura `getConfigData` action and enumerate accessible SObjects (incl. custom `__c`) — an over-permissive Guest profile | Medium | Firm | `salesforce`, `aura`, `lightning`, `info-disclosure` |
+| `salesforce-aura-object-exposure` | Salesforce Aura Guest Object Enumeration | An Experience Cloud Guest user can call the Aura `getConfigData` action and enumerate accessible SObjects (incl. custom `__c`), because the Guest profile is too permissive | Medium | Firm | `salesforce`, `aura`, `lightning`, `info-disclosure` |
 | `salesforce-aura-record-exposure` | Salesforce Aura Guest Record Exposure | Unauthenticated read of SObject records (User, Contact, Case, Lead, custom `__c`) through the Aura `getItems` action | High | Certain | `salesforce`, `aura`, `lightning`, `idor`, `info-disclosure` |
-| `salesforce-aura-apex-execution` | Salesforce Aura Guest Apex Execution | An unauthenticated Guest user can invoke `@AuraEnabled` Apex via `ApexActionController.execute` — the pivot for guest-driven SSRF, DML, and exfiltration | High | Firm | `salesforce`, `aura`, `lightning`, `apex`, `ssrf` |
+| `salesforce-aura-apex-execution` | Salesforce Aura Guest Apex Execution | An unauthenticated Guest user can call `@AuraEnabled` Apex via `ApexActionController.execute`, which allows guest-driven SSRF, DML, and exfiltration | High | Firm | `salesforce`, `aura`, `lightning`, `apex`, `ssrf` |
 | `salesforce-lightning-debug-mode` | Salesforce Lightning Debug Mode Enabled | A Lightning/Experience Cloud site served in an Aura debug mode (`PRODDEBUG`/`DEV`/`JSTESTDEBUG`) leaking un-minified code and backend stacktraces | Medium | Firm | `salesforce`, `aura`, `lightning`, `debug`, `info-disclosure` |
 | `servicenow-widget-data-exposure` | ServiceNow Public Widget Data Exposure | Unauthenticated read of arbitrary ServiceNow tables (`sys_user`, `incident`, `cmdb_ci`, attachments, OAuth) via the public Simple/Unordered List widgets | High | Certain | `servicenow`, `idor`, `info-disclosure`, `api` |
-| `servicenow-kb-widget-exposure` | ServiceNow Knowledge Base Widget Exposure | Unauthenticated read of KB article contents via the public KB Article Page widget (not covered by the 2023 ACL hardening — KB access is gated by User Criteria, not ACLs) | High | Certain | `servicenow`, `idor`, `info-disclosure`, `api` |
+| `servicenow-kb-widget-exposure` | ServiceNow Knowledge Base Widget Exposure | Unauthenticated read of KB article contents via the public KB Article Page widget. The 2023 ACL hardening does not cover it, because User Criteria control KB access, not ACLs | High | Certain | `servicenow`, `idor`, `info-disclosure`, `api` |
 | `powerpages-dataverse-exposure` | Power Pages Dataverse Web API Data Exposure | Unauthenticated read of Microsoft Dataverse tables (contacts, accounts, leads, cases, custom) via a Power Pages portal's `/_api/` Web API | High | Certain | `powerpages`, `dataverse`, `idor`, `info-disclosure`, `api` |
 
 #### Model Context Protocol (MCP)
 
-Audited against OWASP; every active probe gates on a reachable MCP endpoint (`passive-mcp-endpoint-detect`).
+Vigolium audits MCP servers against OWASP guidance. Every active probe runs only on a reachable MCP endpoint (`passive-mcp-endpoint-detect`).
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -440,9 +448,9 @@ Audited against OWASP; every active probe gates on a reachable MCP endpoint (`pa
 
 ---
 
-## Passive Modules (119)
+## Passive modules (119)
 
-Passive modules analyze existing request/response pairs without sending new traffic.
+Passive modules analyze existing request/response pairs and send no traffic.
 
 ### XSS
 
@@ -454,7 +462,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `client-path-taint` | Client-Side Path Traversal (taint candidate) | URL-controlled source flowing into a client-side request path | Low | Firm | `cspt`, `dom`, `javascript`, `light` |
 | `dom-xss-taint` | DOM XSS (taint analysis) | Reports DOM XSS where a controllable source provably flows into a dangerous sink | Low | Firm | `xss`, `dom`, `taint` |
 
-### Authentication & Session
+### Authentication & session
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -463,7 +471,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `cookie-security-detect` | Cookie Security Detect | Insecure cookie attributes (missing Secure, HttpOnly, SameSite) | Low | Certain | `session`, `auth` |
 | `password-autocomplete-detect` | Password Autocomplete | Password fields without `autocomplete="off"` | Info | Certain | `session`, `auth` |
 
-### Injection Signals
+### Injection signals
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -473,7 +481,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `base64-data-detect` | Base64 Data Detect | Interesting base64 data (JSON, PHP objects, URLs, Java objects) in requests/responses | Info | Tentative | `injection` |
 | `csv-formula-injection` | CSV / Formula Injection | CSV and XLSX exports with cells a spreadsheet evaluates as formulas | Suspect | Tentative | `injection`, `csv-injection`, `light` |
 
-### Information Disclosure
+### Information disclosure
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -488,17 +496,17 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `api-pagination-leak` | API Pagination Leak | Detects API pagination metadata that reveals total record counts | Info | Tentative | `api`, `info-disclosure`, `light` |
 | `directory-listing-detect` | Directory Listing Detect | Passively detects directory listing exposure in HTTP responses | Low | Firm | `info-disclosure`, `misconfiguration`, `directory-listing`, `light` |
 | `software-version-header` | Software Version Header | Detects HTTP headers that disclose specific software version strings | Info | Certain | `fingerprint`, `info-disclosure`, `light` |
-| `php2shell-version` | php2shell Unpatched PHP Version | Flags an `X-Powered-By` / `Server` header naming a PHP 8.2–8.5 release below that branch's php2shell fix (8.2.35, 8.3.36, 8.4.27, 8.5.12). Version-only — a distribution backport can patch an older-numbered build | Info | Tentative | `php`, `cve`, `outdated-component`, `light` |
+| `php2shell-version` | php2shell Unpatched PHP Version | Flags an `X-Powered-By` / `Server` header naming a PHP release in the 8.2, 8.3, 8.4 or 8.5 branch below that branch's php2shell fix (8.2.35, 8.3.36, 8.4.27, 8.5.12). Checks only the version. A distribution backport can patch an older-numbered build | Info | Tentative | `php`, `cve`, `outdated-component`, `light` |
 | `subdomain-harvest` | Subdomain Harvest | Collects in-scope subdomains referenced in HTML/JS responses for recon | Info | Certain | `recon`, `subdomain`, `fingerprint`, `light` |
 
-### Source & Supply-Chain Analysis
+### Source & supply-chain analysis
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
-| `js-beautify` | JavaScript Beautifier | Unminifies and unpacks bundled first-party JS into readable, module-annotated source (embedded jstangle/webcrack, no `eval`); rewrites the stored JS record so downstream analysis reads clean source | Info | Certain | `javascript`, `beautify`, `deobfuscation`, `source-analysis` |
+| `js-beautify` | JavaScript Beautifier | Unminifies and unpacks bundled first-party JS into readable, module-annotated source (embedded jstangle/webcrack, no `eval`). Rewrites the stored JS record so later analysis reads clean source | Info | Certain | `javascript`, `beautify`, `deobfuscation`, `source-analysis` |
 | `dependency-confusion` | Dependency Confusion Candidate | Flags scoped npm package names referenced in first-party JS that are left unclaimed (404) on the public registry | Suspect | Tentative | `dependency-confusion`, `supply-chain`, `source-analysis`, `npm` |
 
-### Security Headers & Configuration
+### Security headers & configuration
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -506,7 +514,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `mixed-content-detect` | Mixed Content Detect | HTTP resources loaded on HTTPS pages (src, href, action attributes) | Low | Certain | `header-security` |
 | `clickjacking-detect` | Clickjacking (UI Redress) | Detects framable pages with sensitive/interactive content vulnerable to clickjacking | Medium | Firm | `clickjacking`, `ui-redress`, `header-security`, `misconfiguration`, `light` |
 
-### CORS & Redirect
+### CORS & redirect
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -515,7 +523,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `oauth-facebook-detect` | Facebook OAuth Detect | Facebook OAuth redirect parameters for OAuth flow analysis | Info | Firm | `cors` |
 | `reverse-tabnabbing-detect` | Reverse Tabnabbing | `target=_blank` links to cross-origin URLs missing `rel=noopener` | Low | Firm | `client-side`, `tabnabbing`, `html` |
 
-### Access Control
+### Access control
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -529,18 +537,18 @@ Passive modules analyze existing request/response pairs without sending new traf
 |---|---|---|---|---|---|
 | `crypto-weakness-detect` | Cryptographic Weakness | PHP magic hashes, weak MD5/SHA1, padding oracle errors, unprotected encrypted cookies | Medium | Tentative | `crypto` |
 
-### Anomaly Detection
+### Anomaly detection
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
-| `anomaly-ranking` | Anomaly Ranking | Statistical anomaly detection across per-host response batches; updates risk_score | Suspect | Tentative | `detection` |
-| `surface-scoring` | Attack Surface Scoring | Deterministic attack-surface score (0-100, weighted by what to open first); writes `surface_score`, `surface_reasons` and the host's `technology` stack onto every record | Info | Certain | `detection`, `recon` |
+| `anomaly-ranking` | Anomaly Ranking | Statistical anomaly detection across per-host response batches. Updates risk_score | Suspect | Tentative | `detection` |
+| `surface-scoring` | Attack Surface Scoring | Scores each record from 0 to 100 by what to open first. Writes `surface_score`, `surface_reasons` and the host's `technology` stack onto every record | Info | Certain | `detection`, `recon` |
 
 <Note>
-  **`surface-scoring` writes columns, not findings.** It produces `http_records.surface_score` - an absolute, reproducible score you can rank a large sweep by, with `surface_reasons` saying why - and flushes each host's detected stack into `http_records.technology`. Contrast `anomaly-ranking`, whose `risk_score` is a *rank within the batch a record was flushed alongside*, so it answers "is this unusual here" rather than "is this worth attacking". See [Probe → Attack-surface scoring](/native-scan/phases/probe#attack-surface-scoring).
+  **`surface-scoring` writes columns, not findings.** It produces `http_records.surface_score`, an absolute, reproducible score you can rank a large sweep by. `surface_reasons` says why. It also writes each host's detected stack into `http_records.technology`. `anomaly-ranking` is different: its `risk_score` is a *rank within the batch a record was flushed with*. It answers "is this unusual here", not "is this worth attacking". See [Probe: attack-surface scoring](/native-scan/phases/probe#attack-surface-scoring).
 </Note>
 
-### JS Framework Security (Runtime Analysis)
+### JS framework security (runtime analysis)
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -552,7 +560,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `client-auth-guard` | Client Auth Guard Check | Client-only auth guards (useEffect redirects) without server-side enforcement | Info | Tentative | `javascript` |
 | `cache-data-leak` | Cache Data Leak | `getStaticProps`/force-static with auth, `unstable_cache` without user-scoped keys | Medium | Tentative | `javascript` |
 
-### JS Framework Security (Source Analysis)
+### JS framework security (source analysis)
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -561,7 +569,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `env-secret-exposure` | Environment Secret Exposure | Secrets in `NEXT_PUBLIC_`, `VITE_`, `REACT_APP_` public env vars; served `.env` files | Medium | Tentative | `javascript` |
 | `build-misconfig-detect` | Build Misconfiguration | Prod sourcemaps, dev mode in production, SVG XSS risk, broad image `remotePatterns` | High | Firm | `javascript` |
 
-### Framework Fingerprinting
+### Framework fingerprinting
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -589,7 +597,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `baas-endpoint-fingerprint` | BaaS Endpoint Fingerprint | Identifies third-party backend / identity / serverless providers referenced in responses | Info | Certain | `recon`, `baas`, `fingerprint`, `light` |
 | `dashboard-fingerprint` | Third-Party Dashboard Detected | Recognises self-hosted dashboards, admin consoles and developer tools (Grafana, Airflow, GitLab, Jenkins, Ollama, ...) in observed responses | Info | Firm | `dashboard`, `fingerprint`, `discovery`, `info` |
 
-### API & Protocol Analysis
+### API & protocol analysis
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -605,7 +613,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `graphql-fingerprint` | GraphQL Endpoint Fingerprint | Identifies GraphQL endpoints from request paths and response body markers | Info | Certain | `graphql`, `api`, `fingerprint`, `light` |
 | `graphql-error-leak` | GraphQL Error Leak | Detects verbose GraphQL errors exposing schema and resolver details | Medium | Firm | `graphql`, `info-disclosure`, `light` |
 
-### Security Headers & Policy
+### Security headers & policy
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -625,7 +633,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `cloud-signed-url-leak` | Cloud Signed URL Leak | Cloud signed URLs with excessive permissions or long expiry | Medium | Firm | `cloud`, `info-disclosure` |
 | `cloud-storage-url-harvest` | Cloud Storage URL Harvester | Harvests object-storage/CDN object URLs from page bodies and queues them for traversal probing | Info | Certain | `cloud`, `cloud-storage`, `discovery`, `passive`, `light` |
 
-### CMS Detection
+### CMS detection
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -633,7 +641,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `joomla-api-detect` | Joomla API Detect | Detects Joomla API endpoints and versions | Low | Certain | `joomla`, `api` |
 | `wp-rest-api-detect` | WordPress REST API Detect | Detects WordPress REST API endpoints | Low | Certain | `wordpress`, `api` |
 
-### Advanced JS Framework Analysis
+### Advanced JS framework analysis
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
@@ -649,7 +657,7 @@ Passive modules analyze existing request/response pairs without sending new traf
 | `wasm-module-detect` | WebAssembly Module Detect | Detects WebAssembly module loading | Info | Certain | `javascript` |
 | `postmessage-handler-detect` | JavaScript postMessage Handler Detected | Detects window postMessage handlers and wildcard-origin sends in JS | Info | Firm | `postmessage`, `dom`, `javascript`, `light` |
 
-### Session & Authentication (Passive)
+### Session & authentication (passive)
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|

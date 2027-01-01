@@ -1,10 +1,10 @@
 ---
-title: "Vigolium API Reference, Ingestion"
+title: "Ingestion API reference"
 description: "Import HTTP request/response data into the database for scanning via URLs, curl commands, HAR, OpenAPI, and more."
 icon: "upload"
 ---
 
-## POST /api/ingest-http, Ingest HTTP Data
+## POST /api/ingest-http, Ingest HTTP data
 
 Import HTTP request/response data into the database for scanning. Supports multiple input formats.
 
@@ -18,7 +18,7 @@ Import HTTP request/response data into the database for scanning. Supports multi
 
 ### Declaring the pushing tool
 
-Records ingested through this endpoint are stored with `source: "ingest-server"` by default — the same label every HTTP client shares. A client can name itself instead, so its traffic stays distinguishable later:
+By default Vigolium stores records from this endpoint with `source: "ingest-server"`, the same label for every HTTP client. A client can name itself so you can tell its traffic apart later:
 
 ```bash
 curl -s -X POST http://localhost:9002/api/ingest-http \
@@ -27,7 +27,7 @@ curl -s -X POST http://localhost:9002/api/ingest-http \
   -d '{"input_mode": "url", "content": "https://example.com/api/users?id=1"}' | jq .
 ```
 
-Accepted values are `burp` and `caido` — the same labels the [live bridge](/server-mode/running-the-server#live-proxy-bridge) writes, so one `?source=caido` filter covers traffic that arrived either by Vigolium pulling over the bridge or by the plugin pushing here. The Vigolium [Burp extension](/getting-started/burp-suite) and [Caido plugin](/getting-started/caido-plugin) set it automatically.
+Accepted values are `burp` and `caido`. The same labels the [live bridge](/server-mode/running-the-server#live-proxy-bridge) writes, so one `?source=caido` filter covers traffic that arrived either by Vigolium pulling over the bridge or by the plugin pushing here. The Vigolium [Burp extension](/getting-started/burp-suite) and [Caido plugin](/getting-started/caido-plugin) set it automatically.
 
 The list is a closed **allowlist**, not a passthrough, and anything else falls back to `ingest-server`. `source` is not only a display label: it decides which rows scan-on-receive feeds back into a running scan, so a client free to claim `scanner` could silently exclude its own traffic from the scan it just asked for.
 
@@ -176,15 +176,15 @@ curl -s -X POST http://localhost:9002/api/ingest-http \
 }
 ```
 
-## POST /api/burp/sitemap/snapshot, Ingest a Burp Site Map Snapshot
+## POST /api/burp/sitemap/snapshot, Ingest a Burp site map snapshot
 
-Uploads a chunk of a Burp Suite **Target Site map** snapshot into the database. This is the endpoint the companion [`burp-vigolium`](https://github.com/vigolium/burp-vigolium) extension calls when you snapshot your Target Site map (`Ctrl+Alt+S` or periodic snapshots). Snapshots are **chunked** (a single site map is split across sequential requests), **incremental** within a Burp session, and **idempotent** on the server — unchanged records are never duplicated.
+Uploads a chunk of a Burp Suite **Target Site map** snapshot into the database. This is the endpoint the companion [`burp-vigolium`](https://github.com/vigolium/burp-vigolium) extension calls when you snapshot your Target Site map (`Ctrl+Alt+S` or periodic snapshots). Snapshots are **chunked** (a single site map is split across sequential requests), **incremental** within a Burp session, and **idempotent** on the server. Unchanged records are never duplicated.
 
 **Headers:**
 
 | Header            | Required | Description                                                        |
 |-------------------|----------|--------------------------------------------------------------------|
-| `Authorization`   | Yes      | `Bearer <token>` — requires **operator** (or admin) role          |
+| `Authorization`   | Yes      | `Bearer <token>`, requires **operator** (or admin) role          |
 | `Content-Type`    | Yes      | Must be `application/json`                                         |
 | `X-Project-UUID`  | No       | Project UUID to scope the imported records. Falls back to the default project if omitted. |
 
@@ -202,7 +202,7 @@ Each entry in `records`:
 
 | Field                   | Type   | Required | Description                                                        |
 |-------------------------|--------|----------|--------------------------------------------------------------------|
-| `url`                   | string | No       | Absolute URL — supplies the scheme and host the raw request lacks |
+| `url`                   | string | No       | Absolute URL, supplies the scheme and host the raw request lacks |
 | `request_base64`        | string | Yes      | Base64-encoded raw HTTP request                                   |
 | `response_base64`       | string | No       | Base64-encoded raw HTTP response, when Burp captured one          |
 | `identity_fingerprint`  | string | No       | Extension-computed request-identity hash (drives dedup)          |

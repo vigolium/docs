@@ -1,25 +1,25 @@
 ---
 title: "Using Vigolium with Caido"
-description: "Install the Vigolium Caido plugin, forward proxy traffic into a running Vigolium server, launch native and agentic scans from Caido, and use the bidirectional live bridge to sync traffic in both directions."
+description: "Install the Vigolium Caido plugin, forward proxy traffic to a running Vigolium server, start native and agentic scans from Caido, and sync traffic in both directions with the live bridge."
 icon: "plug"
 ---
 
-The **Vigolium Caido plugin** turns Caido into a front-end for your Vigolium server. As you browse, requests and responses are forwarded to Vigolium, native and agentic scans are launched straight from Caido's context menus and command palette, and findings stream back into both Caido and the [Web UI](/getting-started/web-ui) because everything is stored in the same Vigolium database.
+The **Vigolium Caido plugin** connects Caido to your Vigolium server. As you browse, it forwards requests and responses to Vigolium. You start native and agentic scans from Caido's context menus and command palette. Findings appear in both Caido and the [Web UI](/getting-started/web-ui) because both read the same Vigolium database.
 
-The plugin does **not** run the scanner inside Caido. It forwards traffic to the Vigolium server and polls it for findings, so scans use your Vigolium server resources and keep running even after Caido is closed.
+The plugin does **not** run the scanner inside Caido. It forwards traffic to the Vigolium server and polls it for findings. Scans use the server's resources and keep running after you close Caido.
 
-It is the Caido counterpart to the [Burp Suite extension](/getting-started/burp-suite) and speaks the **same bridge protocol**, so every vigolium command that takes `--burp-bridge-url` works against Caido with no CLI changes. Vigolium also accepts **`--caido-bridge-url`** as an alias for the same flag — either spelling works on every command and both resolve to the same value.
+It is the Caido counterpart to the [Burp Suite extension](/getting-started/burp-suite) and uses the **same bridge protocol**, so every vigolium command that takes `--burp-bridge-url` works with Caido. Vigolium also accepts **`--caido-bridge-url`** as an alias for the same flag on every command.
 
-<Frame caption="Findings tab in Caido — filterable findings, request/response evidence, and Copy as Markdown">
+<Frame caption="Findings tab in Caido, filterable findings, request/response evidence, and Copy as Markdown">
   <img src="/images/caido-plugin/vigolium-caido-plugin-2.png" alt="Vigolium Caido plugin Findings tab showing findings, severity filters, and request and response evidence" />
 </Frame>
 
 ## Download the plugin
 
-The plugin is distributed as a pre-built package from the dedicated repository:
+The dedicated repository distributes the plugin as a pre-built package:
 
 <Card title="Vigolium Caido plugin" icon="github" href="https://github.com/vigolium/caido-vigolium">
-  Grab the latest **`caido-vigolium.zip`** and browse the source at
+  Get the latest **`caido-vigolium.zip`** and browse the source at
   [github.com/vigolium/caido-vigolium](https://github.com/vigolium/caido-vigolium).
 </Card>
 
@@ -33,7 +33,7 @@ pnpm build          # → ./caido-vigolium.zip (and dist/plugin_package.zip)
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Bridge traffic is labelled by vendor (`source: caido`) from **Vigolium v0.3.12** onward. Detection is wire-only with no fallback probe, so an older Vigolium reads every bridge record as `burp` — silently. Rows imported from Caido before that release stay labelled `burp` and cannot be reclassified after the fact.
+  Since **Vigolium v0.3.12**, bridge traffic carries a vendor label (`source: caido`). An older Vigolium reads every bridge record as `burp` and gives no warning. Rows imported from Caido before that release stay labelled `burp`, and you cannot reclassify them.
 </Callout>
 
 ## Install and connect
@@ -58,25 +58,25 @@ pnpm build          # → ./caido-vigolium.zip (and dist/plugin_package.zip)
     ```
   </Step>
   <Step title="Load the package into Caido">
-    In Caido, go to **Plugins → Install Package → From File** and choose the downloaded `caido-vigolium.zip`. A **Vigolium** entry appears in the sidebar.
+    In Caido, go to **Plugins > Install Package > From File** and choose the downloaded `caido-vigolium.zip`. A **Vigolium** entry appears in the sidebar.
 
-    A frontend plugin is enabled **per user**: check that both *Vigolium* and *Vigolium Backend* are ticked under **Plugins → Installed**, then reload the window — the frontend script is only evaluated on a full page load.
+    Caido enables frontend plugins **per user**. Check that both *Vigolium* and *Vigolium Backend* are ticked under **Plugins > Installed**, then reload the window. Caido only evaluates the frontend script on a full page load.
   </Step>
   <Step title="Point it at your server">
-    Open **Vigolium → Settings**, enter the **Server URL** (default `http://127.0.0.1:9002`) and **API key**, then select **Test connection** to confirm the server is reachable. Both values are stored in the plugin's own database in Caido Data.
+    Open **Vigolium > Settings**, enter the **Server URL** (default `http://127.0.0.1:9002`) and **API key**, then select **Test connection** to confirm the server is reachable. Both values are stored in the plugin's own database in Caido Data.
   </Step>
   <Step title="Send traffic">
-    Use a context-menu action, a keyboard shortcut, or the command palette to dispatch traffic. Findings stream into the **Findings** tab and the Web UI as they are produced.
+    Use a context-menu action, a keyboard shortcut, or the command palette to send traffic. Findings appear in the **Findings** tab and the Web UI as Vigolium produces them.
   </Step>
 </Steps>
 
-<Frame caption="Settings tab — server connection, scan options, request statistics, and the shortcut reference">
+<Frame caption="Settings tab, server connection, scan options, request statistics, and the shortcut reference">
   <img src="/images/caido-plugin/vigolium-caido-plugin-4.png" alt="Vigolium Caido plugin Settings tab for server connection, scan options, request statistics, and keyboard shortcuts" />
 </Frame>
 
 ## Three dispatch workflows
 
-Right-click a request in **Search**, **Sitemap**, **Replay**, or either message pane — the actions are available directly, without opening a nested menu:
+Right-click a request in **Search**, **Sitemap**, **Replay**, or either message pane. The actions are at the top level of the menu:
 
 | Action | macOS | Windows / Linux | What it does |
 |--------|-------|-----------------|--------------|
@@ -86,21 +86,21 @@ Right-click a request in **Search**, **Sitemap**, **Replay**, or either message 
 
 Every action is also a command: open the palette with `⌘K` / `Ctrl+K` and search for **Vigolium**.
 
-Vigolium preserves headers, cookies, body fields, query parameters, and path segments as scanner input, so a request sent from Replay is scanned exactly as you shaped it.
+Vigolium keeps headers, cookies, body fields, query parameters, and path segments as scanner input, so it scans a request sent from Replay exactly as you wrote it.
 
-Under **Settings → Scan options** you can pin a comma-separated module list and a timeout (`30s`, `2m`); leaving either blank uses the server default. **Scan all HTTP records** submits every stored record with those options.
+Under **Settings > Scan options** you can pin a comma-separated module list and a timeout (`30s`, `2m`). Leaving either blank uses the server default. **Scan all HTTP records** submits every stored record with those options.
 
 ## Forward proxy traffic automatically
 
-Instead of dispatching requests one at a time, turn on **Proxy forwarding** (Bridge tab) to send every proxied exchange into Vigolium ingestion. It always starts **off** when the plugin loads. Combine it with **In-scope only** so out-of-scope hosts don't pollute the database, and use the filter rules to allow or deny by file extension, HTTP method, or host — the defaults already drop static assets and `OPTIONS`/`HEAD`.
+To send every proxied exchange to Vigolium, turn on **Proxy forwarding** in the Bridge tab. It always starts **off** when the plugin loads. Combine it with **In-scope only** to keep out-of-scope hosts out of the database. Use the filter rules to allow or deny by file extension, HTTP method, or host. The defaults already drop static assets and `OPTIONS`/`HEAD`.
 
 <Card title="Passive-only ingestion" icon="lightbulb" horizontal>
-  Pair proxy forwarding with a passive-only server (`vigolium server -S --passive-only`) to continuously analyze browsed traffic — secrets, security headers, cookie flags, disclosure — without sending any active requests. See [Server &amp; Ingestion](/getting-started/server-and-ingestion).
+  Pair proxy forwarding with a passive-only server (`vigolium server -S --passive-only`) to analyze browsed traffic without sending any active requests. It looks for secrets, security header and cookie flag issues, and information disclosure. See [Server &amp; ingestion](/getting-started/server-and-ingestion).
 </Card>
 
 ## What you get inside Caido
 
-The **Vigolium** panel is organized into six tabs:
+The **Vigolium** panel has six tabs:
 
 | Tab | Purpose |
 |-----|---------|
@@ -111,11 +111,11 @@ The **Vigolium** panel is organized into six tabs:
 | **Settings** | Server connection, scan options, request statistics, and the shortcut reference |
 | **Logs** | Timestamped activity log (INFO / WARN / ERROR) |
 
-<Frame caption="HTTP Records tab — filterable records with Send to Replay, Scan, and Delete on the selected row">
+<Frame caption="HTTP Records tab, filterable records with Send to Replay, Scan, and Delete on the selected row">
   <img src="/images/caido-plugin/vigolium-caido-plugin-3.png" alt="Vigolium Caido plugin HTTP Records tab showing filterable request and response records synchronized with Vigolium" />
 </Frame>
 
-Selecting a finding opens its primary request and response in Caido's message editors; additional evidence appears as adjacent tabs so you can compare without a drop-down. **Copy as Markdown** copies the full finding — metadata, description, matched URLs, requests, responses, and extra evidence — ready to paste into a report or a coding agent.
+Selecting a finding opens its primary request and response in Caido's message editors. Additional evidence appears as adjacent tabs, so you can compare exchanges. **Copy as Markdown** copies the full finding: metadata, description, matched URLs, requests, responses, and extra evidence. You can paste it into a report or a coding agent.
 
 ### Keyboard shortcuts
 
@@ -127,38 +127,38 @@ Selecting a finding opens its primary request and response in Caido's message ed
 | Snapshot Sitemap | `⌘⌃S` | `Ctrl+Alt+S` |
 | Refresh active record view | `⌘⌃R` | `Ctrl+Alt+R` |
 
-Rebind them under Caido's **Settings → Shortcuts**. The refresh shortcut is contextual — it refreshes whichever record view is currently showing.
+Rebind them under Caido's **Settings > Shortcuts**. The refresh shortcut refreshes whichever record view is showing.
 
 <Note>
-  The Burp extension's `Ctrl+Alt+…` bindings carry over on Windows and Linux. macOS uses `⌘⌃` instead, because `Alt` there is the Option dead-key — the OS turns `Alt+V` into `√` before Caido sees it.
+  The Burp extension's `Ctrl+Alt+…` bindings are the same on Windows and Linux. macOS uses `⌘⌃` because `Alt` there is the Option key, and the OS turns `Alt+V` into `√` before Caido sees it.
 </Note>
 
 ## Sitemap snapshots
 
-Beyond per-request dispatch, the plugin can upload the project's whole **Sitemap** to Vigolium in one shot. Open **Vigolium → Bridge → Sitemap snapshot** and either run a snapshot immediately (`⌘⌃S` / `Ctrl+Alt+S`) or enable periodic snapshots (disabled by default; five-minute interval when on). Use **In-scope only** to exclude out-of-scope traffic.
+The plugin can also upload the project's whole **Sitemap** to Vigolium at once. Open **Vigolium > Bridge > Sitemap snapshot** and either run a snapshot now (`⌘⌃S` / `Ctrl+Alt+S`) or enable periodic snapshots. Periodic snapshots are off by default and run every five minutes when on. Use **In-scope only** to exclude out-of-scope traffic.
 
-Snapshots are **incremental** within the current session and **idempotent** on the server: requests and available responses upload in bounded chunks, and unchanged records are never duplicated.
+Snapshots are **incremental** within the current session and **idempotent** on the server. Requests and available responses upload in bounded chunks, and the server never duplicates unchanged records.
 
 ## Bidirectional live bridge
 
-The **live bridge** connects Vigolium's CLI and server to Caido in *both* directions over a loopback-only listener — query live Caido traffic from Vigolium, or copy Vigolium traffic back into Caido's Sitemap.
+The **live bridge** connects Vigolium's CLI and server to Caido in *both* directions. It is a listener that only accepts loopback connections. You can query live Caido traffic from Vigolium, or copy Vigolium traffic into Caido's Sitemap.
 
-<Frame caption="Bridge tab — Sitemap snapshots, the loopback live-bridge listener, proxy forwarding, and filter rules">
+<Frame caption="Bridge tab, Sitemap snapshots, the loopback live-bridge listener, proxy forwarding, and filter rules">
   <img src="/images/caido-plugin/vigolium-caido-plugin-1.png" alt="Vigolium Caido plugin Bridge tab showing the live bridge listener URL, sitemap snapshot controls, and proxy forwarding filter rules" />
 </Frame>
 
 <Steps>
   <Step title="Check the listener in Caido">
-    The bridge is **on by default** so the bridge flags work as soon as the plugin is installed. Open **Vigolium → Bridge** to turn it off, change the listener URL (default `http://127.0.0.1:9009`), or enable **In-scope items only** to keep bridge searches within the project's scope. The plugin refuses any non-loopback bind address.
+    The bridge is **on by default**, so the bridge flags work as soon as you install the plugin. Open **Vigolium > Bridge** to turn it off, change the listener URL (default `http://127.0.0.1:9009`), or enable **In-scope items only** to keep bridge searches within the project's scope. The plugin refuses any non-loopback bind address.
   </Step>
   <Step title="Point Vigolium at the listener">
-    Pass the listener URL to any bridge-aware command with the `--caido-bridge-url` flag (`--burp-bridge-url` and `-B` are the same flag) — this is the recommended way, since each command stays explicit and self-contained:
+    Pass the listener URL to any bridge-aware command with the `--caido-bridge-url` flag (`--burp-bridge-url` and `-B` are the same flag). We recommend the flag because each command then shows which bridge it uses:
 
     ```bash
     vigolium traffic --caido-bridge-url http://127.0.0.1:9009
     ```
 
-    Only when you'd rather not repeat the flag across many commands in the same shell, export the env var once instead:
+    If you don't want to repeat the flag across many commands in the same shell, export the environment variable once:
 
     ```bash
     export VIGOLIUM_BURP_BRIDGE_URL="http://127.0.0.1:9009"   # optional fallback — the flag overrides it
@@ -166,11 +166,11 @@ The **live bridge** connects Vigolium's CLI and server to Caido in *both* direct
   </Step>
 </Steps>
 
-Every command below takes `--caido-bridge-url http://127.0.0.1:9009`; if you exported `VIGOLIUM_BURP_BRIDGE_URL`, drop the flag.
+Every command below takes `--caido-bridge-url http://127.0.0.1:9009`. If you exported `VIGOLIUM_BURP_BRIDGE_URL`, drop the flag.
 
 ### Read live Caido traffic
 
-Merge Caido's traffic into a Vigolium traffic view without persisting anything. Live rows are labelled `source: caido`, and the usual filters, sorting, pagination, and JSON output all apply:
+Merge Caido's traffic into a Vigolium traffic view without persisting anything. Vigolium labels live rows `source: caido`. The usual filters, sorting, pagination, and JSON output all apply:
 
 ```bash
 # Browse Caido's live traffic alongside your database records
@@ -180,7 +180,7 @@ vigolium traffic --caido-bridge-url http://127.0.0.1:9009
 vigolium traffic --caido-bridge-url http://127.0.0.1:9009 --source caido
 ```
 
-Point a running server at the listener to do the same for the API and Web UI — `GET /api/http-records` then returns Caido's live rows merged with stored ones, and the response carries `X-Vigolium-Bridge-Source: caido`:
+Point a running server at the listener to do the same for the API and Web UI. `GET /api/http-records` then returns Caido's live rows merged with stored ones, and the response carries `X-Vigolium-Bridge-Source: caido`:
 
 ```bash
 vigolium server --caido-bridge-url http://127.0.0.1:9009
@@ -188,7 +188,7 @@ vigolium server --caido-bridge-url http://127.0.0.1:9009
 
 ### Persist Caido traffic into the database
 
-Two ways in, depending on how much you want:
+There are two ways to import, depending on how much you want:
 
 ```bash
 # The traffic your active filters selected (add --all for every match, not just this page)
@@ -198,11 +198,11 @@ vigolium traffic --caido-bridge-url http://127.0.0.1:9009 --save-to-vigolium-db
 vigolium import --caido-bridge-url http://127.0.0.1:9009
 ```
 
-Bridge imports are **idempotent**: new requests are inserted, changed responses refresh the existing row, and unchanged traffic is skipped. Persisted rows keep `source: caido`, so they stay distinguishable after Caido closes. Because the bridge is an import source in its own right, the flag can't be combined with a path argument or `--glob-db` in the same `import` invocation.
+Bridge imports are **idempotent**. Vigolium inserts new requests, refreshes the existing row when a response changed, and skips unchanged traffic. Persisted rows keep `source: caido`, so you can tell them apart after Caido closes. The bridge is an import source of its own, so you can't combine the flag with a path argument or `--glob-db` in the same `import` invocation.
 
 ### Push Vigolium traffic back into Caido
 
-The reverse direction — copy stored records into Caido's **Sitemap** so you can work them by hand:
+You can also go the other way and copy stored records into Caido's **Sitemap** to work on them by hand:
 
 ```bash
 # Copy the DB traffic your filters selected into Caido's Sitemap
@@ -212,11 +212,11 @@ vigolium traffic --caido-bridge-url http://127.0.0.1:9009 --save-to-burp
 vigolium replay --record-uuid <uuid> --caido-bridge-url http://127.0.0.1:9009 --save-to-burp
 ```
 
-`--save-to-burp` and `--save-to-vigolium-db` are mutually exclusive — pick a direction per command. (The flag keeps its `burp` spelling because it names the shared bridge protocol, not the vendor.)
+`--save-to-burp` and `--save-to-vigolium-db` are mutually exclusive. Pick one direction per command. The flag keeps its `burp` spelling because it names the shared bridge protocol, not the vendor.
 
 ### Seed an agentic scan from Caido
 
-Autopilot can pull live traffic across the bridge **before** it builds its prior-context brief and runs the pre-scan, so the agent starts from the traffic you already browsed instead of rediscovering it:
+Autopilot can pull live traffic across the bridge **before** it builds its prior-context brief and runs the pre-scan. The agent then starts from the traffic you already browsed:
 
 ```bash
 vigolium agent autopilot -t https://example.com \
@@ -224,21 +224,21 @@ vigolium agent autopilot -t https://example.com \
 ```
 
 <Callout icon="shield-halved" color="#00b368" iconType="regular">
-  The bridge listener requires no credentials because it only binds to a validated loopback address, rejects unexpected `Host`/`Origin` headers, and uses temporary result references that expire when the listener restarts. Turning the setting off or uninstalling the plugin stops the listener immediately.
+  The bridge listener requires no credentials. It only binds to a validated loopback address, rejects unexpected `Host`/`Origin` headers, and uses temporary result references that expire when the listener restarts. Turning the setting off or uninstalling the plugin stops the listener immediately.
 </Callout>
 
 ### Caido projects
 
-Caido scopes traffic to the **selected project**, which Burp has no equivalent of. Two consequences:
+Caido scopes traffic to the **selected project**. Burp has no equivalent. This has two consequences:
 
-- A bridge search only ever returns the active project's traffic. The active project is reported on `/health` and shown in the Bridge tab.
-- Switching project expires all outstanding search references, exactly as restarting the listener does. The Vigolium client already treats an unknown reference as "search again".
+- A bridge search only returns the active project's traffic. `/health` reports the active project, and the Bridge tab shows it.
+- Switching projects expires all outstanding search references, as restarting the listener does. The Vigolium client searches again when it gets an unknown reference.
 
 ## Send traffic through Caido's engine
 
-The read/write bridge above moves stored traffic between the two tools. The **send bridge** goes one step further: it lets `replay`, `fuzz`, and `finding` issue a request through **Caido's own HTTP stack** — so the exact bytes you assembled hit the wire instead of being normalised by Go's client — and stage the exchange into **Replay** for manual follow-up.
+The bridge commands above move stored traffic between the two tools. The **send bridge** lets `replay`, `fuzz`, and `finding` issue a request through **Caido's own HTTP stack**. The exact bytes you assembled are sent, and Go's client does not normalize them. It can also place the exchange in **Replay** for manual follow-up.
 
-All of these flags require the bridge URL and are **opt-in**: without them, each command's send path is byte-for-byte unchanged. The listener is preflighted once up front, so an unavailable bridge is a single clear error rather than one failure per request.
+All of these flags require the bridge URL and are **opt-in**. Without them, each command sends exactly as before. Vigolium checks the listener once up front, so an unavailable bridge gives one error and not one per request.
 
 ```bash
 # Replay a stored record through Caido's engine
@@ -258,11 +258,11 @@ vigolium fuzz 'https://acme.test/api?id=FUZZ' -w ~/wordlists/ids.txt \
 vigolium finding xss --push-to-burp --caido-bridge-url http://127.0.0.1:9009
 ```
 
-The flags are the ones documented in the [Burp send-bridge reference](/getting-started/burp-suite#send-traffic-through-burps-engine) — `--send-via-burp`, `--http-mode`, `--send-timeout`, `--to-repeater`, `--to-organizer`, `--matches-to-organizer`, `--push-to-burp`. Behaviour is matched wherever Caido allows it; where it cannot be, the plugin picks the closest equivalent rather than pretending:
+The flags are the ones in the [Burp send-bridge reference](/getting-started/burp-suite#send-traffic-through-burps-engine): `--send-via-burp`, `--http-mode`, `--send-timeout`, `--to-repeater`, `--to-organizer`, `--matches-to-organizer`, `--push-to-burp`. They behave the same wherever Caido allows it. Where Caido can't match Burp, the plugin uses the closest equivalent:
 
 | Burp | Caido |
 |------|-------|
-| Organizer (flat list, notes + highlight) | Named **Replay collection** — `--notes` becomes the collection name |
+| Organizer (flat list, notes + highlight) | Named **Replay collection**. `--notes` becomes the collection name |
 | Repeater tab | **Replay session**, renamed to `--repeater-tab` |
 | `--http-mode` negotiation | Validated and echoed, but Caido's raw send is always HTTP/1.1 |
 | Target Site map | **Sitemap**, backed by the project's request store |
@@ -270,14 +270,14 @@ The flags are the ones documented in the [Burp send-bridge reference](/getting-s
 
 ## How traffic is labelled
 
-Which proxy is listening is **discovered, not declared**: the plugin reports `implementation: "vigolium-caido-bridge"` on every `/health`, `/search`, and `/inspect` reply, and Vigolium maps that through a closed allowlist onto the `source` column it stamps on each record. So `--source caido` selects exactly the traffic this plugin served, and the Source column reads `caido` rather than `burp`.
+Vigolium **detects** which proxy is listening. The plugin reports `implementation: "vigolium-caido-bridge"` on every `/health`, `/search`, and `/inspect` reply. Vigolium maps that through a closed allowlist onto the `source` column of each record. `--source caido` therefore selects exactly the traffic this plugin served, and the Source column reads `caido`.
 
-Traffic **pushed** to the Vigolium server (rather than pulled over the bridge) carries `X-Vigolium-Source: caido` and lands with the same label, so one filter covers both directions.
+Traffic the plugin **pushes** to the Vigolium server carries `X-Vigolium-Source: caido` and gets the same label, so one filter covers both directions.
 
-Two consequences worth knowing:
+This has two consequences:
 
-- **Record UUIDs keep the `burp:` prefix** regardless of vendor. It is a routing token meaning "this record lives behind the bridge, not in the database", not a provenance label — vendor lives in `source`.
-- **A Vigolium older than v0.3.12 reads every bridge record as `burp`**, because detection is wire-only with no fallback probe.
+- **Record UUIDs keep the `burp:` prefix** for every vendor. The prefix means "this record lives behind the bridge, not in the database". The vendor is in `source`.
+- **A Vigolium older than v0.3.12 reads every bridge record as `burp`**, because it does not read the `implementation` field.
 
 ## Under the hood
 
@@ -305,4 +305,4 @@ The loopback bridge listener is a separate, unauthenticated, local-only transpor
 | `POST` | `/api/burp-bridge/send` | Issue a request through Caido's HTTP stack and return the response |
 | `POST` | `/api/burp-bridge/organizer` | Store a request + response pair in a named Replay collection |
 
-For lower-level ingestion details, see [Server ingestion](/server-mode/ingestion); for the Burp Suite equivalent, see [Using Vigolium with Burp Suite](/getting-started/burp-suite); for the full plugin reference and source, see [github.com/vigolium/caido-vigolium](https://github.com/vigolium/caido-vigolium).
+See [Server ingestion](/server-mode/ingestion) for lower-level ingestion details, [Using Vigolium with Burp Suite](/getting-started/burp-suite) for the Burp Suite equivalent, and [github.com/vigolium/caido-vigolium](https://github.com/vigolium/caido-vigolium) for the full plugin reference and source.

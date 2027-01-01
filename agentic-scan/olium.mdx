@@ -1,15 +1,15 @@
 ---
-title: "Olium Agent"
-description: "The in-process AI agent runtime that powers every agentic feature in Vigolium, interactive TUI, headless prompts, and the engine library used by autopilot, swarm, query, and vigolium-audit."
+title: "Olium agent"
+description: "The in-process AI agent runtime behind every agentic feature in Vigolium: an interactive TUI, one-shot prompts, and the engine library that autopilot, swarm, query, and vigolium-audit use."
 icon: "atom"
 ---
 
-`olium` is the in-process AI agent runtime that powers every agentic feature in Vigolium. It ships as both:
+`olium` is the in-process AI agent runtime behind every agentic feature in Vigolium. It is both:
 
-- **A user-facing command**: `vigolium agent olium` (aliases: `vigolium olium`, `vigolium ol`), for interactive chat in a TUI or scripted one-shot prompts.
-- **A library**: `pkg/olium/`, that the autopilot, swarm, query, vigolium-audit-prep, and source-analysis paths all dispatch through. There are **no subprocess SDK or ACP backends**; every AI call in vigolium goes through this engine.
+- **A command**: `vigolium agent olium` (aliases: `vigolium olium`, `vigolium ol`), for interactive chat in a TUI or scripted one-shot prompts.
+- **A library**: `pkg/olium/`, which autopilot, swarm, query, vigolium-audit preparation, and source analysis all call. There are **no subprocess SDK or ACP backends**. Every AI call in vigolium goes through this engine.
 
-For a higher-level comparison against the other agent subcommands, see [Agent Mode](/agentic-scan/agent-mode).
+To compare it with the other agent subcommands, see [Agent mode](/agentic-scan/agent-mode).
 
 ---
 
@@ -19,14 +19,14 @@ A turn-based, tool-using LLM agent written in Go. Components:
 
 | Layer | Lives in | Responsibility |
 |---|---|---|
-| **Engine** | `pkg/olium/engine/` | Multi-turn loop: provider stream → tool dispatch → history append → repeat |
+| **Engine** | `pkg/olium/engine/` | Multi-turn loop: read the provider stream, run tool calls, append to history, repeat |
 | **Provider** | `pkg/olium/provider/` | LLM backend, eleven drivers (openai-codex-oauth, anthropic-api-key, anthropic-oauth, openai-api-key, openai-responses, anthropic-cli, anthropic-claude-sdk-bridge, anthropic-compatible, anthropic-vertex, google-vertex, openai-compatible) |
-| **Tools** | `pkg/olium/tool/` | The eight built-in primitives the model can call (bash, file ops, search, web fetch) |
+| **Tools** | `pkg/olium/tool/` | The eight built-in tools the model can call (bash, file ops, search, web fetch) |
 | **Skills** | `pkg/olium/skill/` | SKILL.md workflow files (agentskills.io format) discovered from project, user, and embedded scopes |
 | **TUI** | `pkg/olium/tui/` | Bubble Tea front-end (inline scrollback, slash commands, live tool cards) |
 | **Headless** | `pkg/olium/headless.go` | Non-interactive single-prompt runner for scripts and smoke tests |
-| **Autopilot** | `pkg/olium/autopilot/` | Autonomous scan loop with budgets and a halt signal; durable modes rotate context and can verify candidates before promotion |
-| **Vigolium tools** | `pkg/olium/vigtool/` | Scanner- and record-aware extensions: `run_native_scan`, `run_module`, `query_records`, `replay_request`, `attack_kit`, `list_findings`, etc. |
+| **Autopilot** | `pkg/olium/autopilot/` | Autonomous scan loop with budgets and a halt signal. Durable modes rotate context and can verify candidates before promotion |
+| **Vigolium tools** | `pkg/olium/vigtool/` | Tools that work on scans and records: `run_native_scan`, `run_module`, `query_records`, `replay_request`, `attack_kit`, `list_findings`, etc. |
 | **Auth** | `pkg/olium/auth/` | Codex OAuth credential loading and refresh (handles `~/.codex/auth.json`) |
 
 ---
@@ -37,17 +37,17 @@ Each invocation runs one **multi-turn loop**:
 
 1. Append the user prompt to history.
 2. Stream a single provider response (text deltas, thinking deltas, tool calls).
-3. Append the assistant turn to history; emit `EventTurnDone` with token usage.
-4. If there are no tool calls → emit `EventRunDone` and exit.
-5. Otherwise dispatch the tool calls. If **all** calls are read-only the engine fans them out in parallel (cap = 8); otherwise it runs them strictly serially so writes can't race reads. Tool results are appended to history in the model's original order regardless.
-6. Loop back to step 2, capped by `MaxTurns` (default **32** for chat / headless, **200** for autopilot).
+3. Append the assistant turn to history and emit `EventTurnDone` with token usage.
+4. If there are no tool calls, emit `EventRunDone` and exit.
+5. Otherwise run the tool calls. If **all** calls are read-only, the engine runs them in parallel (cap = 8). If not, it runs them one at a time so writes can't race reads. It always appends tool results to history in the model's original order.
+6. Go back to step 2, up to `MaxTurns` (default **32** for chat / headless, **200** for autopilot).
 
-Surrounding behavior:
+The engine also handles:
 
-- **Tool result truncation / spill**: results larger than `MaxToolResultBytes` (default 16 KiB) get head+tail truncation with an elision marker. If `SpillDir` is set (autopilot does this), the full payload spills to `<SpillDir>/tool-results/` and the model gets a head excerpt plus an on-disk path it can `read_file`.
-- **Per-tool timeout**: each tool invocation gets its own deadline (default 5 minutes). A runaway `bash curl` can't hang the whole session.
-- **Prompt caching**: opt-in via `EnablePromptCache`. Autopilot turns it on; the Anthropic providers write `cache_control: ephemeral` markers and the Codex OAuth provider writes `prompt_cache_key` headers, cutting repeated-prefix tokens by ~90 % across long runs. `openai-api-key`, `openai-responses`, `openai-compatible` (Ollama / OpenRouter / LM Studio / vLLM / Groq / …), `anthropic-compatible`, and `google-vertex` do not emit cache markers, so the flag is silently ignored for them. (`anthropic-claude-sdk-bridge` manages caching inside the Claude Code Agent SDK.)
-- **Skills**: when a registry is loaded the engine injects an `<available_skills>` block into the system prompt at construction, and registers a `load_skill` tool the model can call to fetch a skill body on demand.
+- **Large tool results**: results larger than `MaxToolResultBytes` (default 16 KiB) keep their head and tail, with a marker for the removed part. If `SpillDir` is set, as it is under autopilot, the full result goes to `<SpillDir>/tool-results/`. The model gets an excerpt plus a path it can `read_file`.
+- **Per-tool timeout**: each tool call gets its own deadline (default 5 minutes), so a stuck `bash curl` can't hang the session.
+- **Prompt caching**: opt-in via `EnablePromptCache`. Autopilot turns it on. The Anthropic providers write `cache_control: ephemeral` markers and the Codex OAuth provider writes `prompt_cache_key` headers, which cuts repeated-prefix tokens by ~90% across long runs. `openai-api-key`, `openai-responses`, `openai-compatible` (Ollama / OpenRouter / LM Studio / vLLM / Groq / …), `anthropic-compatible`, and `google-vertex` do not emit cache markers and ignore the flag. `anthropic-claude-sdk-bridge` manages caching inside the Claude Code Agent SDK.
+- **Skills**: when a registry is loaded, the engine adds an `<available_skills>` block to the system prompt. It also registers a `load_skill` tool the model can call to read a skill.
 
 ---
 
@@ -63,63 +63,63 @@ vigolium ol "audit this repo"      # auto-submitted first prompt
 echo "summarise" | vigolium ol     # stdin auto-detected when piped
 ```
 
-Bubble Tea inline mode (no alt-screen, output appends to scrollback as it streams). Live partial line, fenced code-block highlighting via chroma, and a one-line "tool exec" card while a tool runs. Slash chooser opens on `/`:
+The TUI uses Bubble Tea inline mode. It has no alt-screen, so output appends to scrollback as it streams. It shows a live partial line, highlights fenced code blocks with chroma, and prints a one-line "tool exec" card while a tool runs. Type `/` to open the slash menu:
 
 - `/clear`: clear conversation history.
-- `/skill:<name> [args]`: inline expansion of a loaded skill; the body is pasted into the prompt so the model doesn't have to spend a tool call to `load_skill`.
+- `/skill:<name> [args]`: expands a loaded skill inline. The TUI pastes the body into the prompt, so the model doesn't have to call `load_skill`.
 
-The model id, provider, and reasoning effort are shown in the banner header.
+The banner header shows the model id, provider, and reasoning effort.
 
 ### One-shot non-interactive
 
-Passing `-p` / `--prompt` runs a single prompt non-interactively and streams to stdout, the TUI is skipped automatically.
+`-p` / `--prompt` runs a single prompt non-interactively, streams to stdout, and skips the TUI.
 
 ```bash
 vigolium ol -p "list every route in this repo"
 ```
 
-Prints assistant text to **stdout**; thinking deltas, tool start/end cards, and per-turn `[turn done in= out= cached=]` summaries go to **stderr**. Exits non-zero on engine error.
+Assistant text goes to **stdout**. Thinking deltas, tool start/end cards, and per-turn `[turn done in= out= cached=]` summaries go to **stderr**. The command exits non-zero on an engine error.
 
 ### Library use (autopilot, swarm, query)
 
-`pkg/agent/olium_adapter.go` is the single dispatch path every other agent feature funnels through:
+Every other agent feature calls olium through `pkg/agent/olium_adapter.go`:
 
 - `runOliumPrompt(ctx, cfg, prompt, streamWriter, sourcePath)`: fresh engine per call.
-- `runOliumOnEngine(ctx, cfg, eng, prompt, streamWriter)`: reuses an engine so the conversation prefix stays warm (used by source-analysis to fork an explore phase into 3 parallel format calls).
-- `acquireProviderSlot(ctx, cfg)`: global semaphore (size = `agent.olium.max_concurrent`, default 4) that bounds in-flight provider calls process-wide so swarm phase fan-out can't trigger 429s on tier-1 plans.
-- `EffectiveCallTimeout()`: default 10 min per provider call; 0 → default, negative → no timeout.
+- `runOliumOnEngine(ctx, cfg, eng, prompt, streamWriter)`: reuses an engine and keeps its conversation prefix cached. Source analysis uses it to split one explore phase into 3 parallel format calls.
+- `acquireProviderSlot(ctx, cfg)`: global semaphore (size = `agent.olium.max_concurrent`, default 4) that limits in-flight provider calls across the process, so parallel swarm phases can't trigger 429s on tier-1 plans.
+- `EffectiveCallTimeout()`: 10 min per provider call by default. `0` means the default, and a negative value means no timeout.
 
 ---
 
 ## Providers
 
-Eleven drivers in `pkg/olium/provider/`. The provider ID is vendor-first so it's obvious which credential field applies:
+There are eleven drivers in `pkg/olium/provider/`. Each provider ID starts with the vendor, so you can tell which credential field applies:
 
 | Provider | Auth | Default / typical model | Source of credential |
 |---|---|---|---|
-| `openai-codex-oauth` | OAuth credential file | `gpt-5.5` | `--oauth-cred` → `agent.olium.oauth_cred_path` → `~/.codex/auth.json` (produced by `codex login`) |
-| `anthropic-api-key` | `x-api-key` header | `claude-opus-5` | `--llm-api-key` → `agent.olium.llm_api_key` → `$ANTHROPIC_API_KEY` |
-| `anthropic-oauth` | Bearer token (Claude Code OAuth) | `claude-opus-5` | `--oauth-token` → `agent.olium.oauth_token` → `$ANTHROPIC_API_KEY` (produced by `claude setup-token`) |
-| `openai-api-key` | `x-api-key` header | `gpt-5.5` | `--llm-api-key` → `agent.olium.llm_api_key` → `$OPENAI_API_KEY` |
-| `openai-responses` | `x-api-key` header | `gpt-5.5` | `--llm-api-key` → `agent.olium.llm_api_key` → `$OPENAI_API_KEY`; public OpenAI Responses API (`/v1/responses`) instead of Chat Completions |
-| `anthropic-cli` | (none, subprocess) | `claude-opus-5` | `--claude-bin` (default `claude` on `$PATH`); alias `anthropic-claude-cli` |
-| `anthropic-claude-sdk-bridge` | (none, subscription) | Claude Code default | Drives Claude Code via the `vigolium-audit bridge` sidecar using your logged-in subscription; `--bridge-bin` → `agent.olium.bridge_binary` → the downloaded helper → `vigolium-audit` on `$PATH` |
+| `openai-codex-oauth` | OAuth credential file | `gpt-5.5` | `--oauth-cred`, then `agent.olium.oauth_cred_path`, then `~/.codex/auth.json` (produced by `codex login`) |
+| `anthropic-api-key` | `x-api-key` header | `claude-opus-5` | `--llm-api-key`, then `agent.olium.llm_api_key`, then `$ANTHROPIC_API_KEY` |
+| `anthropic-oauth` | Bearer token (Claude Code OAuth) | `claude-opus-5` | `--oauth-token`, then `agent.olium.oauth_token`, then `$ANTHROPIC_API_KEY` (produced by `claude setup-token`) |
+| `openai-api-key` | `x-api-key` header | `gpt-5.5` | `--llm-api-key`, then `agent.olium.llm_api_key`, then `$OPENAI_API_KEY` |
+| `openai-responses` | `x-api-key` header | `gpt-5.5` | `--llm-api-key`, then `agent.olium.llm_api_key`, then `$OPENAI_API_KEY`. Uses the public OpenAI Responses API (`/v1/responses`), not Chat Completions |
+| `anthropic-cli` | (none, subprocess) | `claude-opus-5` | `--claude-bin` (default `claude` on `$PATH`). Alias `anthropic-claude-cli` |
+| `anthropic-claude-sdk-bridge` | (none, subscription) | Claude Code default | Runs Claude Code via the `vigolium-audit bridge` sidecar with your logged-in subscription. Looks for the sidecar in `--bridge-bin`, then `agent.olium.bridge_binary`, then the downloaded helper, then `vigolium-audit` on `$PATH` |
 | `anthropic-compatible` | optional bearer | via `custom_provider.model_id` | `custom_provider.base_url` (Anthropic Messages `/v1/messages` gateway or proxy), `custom_provider.api_key`, `custom_provider.model_id`, `custom_provider.extra_headers` |
-| `anthropic-vertex` | GCP SA JSON | `claude-opus-5` | `agent.olium.oauth_cred_path` (or `$GOOGLE_APPLICATION_CREDENTIALS`) + `google_cloud_project` / `google_cloud_location`; routes `claude-*` models to publishers/anthropic |
-| `google-vertex` | GCP SA JSON | `gemini-2.5-pro` | Same GCP creds as `anthropic-vertex`; routes `gemini-*` models to publishers/google |
+| `anthropic-vertex` | GCP SA JSON | `claude-opus-5` | `agent.olium.oauth_cred_path` (or `$GOOGLE_APPLICATION_CREDENTIALS`) + `google_cloud_project` / `google_cloud_location`. Sends `claude-*` models to publishers/anthropic |
+| `google-vertex` | GCP SA JSON | `gemini-2.5-pro` | Same GCP creds as `anthropic-vertex`. Sends `gemini-*` models to publishers/google |
 | `openai-compatible` *(default)* | optional bearer | `gemma4:latest` (Ollama) | `custom_provider.base_url` (required), `custom_provider.api_key` (optional), `custom_provider.model_id`, `custom_provider.extra_headers` (Ollama / OpenRouter / LM Studio / vLLM / Together / Groq / LocalAI / custom proxies) |
 
-With no `--provider` flag and no YAML override, vigolium defaults to **`openai-compatible`** with `gemma4:latest` against a local Ollama endpoint, so a freshly initialized config works out of the box without any cloud credentials. The `anthropic-oauth` provider also prepends a Claude Code preamble to the system prompt and adds the `oauth-2025-04-20` beta header so it's accepted on the same endpoint as `anthropic-api-key`.
+With no `--provider` flag and no YAML override, vigolium defaults to **`openai-compatible`** with `gemma4:latest` against a local Ollama endpoint, so a new config needs no cloud credentials. The `anthropic-oauth` provider also prepends a Claude Code preamble to the system prompt and adds the `oauth-2025-04-20` beta header, so the same endpoint as `anthropic-api-key` accepts it.
 
-Codex auth refreshes itself: it parses the JWT, checks expiry with a 60 s skew, and posts to `/oauth/token` with the stored refresh token, rewriting `~/.codex/auth.json` (mode `0o600`).
+Codex auth refreshes itself. It parses the JWT, checks expiry with a 60 s skew, posts to `/oauth/token` with the stored refresh token, and rewrites `~/.codex/auth.json` (mode `0o600`).
 
-> **Note:** the REST API falls back to `agent.olium.*` in `vigolium-configs.yaml` (which keeps warm sessions and prompt caches stable across requests), but every agent run endpoint also accepts per-request BYOK credentials (`api_key`, `oauth_token`, `oauth_cred_file`, `oauth_cred_json`). The audit dispatcher additionally accepts `audit_auth` / `piolium_auth` for per-driver overrides.
+> **Note:** the REST API uses `agent.olium.*` in `vigolium-configs.yaml`, which keeps warm sessions and prompt caches stable across requests. Every agent run endpoint also accepts per-request BYOK credentials (`api_key`, `oauth_token`, `oauth_cred_file`, `oauth_cred_json`). The audit endpoint also accepts `audit_auth` / `piolium_auth` to override each driver.
 
 ---
 
 ## Tools
 
-Built-in tool registry, eight tools registered in this order:
+The built-in registry has eight tools, registered in this order:
 
 | Name | Read-only? | What it does |
 |---|---|---|
@@ -128,26 +128,26 @@ Built-in tool registry, eight tools registered in this order:
 | `write_file` | no | Create or overwrite a file. |
 | `edit_file` | no | Find-and-replace edit on a file. |
 | `ls` | yes | List a directory. |
-| `grep` | yes | Regex search, uses ripgrep when available, else native Go regex. Params: `pattern`, `path`, `glob`, `max_matches` (200), `ignore_case`. |
-| `glob` | yes | Glob pattern → paths. |
-| `web_fetch` | yes* | Fetch a URL. Two modes: `http` (default, fast) and `browser` (headless Chromium for SPA / JS-heavy pages). Params: `url`, `method`, `headers`, `body`, `max_bytes`, `mode`, `wait_selector`, `wait_ms`. |
+| `grep` | yes | Regex search. Uses ripgrep when available, else native Go regex. Params: `pattern`, `path`, `glob`, `max_matches` (200), `ignore_case`. |
+| `glob` | yes | Returns the paths that match a glob pattern. |
+| `web_fetch` | yes* | Fetch a URL. Two modes: `http` (default, faster) and `browser` (headless Chromium for SPA / JS-heavy pages). Params: `url`, `method`, `headers`, `body`, `max_bytes`, `mode`, `wait_selector`, `wait_ms`. |
 
-\* `web_fetch` is only read-only in the **no-capture** variant (TUI chat / query, no DB wired). Under autopilot the capture-enabled variant persists every fetch as an `http_record` — `http` mode returns a `record_uuid`, `browser` mode captures every XHR/fetch during render (many records per call) — so it can issue state-changing methods, is **not** read-only, and does **not** join the parallel read-only fan-out (concurrent capturing fetches would race the shared record store).
+\* `web_fetch` is only read-only in the **no-capture** variant (TUI chat / query, no DB). Under autopilot, the capture variant stores every fetch as an `http_record`. `http` mode returns a `record_uuid`, and `browser` mode captures every XHR/fetch during render (many records per call). It can therefore issue state-changing methods, is **not** read-only, and does **not** run in parallel, because concurrent captures would race on the shared record store.
 
-The `IsReadOnly()` flag is what the engine uses to decide whether to fan out a turn's tool calls in parallel. `bash` runs **without an approval prompt** (yolo mode), only the catastrophic-pattern guard prevents disasters.
+The engine reads the `IsReadOnly()` flag to decide whether to run a turn's tool calls in parallel. `bash` runs **without an approval prompt**. Only the catastrophic-pattern guard stops a destructive command.
 
 ### Autopilot adds more
 
 When the engine runs under `vigolium agent autopilot`, the registry also gets:
 
-- `halt_scan`: model-driven exit. Sets a halt signal; the run loop exits after the current turn.
-- `report_finding` (`legacy`/`shadow`): persists a finding to the database and accepts `record_uuids` linking its proving `http_records`. Shadow mode also mirrors a candidate for independent grading. It soft-warns at 50 saved findings and hard-caps at 200.
-- `propose_candidate` (`enforced`): persists a claim and its evidence for a fresh-context skeptic verifier. Only confirmed candidates are promoted to findings.
+- `halt_scan`: lets the model end the run. Sets a halt signal, and the run loop exits after the current turn.
+- `report_finding` (`legacy`/`shadow`): saves a finding to the database and accepts `record_uuids` linking the `http_records` that prove it. Shadow mode also stores a candidate for independent grading. It warns at 50 saved findings and stops accepting at 200.
+- `propose_candidate` (`enforced`): saves a claim and its evidence for a skeptic verifier with a fresh context. Only confirmed candidates are promoted to findings.
 - `load_skill`: fetch a skill body by name (registered whenever the skill registry is non-empty).
-- `update_plan` / `remember`: durable scratchpad plan + notes that survive section rotation and resume (registered unconditionally, seeded from the pipeline's frozen plan when present).
-- **Vigtool** (registered when `Repo` is non-nil): scanner- and record-aware tools —
+- `update_plan` / `remember`: saved plan and notes that survive section rotation and resume. Always registered, and seeded from the pipeline's frozen plan when present.
+- **Vigtool** (registered when `Repo` is non-nil): tools that work on scans and records.
   - Scan / modules: `run_native_scan`, `run_module`, `run_extension`, `list_modules`.
-  - Record surface: `query_records`, `inspect_record`, `replay_request`, `send_raw_http`.
+  - Records: `query_records`, `inspect_record`, `replay_request`, `send_raw_http`.
   - OAST: `oast_poll`, `oast_mint`.
   - Sessions / findings: `list_sessions`, `get_session`, `list_findings`, `update_finding`.
   - Auth: `list_auth_sessions`, `auth_session_lookup`, `browser_auth` (only when `agent-browser` is on `$PATH`).
@@ -155,17 +155,17 @@ When the engine runs under `vigolium agent autopilot`, the registry also gets:
   - Live Burp bridge (server runs, operator-enabled listener): `search_burp_items`, `inspect_burp_item`.
   - Capture-enabled `web_fetch` + `browser_probe` replace their built-in variants (need `Repo` + `ProjectUUID`), persisting every fetch as an `http_record`.
 
-A few of these are worth calling out:
+More detail on three of these:
 
-- **`attack_kit`** returns a curated starter-payload set per attack class (`xss`, `sqli`, `ssrf`, `cmd-injection`, `path-traversal`, `ssti`, `xxe`, `open-redirect`, `crlf`) — read-only and non-mutating. Its SSRF Redis gopher PoC is a harmless `PING` probe (v0.2.5 changed it from a destructive `FLUSHALL`), so an autonomous agent can't wipe a target's data; intrusive commands are left to explicit operator authorization. Pair it with `replay_request` to actually send payloads.
-- **`replay_request`** sends a mutated stored record and persists the exact sent request + received response as an `olium-replay` `http_record`, returning its UUID as `replay_record_uuid` — pass that to `report_finding` or `propose_candidate` via `record_uuids` as reproducible proof.
-- **`search_burp_items` / `inspect_burp_item`** are read-only tools (server runs only) that search / inspect the live Burp Target site map or Proxy history over an operator-enabled read-only bridge listener; they never modify Burp.
+- **`attack_kit`** returns a set of starter payloads per attack class (`xss`, `sqli`, `ssrf`, `cmd-injection`, `path-traversal`, `ssti`, `xxe`, `open-redirect`, `crlf`). It is read-only. Its SSRF Redis gopher PoC is a harmless `PING` probe (v0.2.5 changed it from a destructive `FLUSHALL`), so an autonomous agent can't wipe a target's data. Intrusive commands need explicit operator authorization. Send the payloads with `replay_request`.
+- **`replay_request`** sends a mutated stored record and saves the exact request and response as an `olium-replay` `http_record`. It returns the UUID as `replay_record_uuid`. Pass that to `report_finding` or `propose_candidate` via `record_uuids` as proof.
+- **`search_burp_items` / `inspect_burp_item`** (server runs only) search and inspect the live Burp Target site map or Proxy history over a read-only bridge listener that the operator enabled. They never modify Burp.
 
 ---
 
 ## Skills
 
-Skills are Markdown workflow files with YAML frontmatter, following the [agentskills.io](https://agentskills.io) convention so files written for Claude Code or pi work in olium verbatim. Format:
+Skills are Markdown workflow files with YAML frontmatter. They follow the [agentskills.io](https://agentskills.io) convention, so files written for Claude Code or pi work in olium unchanged. Format:
 
 ```markdown
 ---
@@ -179,25 +179,25 @@ allowed-tools: optional list
 Instructional prose the model reads after calling load_skill.
 ```
 
-`name` must match `[a-z0-9-]+` (≤64 chars); `description` ≤1024 chars.
+`name` must match `[a-z0-9-]+` (≤64 chars). `description` ≤1024 chars.
 
 ### Discovery
 
-The skill registry walks four scopes, first-found-by-name wins:
+The skill registry reads three scopes in this order. The first skill found with a name wins:
 
 1. **Project**: `.agent/skills/` and `.claude/skills/` in the working directory and every ancestor, closest first.
 2. **User**: `~/.vigolium/skills/` (only when `IncludeUserSkills=true`).
 3. **Embedded**: shipped in the binary under `public/presets/skills/` via `go:embed`.
 
-Two on-disk layouts are accepted: `<root>/<name>/SKILL.md` (directory skill, the agentskills.io standard) or `<root>/<name>.md` (single-file shorthand; frontmatter `name` must match the filename stem).
+It accepts two on-disk layouts: `<root>/<name>/SKILL.md` (directory skill, the agentskills.io standard) or `<root>/<name>.md` (single file, where the frontmatter `name` must match the filename stem).
 
-Generic chat (`vigolium agent olium`, headless) loads scopes 1 + 3 only. Autopilot and swarm load all three so security-specific workflows in `~/.vigolium/skills/` don't pollute casual chat.
+Generic chat (`vigolium agent olium`, headless) loads scopes 1 + 3 only. Autopilot and swarm load all three. This keeps security workflows in `~/.vigolium/skills/` out of ordinary chat.
 
 ### Use
 
-The engine writes an `<available_skills>` block into the system prompt listing every skill's name + description + location. The model fetches bodies on demand via the `load_skill` tool, progressive disclosure, so unused skills don't burn tokens.
+The engine writes an `<available_skills>` block into the system prompt with every skill's name, description, and location. The model fetches bodies with the `load_skill` tool, so unused skills cost no tokens.
 
-In the TUI, type `/skill:<name> [args]` to inline-expand a skill body into your prompt directly, no tool call needed.
+In the TUI, type `/skill:<name> [args]` to expand a skill body into your prompt without a tool call.
 
 ---
 
@@ -217,7 +217,7 @@ In the TUI, type `/skill:<name> [args]` to inline-expand a skill body into your 
 --stdin             Force reading the prompt from stdin
 ```
 
-Precedence for the initial prompt: positional args → `-p/--prompt` → stdin (auto-detected when piped, or forced with `--stdin`). Values flow CLI → YAML → env: every CLI flag falls back to its `agent.olium.*` YAML field, which in turn falls back to the documented default or env var.
+The initial prompt comes from positional args, then `-p/--prompt`, then stdin (detected when piped, or forced with `--stdin`). Other values come from the CLI, then YAML, then the environment. Every CLI flag falls back to its `agent.olium.*` YAML field, which falls back to the documented default or env var.
 
 ---
 
@@ -252,26 +252,26 @@ agent:
     autopilot_mode: legacy         # legacy | shadow | enforced
 ```
 
-`autopilot_mode` is `legacy` by default. `shadow` and `enforced` enable durable section rotation; `enforced` additionally gates finding promotion through a fresh-context verifier. A negative `max_concurrent` removes the provider-call cap, while `0` keeps the default cap of 4.
+`autopilot_mode` is `legacy` by default. `shadow` and `enforced` enable durable section rotation. `enforced` also requires a fresh-context verifier to confirm a finding before promotion. A negative `max_concurrent` removes the provider-call cap, while `0` keeps the default cap of 4.
 
-Adjacent config blocks worth knowing:
+Related config blocks:
 
 - `agent.sessions_dir`: where per-run session directories go. Default `~/.vigolium/agent-sessions/`.
 - `agent.browser`: toggles `agent-browser` integration (the binary `web_fetch` shells out to in `mode: browser`).
-- `agent.audit`: controls the optional vigolium-audit / piolium prep step that autopilot/swarm can stack ahead of the olium loop.
+- `agent.audit`: controls the optional vigolium-audit / piolium step that autopilot/swarm can run before the olium loop.
 
 ---
 
 ## Sessions and on-disk state
 
-Every agent run gets a session directory under `agent.sessions_dir` (default `~/.vigolium/agent-sessions/<run-uuid>/`). Bare `vigolium agent olium` chat doesn't write a session, it's only autopilot/swarm/query that materialise one.
+Autopilot, swarm, and query runs get a session directory under `agent.sessions_dir` (default `~/.vigolium/agent-sessions/<run-uuid>/`). Plain `vigolium agent olium` chat doesn't write a session.
 
 Inside a session dir you may find:
 
 - `runtime.log`: per-turn event log (text deltas, tool start/end, turn-done summaries).
-- `tool-results/<tool>-<call-id>.txt`: spilled oversized tool outputs (when the engine's `SpillDir` is set).
+- `tool-results/<tool>-<call-id>.txt`: tool outputs too large for the prompt (when the engine's `SpillDir` is set).
 - `session-config.json`: run metadata (project / scan UUIDs, options).
-- `swarm-plan.json`, `master-output.md`, `audit-stream.jsonl`, `checkpoint.json`, produced by the higher-level modes that wrap olium (swarm, vigolium-audit, autopilot).
+- `swarm-plan.json`, `master-output.md`, `audit-stream.jsonl`, `checkpoint.json`: written by swarm, vigolium-audit, and autopilot.
 
 Browse past runs with `vigolium agent session`, and one run with `vigolium agent session <uuid>` (`--full` prints all of its output).
 
@@ -279,19 +279,19 @@ Browse past runs with `vigolium agent session`, and one run with `vigolium agent
 
 ## Stream events
 
-The engine emits a unified `Event` channel regardless of provider:
+The engine emits one `Event` channel for every provider:
 
 | Event | Carries |
 |---|---|
-| `EventTextDelta` | `Delta`, assistant text increment |
-| `EventThinkingDelta` | `Delta`, reasoning content (Anthropic thinking, codex reasoning) |
-| `EventToolCallStart` | `ToolName`, `ToolArgs`, the model decided to call a tool |
-| `EventToolExecStart` / `EventToolExecProgress` / `EventToolExecEnd` | tool invocation lifecycle, `ToolResult`, `ToolIsErr` |
+| `EventTextDelta` | `Delta`: assistant text increment |
+| `EventThinkingDelta` | `Delta`: reasoning content (Anthropic thinking, codex reasoning) |
+| `EventToolCallStart` | `ToolName`, `ToolArgs`: the model decided to call a tool |
+| `EventToolExecStart` / `EventToolExecProgress` / `EventToolExecEnd` | tool call lifecycle: `ToolResult`, `ToolIsErr` |
 | `EventTurnDone` | `StopReason`, `Usage` (input / output / cache-read / cache-write tokens) |
 | `EventRunDone` | terminal usage |
-| `EventError` | `Err`, provider failure, ctx cancellation, max-turns exceeded |
+| `EventError` | `Err`: provider failure, ctx cancellation, max-turns exceeded |
 
-Token counts on `EventTurnDone` are accumulated by every higher-level caller (autopilot for budget enforcement, the adapter for `agenttypes.TokenUsage`, the swarm for cost reporting).
+Every caller adds up the token counts on `EventTurnDone`. Autopilot uses them to enforce budgets, the adapter for `agenttypes.TokenUsage`, and swarm for cost reporting.
 
 ---
 
@@ -301,17 +301,17 @@ Token counts on `EventTurnDone` are accumulated by every higher-level caller (au
 |---|---|
 | Chat / debug / explore interactively | `vigolium ol` |
 | Run one prompt from a script and parse stdout | `vigolium ol -p "..."` |
-| Hand the agent the wheel for an autonomous pentest | `vigolium agent autopilot` (uses olium with budgets plus direct reporting or verified candidates, depending on `autopilot_mode`) |
-| AI-direct the native scanner (plan → modules → triage) | `vigolium agent swarm` |
-| Single-shot template-driven prompt with structured output | `vigolium agent query` |
+| Run an autonomous pentest | `vigolium agent autopilot` (uses olium with budgets plus direct reporting or verified candidates, depending on `autopilot_mode`) |
+| Have AI direct the native scanner (plan, modules, triage) | `vigolium agent swarm` |
+| Run one templated prompt with structured output | `vigolium agent query` |
 
-Olium itself is the **general-purpose** chat / dev surface and the engine every other mode reuses, it is not a security scan on its own.
+Olium itself is a **general-purpose** chat tool and the engine every other mode uses. It is not a security scan on its own.
 
 ---
 
 ## See also
 
-- [Agent Mode](/agentic-scan/agent-mode), the full agent subcommand map.
-- [Autopilot](/agentic-scan/autopilot), autonomous scan mode built on the olium engine.
-- [Swarm](/agentic-scan/swarm), AI-guided multi-phase scan that drives the native scanner.
-- [How It Works](/agentic-scan/how-it-works), provider list and the high-level dispatch story.
+- [Agent mode](/agentic-scan/agent-mode): the full agent subcommand map.
+- [Autopilot](/agentic-scan/autopilot): autonomous scan mode built on the olium engine.
+- [Swarm](/agentic-scan/swarm): AI-guided multi-phase scan that drives the native scanner.
+- [How it works](/agentic-scan/how-it-works): provider list and how agent calls are routed.

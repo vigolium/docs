@@ -1,23 +1,23 @@
 ---
-title: "Stateless Scanning"
-description: "Scan targets and get results in a single command without managing a persistent database, ideal for CI/CD, scripting, and quick checks."
+title: "Stateless scanning"
+description: "Scan targets and get results in a single command, without keeping a database, for CI/CD, scripts, and quick checks."
 icon: "bolt"
 ---
 
 ## Overview
 
-Vigolium offers several ways to scan a target and get results in a single command without managing a persistent database. This is ideal for CI/CD pipelines, scripting, and quick ad-hoc checks.
+You can scan a target and get results in a single command without keeping a database. This suits CI/CD pipelines, scripts, and quick checks.
 
-## Quick Scan with `scan-url`
+## Quick scan with `scan-url`
 
-The fastest way to scan a single URL: no phases, just direct module execution.
+The fastest way to scan a single URL. It has no phases and runs the modules directly.
 
 ```bash
 vigolium scan-url https://example.com/api/users?id=1
 ```
 
 <Note>
-  **"Stateless" is a statement about the database's lifetime, not about its absence.** Every result Vigolium produces is written through a database. Without `-S` the run persists into the project database like any other; with `-S` it runs into a throwaway file that is exported and then deleted. Dropping `-S` is therefore not a way to make a run cheaper - and under `-S` a failed export is a failed run (exit `1`, `error.code: export_failed`), because the artifact is the only copy that survives.
+  **"Stateless" means the database is temporary, not that there is none.** Vigolium writes every result through a database. Without `-S` the run saves to the project database like any other. With `-S` it writes to a temporary file, exports it and then deletes it. Dropping `-S` therefore does not make a run cheaper. Under `-S`, a failed export is a failed run (exit `1`, `error.code: export_failed`), because the artifact is the only copy that remains.
 </Note>
 
 JSON output for scripting:
@@ -49,7 +49,7 @@ Skip passive analysis for faster results:
 vigolium scan-url --no-passive https://example.com/api/data
 ```
 
-## Scanning Raw HTTP Requests with `scan-request`
+## Scanning raw HTTP requests with `scan-request`
 
 Feed a raw HTTP request from a file or stdin:
 
@@ -70,9 +70,9 @@ Override the target host when the request file lacks a full URL:
 vigolium scan-request -i request.txt --target https://staging.example.com
 ```
 
-## Piping Input from stdin
+## Piping input from stdin
 
-Both `scan-url` and `scan-request` auto-detect the input format from stdin:
+Both `scan-url` and `scan-request` detect the input format from stdin:
 
 **Plain URL:**
 
@@ -92,9 +92,9 @@ echo "curl -X POST -H 'Content-Type: application/json' -d '{\"id\":1}' https://e
 printf 'POST /api/login HTTP/1.1\r\nHost: example.com\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\nuser=admin&pass=secret' | vigolium scan-request
 ```
 
-## Full Pipeline with `--stateless`
+## Full pipeline with `--stateless`
 
-For a complete multi-phase scan without a persistent database, use the `--stateless` flag on `vigolium scan`. This creates a temporary database, runs all phases, exports results, and cleans up:
+For a complete multi-phase scan without keeping a database, use the `--stateless` flag on `vigolium scan`. It creates a temporary database, runs all phases, exports results, and cleans up:
 
 ```bash
 vigolium scan --stateless \
@@ -116,21 +116,21 @@ This produces both `results.jsonl` and `results.html`.
 
 ### Reach for `-S` for isolation, not just for CI
 
-The other half of what `-S` buys you is an **empty database**. A scan against the persisted database resolves its work set from every origin already in the project that passes the scope matcher (see [Host scope](/native-scan/scan-scope#host-scope)), so repeated scans into the default store silently grow what each run touches - and records from earlier scans sort *ahead* of the target you just named.
+`-S` also gives you an **empty database**. A scan against the project database works on every origin already in the project that passes the scope matcher (see [Host scope](/native-scan/scan-scope#host-scope)). Repeated scans into the default store therefore touch more each time, and records from earlier scans are scanned *before* the target you named.
 
-`-S` removes that variable entirely, which makes it the right default for a measurement run, a coverage comparison, or any scan whose result set you intend to read as "what this target looks like".
+Use `-S` for a measurement run, a coverage comparison, or any scan whose results you want to read as "what this target looks like".
 
-`-o` is **optional, not required**: without it the run warns that results will be discarded with the temp database and continues. The warning is suppressed under `--silent`, `--split-by-host` and `-j` - the last one prints the findings to stdout, so they are not lost.
+`-o` is **optional**. Without it, the run warns that it will discard the results with the temp database, then continues. `--silent`, `--split-by-host` and `-j` suppress the warning. `-j` prints the findings to stdout, so you do not lose them.
 
 <Warning>
-  **A requested artifact that was never written fails the run (v0.5.0).** An export failure used to exit `0`, report `scan.finished status=completed` and leave no file. It now exits `1` with `error.code: "export_failed"`, which outranks the `--fail-on` gate - a `4` whose artifact is missing would send a CI job to read a file that is not there. Each `--format` is attempted independently, so with `--format jsonl,sqlite` one of them may still be on disk; the **Exports** summary on stderr lists what landed.
+  **If Vigolium can't write an artifact you asked for, the run fails (v0.5.0).** An export failure used to exit `0`, report `scan.finished status=completed` and leave no file. It now exits `1` with `error.code: "export_failed"`, which outranks the `--fail-on` gate. Exiting `4` without the artifact would send a CI job to read a file that is not there. Vigolium tries each `--format` independently, so with `--format jsonl,sqlite` one of them may still be on disk. The **Exports** summary on stderr lists the files it wrote.
 </Warning>
 
 <Note>
-  **`--keep-db-on-error` saves a failed run's temp database (v0.5.2)** under `~/.vigolium/recovered/`, so a `-S` scan that died partway through is still readable instead of vanishing with its store. Without it, the whole point of `-S` — nothing left behind — also discards the evidence of why it failed.
+  **`--keep-db-on-error` saves a failed run's temp database (v0.5.2)** under `~/.vigolium/recovered/`, so you can still read a `-S` scan that died partway through. Without it, `-S` deletes the database, and with it the evidence of why the run failed.
 </Note>
 
-## Output Formats
+## Output formats
 
 ### Console (default)
 
@@ -165,29 +165,29 @@ A SARIF 2.1.0 log of the run's findings, for GitHub code scanning, DefectDojo, a
 vigolium scan --stateless -t https://example.com --format sarif -o results.sarif
 ```
 
-Pairs naturally with a stateless CI run — nothing is persisted, and the artifact is the upload. See [Output and Reporting](/getting-started/output-and-reporting#sarif) for the finding→schema mapping.
+This fits a stateless CI run: you upload the artifact and keep nothing else. See [Output and reporting](/getting-started/output-and-reporting#sarif) for how findings map to the schema.
 
 ### SQLite
 
-Dump the per-run database to a single standalone `.sqlite` file (via `VACUUM INTO`). Only available in stateless mode and requires `-o`. Aliases: `sqlite3`, `db`:
+Write the per-run database to a single standalone `.sqlite` file (via `VACUUM INTO`). This works only in stateless mode and requires `-o`. Aliases: `sqlite3`, `db`:
 
 ```bash
 vigolium scan --stateless -t https://example.com --format sqlite -o scan
 ```
 
-You can reopen the file later without a persistent project DB (see [Reading Results Back](#reading-results-back)).
+You can reopen the file later without a project database (see [Reading results back](#reading-results-back)).
 
 ### Filesystem (fs)
 
-Write a flat, browsable tree instead of a single file — handy for piping a scan straight to a coding agent that prefers `ls`/`grep`/`jq` over a database:
+Write a flat directory tree instead of a single file. Use it to hand a scan to a coding agent that prefers `ls`/`grep`/`jq` to a database:
 
 ```bash
 vigolium scan --stateless -t https://example.com --format fs -o run
 ```
 
-This produces `run-traffic/` and `run-findings/` with per-host raw `.req`/`.resp.*` files, cross-linked finding `.md` files, and a jq-friendly `index.json` in each. `--split-by-host` is a no-op (fs already splits by host), and `--omit-response` drops the response files. See [Output and Reporting](/getting-started/output-and-reporting#filesystem-fs) for the full layout.
+This produces `run-traffic/` and `run-findings/`. Each has per-host raw `.req`/`.resp.*` files, cross-linked finding `.md` files, and an `index.json` you can query with jq. `--split-by-host` does nothing here, because fs already splits by host. `--omit-response` drops the response files. See [Output and reporting](/getting-started/output-and-reporting#filesystem-fs) for the full layout.
 
-### Multiple Formats
+### Multiple formats
 
 Comma-separate formats to produce several outputs at once:
 
@@ -195,9 +195,9 @@ Comma-separate formats to produce several outputs at once:
 vigolium scan --stateless -t https://example.com --format console,jsonl,html -o scan-output
 ```
 
-## Reading Results Back
+## Reading results back
 
-A stateless run leaves no project database behind, but you can still browse a `.jsonl` or `.sqlite` export after the fact. Point `finding`/`traffic` at the file with `-S/--stateless` + `--db` — project scoping is turned off and nothing is written to your project DB:
+A stateless run leaves no project database, but you can still browse a `.jsonl` or `.sqlite` export later. Point `finding`/`traffic` at the file with `-S/--stateless` + `--db`. Vigolium turns project scoping off and writes nothing to your project DB:
 
 ```bash
 # Browse a JSONL export with the usual filters/sorting
@@ -211,9 +211,9 @@ vigolium finding -S --db ./scan.sqlite --json --with-records
 vigolium finding -S --db ./scan.sqlite --id 42 --markdown --compact
 ```
 
-## CI/CD Integration
+## CI/CD integration
 
-Write the findings to a file for clean, parseable output with no banners or color codes:
+Write the findings to a file to get output with no banners or color codes:
 
 ```bash
 vigolium scan --stateless \
@@ -224,9 +224,9 @@ vigolium scan --stateless \
 
 `findings.jsonl` holds one finding per line. Use `-j` instead for one JSON document on stdout.
 
-## Scanning from Various Input Sources
+## Scanning from various input sources
 
-### From an OpenAPI Spec
+### From an OpenAPI spec
 
 ```bash
 vigolium scan --stateless \
@@ -235,7 +235,7 @@ vigolium scan --stateless \
   --format jsonl -o results
 ```
 
-### From a Burp Suite Export
+### From a Burp Suite export
 
 ```bash
 vigolium scan --stateless \
@@ -243,7 +243,7 @@ vigolium scan --stateless \
   --format jsonl -o results
 ```
 
-### From a HAR File
+### From a HAR file
 
 ```bash
 vigolium scan --stateless \
@@ -251,7 +251,7 @@ vigolium scan --stateless \
   --format jsonl -o results
 ```
 
-### From a Postman Collection
+### From a Postman collection
 
 ```bash
 vigolium scan --stateless \
@@ -260,7 +260,7 @@ vigolium scan --stateless \
   --format jsonl -o results
 ```
 
-## Tuning the Scan
+## Tuning the scan
 
 Control concurrency and rate limits:
 

@@ -1,6 +1,6 @@
 ---
-title: "Installation & QuickStart"
-description: "Get up and running with Vigolium in a few minutes, install, verify, and run your first scan."
+title: "Installation & quickstart"
+description: "Install Vigolium, verify the install, and run your first scan."
 icon: "rocket"
 ---
 
@@ -11,7 +11,7 @@ icon: "rocket"
 ## Step 1: Install [Vigolium Open Source](https://github.com/vigolium/vigolium)
 
 <Tabs>
-  <Tab title="Native Installation (Recommended)">
+  <Tab title="Native installation (recommended)">
   ```bash
   curl -fsSL https://vigolium.com/install.sh | bash
   ```
@@ -22,14 +22,14 @@ icon: "rocket"
   ```bash
   npm install -g @vigolium/vigolium
   ```
-  Thin launcher that pulls the prebuilt binary for your platform as an optional dependency (Node 16+).
+  A launcher that pulls the prebuilt binary for your platform as an optional dependency (Node 16+).
   </Tab>
 
   <Tab title="Bun" icon="bolt">
   ```bash
   bun add -g @vigolium/vigolium
   ```
-  Installs the Vigolium launcher globally with Bun. Same prebuilt-binary launcher as the npm install path; Bun is just a faster package manager.
+  Installs the Vigolium launcher globally with Bun. It is the same prebuilt-binary launcher that npm installs.
   </Tab>
 
   <Tab title="Homebrew" icon="apple">
@@ -44,29 +44,29 @@ icon: "rocket"
   docker pull j3ssie/vigolium:latest
   docker run --rm j3ssie/vigolium:latest scan -h
   ```
-  The container entrypoint is the `vigolium` binary, pass any subcommand directly.
+  The container entrypoint is the `vigolium` binary. Pass any subcommand directly.
   </Tab>
 
-  <Tab title="Build from Source" icon="bolt">
+  <Tab title="Build from source" icon="bolt">
   ```bash
   git clone https://github.com/vigolium/vigolium.git
   cd vigolium
   make build
   ```
-  Requires Go 1.27+, Bun 1.3.11+, `git`, and `make`. Always use `make build` (not `go build`), it injects version metadata.
+  Requires Go 1.27+, Bun 1.3.11+, `git`, and `make`. Always use `make build` (not `go build`), because it injects version metadata.
   </Tab>
 
   <Tab title="Windows" icon="windows">
   ```powershell
   npm install -g @vigolium/vigolium
   ```
-  Vigolium ships a native **windows/amd64** build since v0.4.3. The npm launcher pulls `vigolium.exe` for you; alternatively download `vigolium_<version>_windows_amd64.zip` from the [releases page](https://github.com/vigolium/vigolium/releases) and put `vigolium.exe` on your `PATH`.
+  Vigolium ships a native **windows/amd64** build since v0.4.3. The npm launcher pulls `vigolium.exe` for you. You can also download `vigolium_<version>_windows_amd64.zip` from the [releases page](https://github.com/vigolium/vigolium/releases) and put `vigolium.exe` on your `PATH`.
 
   <Note>
-    The `curl | bash` installer and Homebrew are POSIX-only. `vigolium update` cannot self-update on Windows either — it names the zip to download instead. Windows on ARM installs the x64 build and runs it under emulation (Bun ships no `bun-windows-arm64` target, so a native arm64 build would ship with the audit driver broken).
+    The `curl | bash` installer and Homebrew are POSIX-only. `vigolium update` cannot update itself on Windows either. It names the zip to download instead. Windows on ARM installs the x64 build and runs it under emulation. Bun ships no `bun-windows-arm64` target, so a native arm64 build would ship with a broken audit driver.
   </Note>
 
-  Shell-dependent features resolve the host shell automatically: an installed Git Bash / MSYS2 `bash` if present, otherwise PowerShell.
+  Features that need a shell find the host shell automatically. They use an installed Git Bash / MSYS2 `bash` if present, otherwise PowerShell.
   </Tab>
 </Tabs>
 
@@ -83,7 +83,7 @@ vigolium version
 vigolium doctor
 ```
 
-`doctor` reports any missing optional dependencies (a browser for SPA spidering, nuclei templates for the known-issue scan, `bun`/`pi` for agent drivers) and confirms your config is valid. Let it auto-install anything missing:
+`doctor` reports missing optional dependencies: a browser for SPA spidering, nuclei templates for the known-issue scan, and `bun`/`pi` for agent drivers. It also checks that your config is valid. Let it install anything missing:
 
 ```bash
 vigolium doctor --fix                          # auto-install/fix every failing check
@@ -92,18 +92,18 @@ vigolium doctor --fix                          # auto-install/fix every failing 
 `--only` accepts any of: `nuclei`, `chrome`, `bun`, `claude`, `agent-browser`, `pi`, `piolium`, `vigolium-audit`.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Everything Vigolium stores lives under `~/.vigolium/` (override with `VIGOLIUM_STATE_DIR`): config at `vigolium-configs.yaml`, scan DB at `database-vgnm.sqlite`, agent artifacts under `agent-sessions/`. Run `vigolium init` to create the workspace explicitly.
+  Vigolium stores everything under `~/.vigolium/` (override with `VIGOLIUM_STATE_DIR`). The config is `vigolium-configs.yaml`, the scan DB is `database-vgnm.sqlite`, and agent artifacts go in `agent-sessions/`. Run `vigolium init` to create the workspace yourself.
 </Callout>
 
 ## Step 3: Run a full scan
 
-`vigolium scan` runs the full multi-phase pipeline (spidering → discovery → dynamic-assessment → known-issue-scan) using the **balanced** strategy by default:
+`vigolium scan` runs spidering, discovery, dynamic-assessment, and known-issue-scan in that order. It uses the **balanced** strategy by default:
 
 ```bash
 vigolium scan -t https://example.com
 ```
 
-Tune the depth/speed trade-off with a strategy preset:
+Trade depth for speed with a strategy preset:
 
 ```bash
 vigolium scan -t https://example.com --strategy lite       # fast, dynamic-assessment only
@@ -111,11 +111,11 @@ vigolium scan -t https://example.com --strategy balanced
 vigolium scan -t https://example.com --strategy deep       # thorough, more modules
 ```
 
-`--intensity quick|balanced|deep` is a higher-level alias that also tunes the scanning profile. Not sure which mode to use? See [Choosing a Scan Mode](/getting-started/choosing-a-mode).
+`--intensity quick|balanced|deep` is a higher-level alias that also sets the scanning profile. If you are not sure which mode to use, see [Choosing a scan mode](/getting-started/choosing-a-mode).
 
 ## Step 4: One-shot stateless scan
 
-For CI/CD pipelines, scripting, or quick ad-hoc checks where you don't want anything left behind on disk, add `--stateless` and export results with `-o`. Vigolium spins up a temporary SQLite database, runs the requested phases, writes the output, then deletes the database on exit.
+Use `--stateless` in CI/CD pipelines, scripts, and ad-hoc checks where you want nothing left on disk. Export results with `-o`. Vigolium creates a temporary SQLite database, runs the requested phases, writes the output, then deletes the database on exit.
 
 ```bash
 # Full pipeline, JSONL out, nothing persisted
@@ -128,14 +128,14 @@ vigolium scan --stateless -t https://example.com --discover --format jsonl,html 
 vigolium scan-url https://example.com/api/users?id=1 -j
 ```
 
-Multiple targets each get an isolated temp database and a per-host filename suffix so results don't overwrite:
+Each target gets its own temp database and a per-host filename suffix, so results don't overwrite each other:
 
 ```bash
 vigolium scan --stateless -T targets.txt --format jsonl -o results
 # -> results-example.com.jsonl, results-test.example.com.jsonl, …
 ```
 
-`--stateless` and `--db` are mutually exclusive. See [Native Scan & Stateless Scanning](/getting-started/native-scan) for the full recipe book.
+`--stateless` and `--db` are mutually exclusive. See [Native scan & stateless scanning](/getting-started/native-scan) for more recipes.
 
 ## Step 5: Choose what to scan
 
@@ -156,7 +156,7 @@ cat urls.txt | vigolium scan
 echo "curl -X POST -d 'user=admin' https://example.com/login" | vigolium scan-request
 ```
 
-Supported input modes (`-I`): `urls`, `openapi`, `swagger`, `wsdl` (`soap`, `svc`), `postman`, `curl`, `burpraw`, `burpxml`, `nuclei`, `har`. An unknown `-I` value is rejected with a clear error (no silent fallback).
+Supported input modes (`-I`): `urls`, `openapi`, `swagger`, `wsdl` (`soap`, `svc`), `postman`, `curl`, `burpraw`, `burpxml`, `nuclei`, `har`. Vigolium rejects an unknown `-I` value with an error. It does not fall back to another mode.
 
 ## Step 6: Pick specific modules (optional)
 
@@ -190,9 +190,9 @@ vigolium scan -t https://example.com --format jsonl,html -o scan
 |------|--------|
 | `--format console` | Human-readable terminal output (default) |
 | `--format jsonl` | One JSON object per line |
-| `-j, --json` | One JSON document for the whole scan, ideal for scripts |
+| `-j, --json` | One JSON document for the whole scan, for use in scripts |
 | `--format html` | Interactive ag-grid report (requires `-o`) |
-| `-o, --output` | Output file path (base name; extension added per format) |
+| `-o, --output` | Output file path. Give the base name and Vigolium adds the extension per format |
 | `--silent` | Suppress everything except findings |
 
 ## Step 8: Run a single phase
@@ -216,7 +216,7 @@ vigolium traffic list      # ingested HTTP records
 vigolium finding list      # discovered vulnerabilities
 ```
 
-For one-shot runs that leave nothing behind (CI, ad-hoc checks), add `--stateless` and export with `-o`. See [Native Scan & Stateless Scanning](/getting-started/native-scan) for the full set of recipes.
+For one-shot runs that leave nothing behind, add `--stateless` and export with `-o`. See [Native scan & stateless scanning](/getting-started/native-scan) for more recipes.
 
 ## Updating & uninstalling
 
@@ -229,20 +229,20 @@ vigolium update --install-dir /opt/bin
 vigolium update --skip-binary    # only refresh the nuclei templates
 ```
 
-Homebrew, npm, and Docker installs are upgraded through their own tooling (`brew upgrade vigolium` / `npm update -g @vigolium/vigolium` / `docker pull`), not `vigolium update`.
+Upgrade Homebrew, npm, and Docker installs with their own tooling (`brew upgrade vigolium` / `npm update -g @vigolium/vigolium` / `docker pull`), not `vigolium update`.
 
 <Note>
-  **Releases are signed, and the update verifies the signature (v0.5.3).** `vigolium update` now updates **in process** with minisign verification rather than shelling out to an installer script, and the installers **fail closed** on a missing checksum or signature instead of proceeding. `VIGOLIUM_UPDATE_BASE_URL` points the whole mechanism at a mirror or an internal release host.
+  **Releases are signed, and the update verifies the signature (v0.5.3).** `vigolium update` now updates **in process** with minisign verification. It no longer shells out to an installer script. The installers stop on a missing checksum or signature. `VIGOLIUM_UPDATE_BASE_URL` points updates at a mirror or an internal release host.
 
-  **`VIGOLIUM_AUTO_UPDATE` only acts at an interactive terminal** as of v0.5.3 — a CI job or an agent harness will not have its binary swapped mid-pipeline.
+  **`VIGOLIUM_AUTO_UPDATE` only acts at an interactive terminal** as of v0.5.3. It does not swap the binary in the middle of a CI job or an agent run.
 </Note>
 
 
 ## Next steps
 
-- [Choosing a Scan Mode](/getting-started/choosing-a-mode), pick the right mode for your job.
-- [Native Scan & Stateless Scanning](/getting-started/native-scan), CLI scan recipes.
-- [Scanning Strategies](/native-scan/strategies), strategies, profiles, pace.
-- [Authenticated Scanning](/native-scan/authentication), sessions and login flows.
-- [Setting Up the Agent](/getting-started/setup-agent), AI-driven autopilot and swarm scans.
-- [Configuration Reference](/getting-started/configuration), full configuration options.
+- [Choosing a scan mode](/getting-started/choosing-a-mode): compare the modes.
+- [Native scan & stateless scanning](/getting-started/native-scan): CLI scan recipes.
+- [Scanning strategies](/native-scan/strategies): strategies, profiles, pace.
+- [Authenticated scanning](/native-scan/authentication): sessions and login flows.
+- [Setting up the agent](/getting-started/setup-agent): AI-driven autopilot and swarm scans.
+- [Configuration reference](/getting-started/configuration): full configuration options.

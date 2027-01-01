@@ -1,5 +1,5 @@
 ---
-title: "Writing Extensions"
+title: "Writing extensions"
 description: "Guide to writing custom scanning extensions for Vigolium in JavaScript, YAML, quick checks, and snippets."
 icon: "code"
 ---
@@ -8,7 +8,7 @@ Extensions let you add custom scanning logic to Vigolium without modifying the c
 
 ---
 
-## Table of Contents
+## Table of contents
 
 - [Overview](#overview)
 - [Setup](#setup)
@@ -41,7 +41,7 @@ Extensions plug into the scanner pipeline at four points:
 |---|---|---|
 | `active` | During audit phase | Send payloads, detect vulnerabilities |
 | `passive` | Analyzing captured traffic | Inspect request/response without new traffic |
-| `pre_hook` | Before each request is sent | Modify requests, skip assets, inject headers |
+| `pre_hook` | Before Vigolium sends each request | Modify requests, skip assets, inject headers |
 | `post_hook` | After a finding is emitted | Escalate severity, drop false positives |
 
 All four types are supported in JS, YAML, and (for active/passive) as quick checks or snippets. YAML is simpler for straightforward pattern matching. JS gives you full access to HTTP requests, regex, encoding utilities, the database API, OAST (out-of-band) testing, and optional AI-augmented analysis. Quick checks and snippets are even lighter, ideal for agent-generated or ad-hoc checks.
@@ -113,18 +113,18 @@ A case can carry its expectation inline instead, as a leading `// expect: {...}`
 <Warning>
   **An `--ext` extension that fails to load now stops the scan (v0.5.3).** The run exits `2` with `error.code: "extension_load_failed"` **before any request is sent**, rather than scanning on without it and producing a clean-looking result that silently skipped your check. `--ext-allow-failures` restores the old behavior.
 
-  Extensions discovered from `extension_dir` are unaffected — only the ones you named explicitly abort the run.
+  Extensions discovered from `extension_dir` are unaffected, only the ones you named explicitly abort the run.
 
   `ext lint` tightened at the same time: it loads the file in a side-effect-free full VM, **errors** on missing handlers and exports, and flags unknown YAML keys with suggestions (`extensions.yaml_strict` in config). Top-level extension code is capped at **10 s** at load, so a module that does real work outside its handlers now fails fast instead of stalling every scan that loads it.
 </Warning>
 
 <Note>
-  **Module selection reaches extensions now.** `-m` / `--module-id` / `--module-tag` apply to JS and YAML extensions as well as built-in modules, on the CLI and over REST — so `--module-tag custom` runs only your extensions, and a failing one announces itself on the event stream as `extension.failed`.
+  **Module selection reaches extensions now.** `-m` / `--module-id` / `--module-tag` apply to JS and YAML extensions as well as built-in modules, on the CLI and over REST, so `--module-tag custom` runs only your extensions, and a failing one announces itself on the event stream as `extension.failed`.
 </Note>
 
 ---
 
-## Extension Types
+## Extension types
 
 ### Module export contract (JS)
 
@@ -143,11 +143,11 @@ Every JS extension must export a `module.exports` object. Required fields:
 
 ---
 
-## Writing a JavaScript Extension
+## Writing a JavaScript extension
 
 JS extensions run inside an embedded Sobek (ES2015+) VM. The global `vigolium` object provides all APIs.
 
-### Active Module (JS)
+### Active module (JS)
 
 Active modules send modified requests to probe for vulnerabilities. Declare which scan granularity you need in `scanTypes`:
 
@@ -249,7 +249,7 @@ Each finding object:
 
 ---
 
-### Passive Module (JS)
+### Passive module (JS)
 
 Passive modules analyze existing request/response pairs without making new requests. Add a `scope` field to limit to `"request"`, `"response"`, or `"both"` (default).
 
@@ -288,7 +288,7 @@ module.exports = {
 
 ---
 
-### Pre-Hook (JS)
+### Pre-hook (JS)
 
 Pre-hooks run before each request is sent to a module. Return the modified request, a headers-only patch, or `null` to skip the request entirely.
 
@@ -347,7 +347,7 @@ module.exports = {
 
 ---
 
-### Post-Hook (JS)
+### Post-hook (JS)
 
 Post-hooks receive each emitted finding. Return the (possibly modified) result, or `null` to suppress the finding.
 
@@ -387,11 +387,11 @@ module.exports = {
 
 ---
 
-## Writing a YAML Extension
+## Writing a YAML extension
 
 YAML extensions (`.vgm.yaml`) are a declarative alternative for common patterns. They require no programming knowledge and are compiled to the same internal module interface as JS extensions.
 
-### Active Module (YAML)
+### Active module (YAML)
 
 Use `rules` to define match-then-emit pairs. Each rule specifies a match condition and the finding to emit when it matches.
 
@@ -469,7 +469,7 @@ matchers:
 
 ---
 
-### Passive Module (YAML)
+### Passive module (YAML)
 
 Passive YAML modules use the same `rules` structure but do not send new requests:
 
@@ -516,7 +516,7 @@ rules:
 
 ---
 
-### Pre-Hook (YAML)
+### Pre-hook (YAML)
 
 Pre-hooks in YAML support header injection, extension skipping, and conditional skipping.
 
@@ -577,7 +577,7 @@ skip_extensions:
 
 ---
 
-### Post-Hook (YAML)
+### Post-hook (YAML)
 
 Post-hooks in YAML can escalate severity or drop findings based on URL patterns.
 
@@ -616,11 +616,11 @@ drop_when:
 
 ---
 
-## Quick Checks
+## Quick checks
 
 Quick checks are the lightest extension format, declarative JSON objects that define "send payload, check response" patterns with zero JavaScript. They're ideal for agent-generated checks and rapid iteration.
 
-### Per Insertion Point
+### Per insertion point
 
 Inject payloads into each parameter and check the response:
 
@@ -634,7 +634,7 @@ Inject payloads into each parameter and check the response:
 }
 ```
 
-### Per Request / Per Host
+### Per request / per host
 
 Send specific requests and check responses:
 
@@ -651,7 +651,7 @@ Send specific requests and check responses:
 }
 ```
 
-### Match Fields
+### Match fields
 
 Match conditions use OR logic:
 
@@ -686,7 +686,7 @@ Snippets are a middle ground between quick checks and full extensions, you write
 }
 ```
 
-### Available Variables
+### Available variables
 
 Inside the snippet body, you have access to:
 
@@ -714,7 +714,7 @@ Inside the snippet body, you have access to:
 
 ---
 
-## Context Objects Reference
+## Context objects reference
 
 ### `ctx`: passed to all active/passive module functions
 
@@ -752,7 +752,7 @@ headers.raw()                    // { "Set-Cookie": "b=2; Path=/", ... }: the or
 Assigning or deleting a property changes only the JS view. In a pre-hook, returning `{headers: request.headers}` applies just the headers you assigned or deleted.
 
 <Warning>
-  **This replaces the `headers["X-Powered-By"] || headers["x-powered-by"]` dance**, which was the standard workaround and silently missed any third spelling the server chose. If an extension of yours still does it, the fallback is now dead code — but harmless, because both arms hit the same value.
+  **This replaces the `headers["X-Powered-By"] || headers["x-powered-by"]` dance**, which was the standard workaround and silently missed any third spelling the server chose. If an extension of yours still does it, the fallback is now dead code, but harmless, because both arms hit the same value.
 
   A header whose name collides with a method (`get`, `getAll`, `has`, `entries`, `raw`) or an `Object.prototype` member is **not** exposed as a property, so a hostile server cannot shadow `headers.get`. Read those with `headers.get(name)` or `headers.entries()`.
 </Warning>
@@ -777,7 +777,7 @@ ctx.record.addRemarks(remarks) // append remarks with deduplication
 
 ---
 
-## API Reference
+## API reference
 
 ### vigolium.log
 
@@ -1015,7 +1015,7 @@ Session objects expose: `get()`, `post()`, `request()`, `send()`, `setHeader()`,
 | `confirmFinding(opts)` | Verify true positive → `{confirmed, confidence, reasoning, false_positive_indicators}` |
 | `run(opts)` | Run an inline olium agent turn (in-process; uses the same provider as `vigolium agent olium`) |
 
-### vigolium.oast (Out-of-Band Testing)
+### vigolium.oast (out-of-band testing)
 
 | Function | Description |
 |---|---|
@@ -1070,7 +1070,7 @@ var domain = vigolium.config.collaborator_domain || "oast.pro";
 
 ---
 
-## Testing Your Extension
+## Testing your extension
 
 ### Run only the extension phase
 
@@ -1165,7 +1165,7 @@ vigolium extensions preset reflected_param_scanner
 
 ---
 
-## Configuration Reference
+## Configuration reference
 
 Full `extensions` block options in `vigolium-configs.yaml`:
 
@@ -1206,7 +1206,7 @@ dynamic-assessment:
 
 ---
 
-## Tips and Best Practices
+## Tips and best practices
 
 **Return `null`, not `[]`**: returning an empty array is treated the same as `null`, but `null` is the conventional no-finding signal.
 

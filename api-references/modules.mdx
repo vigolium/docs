@@ -1,10 +1,10 @@
 ---
-title: "Vigolium API Reference, Modules"
+title: "Modules API reference"
 description: "List registered active and passive scanner modules with search, tag filtering, and tag categories."
 icon: "cubes"
 ---
 
-## GET /api/modules, List Modules
+## GET /api/modules, List modules
 
 Returns all registered scanner modules (active and passive).
 
@@ -63,7 +63,7 @@ curl -s 'http://localhost:9002/api/modules?search=misconfig&tag=java' | jq .
 }
 ```
 
-### Tag Categories
+### Tag categories
 
 Modules are tagged across four dimensions:
 

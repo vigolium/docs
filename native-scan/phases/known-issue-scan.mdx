@@ -1,18 +1,18 @@
 ---
-title: "KnownIssueScan - Known Vulnerability and Secret Detection"
-description: "Checks targets for known CVEs, common misconfigurations, and exposed secrets using Nuclei templates and the Kingfisher secret detection engine"
+title: "KnownIssueScan: known vulnerability and secret detection"
+description: "Checks targets for known CVEs, common misconfigurations, and exposed secrets with Nuclei templates and the Kingfisher secret detection engine"
 icon: "window-maximize"
 ---
 
-# KnownIssueScan, Known Vulnerability and Secret Detection
+# KnownIssueScan, known vulnerability and secret detection
 
-KnownIssueScan checks targets for known CVEs, common misconfigurations, and exposed secrets using Nuclei templates and the Kingfisher secret detection engine. It is the **last phase** of a scan: it runs after dynamic assessment and uses every path the earlier phases found.
+KnownIssueScan checks targets for known CVEs, common misconfigurations, and exposed secrets. It uses Nuclei templates and the Kingfisher secret detection engine. It is the **last phase** of a scan: it runs after dynamic assessment and uses every path the earlier phases found.
 
-## Why KnownIssueScan Matters
+## Why KnownIssueScan matters
 
-Many real-world breaches exploit publicly disclosed vulnerabilities (CVEs) that remain unpatched, or secrets accidentally committed to response bodies. KnownIssueScan systematically tests for these known issues across the entire discovered attack surface, catching low-hanging fruit that custom fuzzing-based modules are not designed to detect.
+Many breaches exploit publicly disclosed vulnerabilities (CVEs) that were never patched, or secrets that ended up in response bodies. KnownIssueScan tests for these known issues on every endpoint the scan found. The fuzzing modules are not designed to detect them.
 
-## How It Works
+## How it works
 
 ```
 Stored HTTP Records (from every earlier phase)
@@ -51,7 +51,7 @@ Stored HTTP Records (from every earlier phase)
 
 ## Configuration
 
-KnownIssueScan is configured in `vigolium-configs.yaml` under the `known_issue_scan` key:
+Configure KnownIssueScan in `vigolium-configs.yaml` under the `known_issue_scan` key:
 
 ```yaml
 known_issue_scan:
@@ -66,7 +66,7 @@ known_issue_scan:
     config-json-exposure-fuzz: medium
 ```
 
-### Key Options
+### Key options
 
 | Option | Default | Description |
 |--------|---------|-------------|
@@ -75,11 +75,11 @@ known_issue_scan:
 | `severities` | `[critical, high]` | Filter templates by severity. When this is the only phase you run, every severity is used |
 | `templates_dir` | built-in | Path to custom Nuclei templates |
 | `templates` | `[]` | The only template files or directories to run (`--known-issue-scan-templates`) |
-| `tech_selection` | `auto` | `auto` leaves out templates that cannot match the detected stack; `off` runs every template |
+| `tech_selection` | `auto` | `auto` leaves out templates that cannot match the detected stack. `off` runs every template |
 | `enrich_targets` | `false` in the shipped config | Scan discovered paths too, not only host roots. The `full` profile turns it on |
 | `severity_overrides` | one entry | Map of template ID to the severity to record |
 
-## Runtime Defaults
+## Runtime defaults
 
 | Parameter | Default (unattended) |
 |-----------|---------|
@@ -88,22 +88,22 @@ known_issue_scan:
 | Duration | 30 minutes each for templates and secrets |
 
 <Warning>
-  **These defaults changed in v0.4.5 (was 50 / 100 req/s).** They apply when the operator says nothing, and they are this phase's only protection in that case — the old values opened wide *precisely because nobody passed a flag*.
+  **These defaults changed in v0.4.5 (was 50 / 100 req/s).** They apply when you set no pace, and nothing else limits this phase in that case.
 </Warning>
 
 ## Pacing: why this phase is special
 
-`known-issue-scan` runs Nuclei as an in-process library **with its own HTTP stack**, so it is the one active phase outside `pkg/http.Requester`: no per-host AIMD back-off, no proactive WAF pacing, no `[waf-block-detected]` notice.
+`known-issue-scan` runs Nuclei as an in-process library **with its own HTTP stack**. It is the one active phase outside `pkg/http.Requester`, so it has no per-host AIMD back-off, no proactive WAF pacing, and no `[waf-block-detected]` notice.
 
-The failure mode was silent *and* misleading. An unknown target opened at up to 100 req/s with no way to slow down, the edge started filtering, and the phase returned a thin surface — indistinguishable from a clean target.
+Before v0.4.5 this caused a hidden failure. The phase opened on an unknown target at up to 100 req/s with no way to slow down. The edge started filtering, and the phase returned few results, which looked the same as a clean target.
 
-Nuclei's SDK exposes no response hook and no runtime-adjustable limiter, so v0.4.5 wires the phase to the shared objects instead:
+Nuclei's SDK has no response hook and no limiter you can adjust at runtime, so v0.4.5 connects the phase to the shared objects:
 
-- **A pre-flight probe per host** goes through the shared requester before the phase starts. It is real traffic on the real path, so the block notice, the `waf.block` event and the limiter's WAF auto-arm all fire exactly as they do in discovery. A host that answers with a block is **dropped from the target list** — pushing template traffic through a wall of challenge pages yields nothing and arms the limiter further. A probe *error* is a transport failure, not a block, and keeps the host.
-- **Nuclei's own concurrency/rate knobs are sized to the limiter's per-host verdict**, taking the minimum across hosts (one invocation drives one engine) and applying the back-off as a *ratio* so your `--rate-limit` stays meaningful.
-- **A sentinel re-probes while the scan runs** and curtails the phase when a majority of hosts start filtering. That mid-run case is the one a pre-flight can't catch, and the one that silently hollows out results.
+- **A pre-flight probe per host** goes through the shared requester before the phase starts. It is real traffic, so the block notice, the `waf.block` event and the limiter's WAF pacing all fire as they do in discovery. Vigolium **drops a host that answers with a block** from the target list, because template traffic would only hit challenge pages. A probe *error* is a transport failure, not a block, so the host stays.
+- **Nuclei's own concurrency and rate settings follow the limiter's per-host verdict.** Vigolium takes the minimum across hosts, since one invocation drives one engine. It applies the back-off as a *ratio*, so your `--rate-limit` still has an effect.
+- **A watcher re-probes while the scan runs** and shortens the phase when a majority of hosts start filtering. A pre-flight probe can't catch blocks that begin mid-run.
 
-Three more rules keep the phase both gentle and complete:
+Three more rules limit the load and avoid missed results:
 
 - **A host is skipped only after 30 requests in a row get no answer, over at least 10 seconds.** A warning names it. Failures of other hosts that a template contacts do not count.
 - **A single private or loopback host starts at a quarter of the rate** and doubles every 10 seconds while answers stay clean. `--no-waf-pacing` starts at the full rate.
@@ -118,21 +118,21 @@ vigolium scan -t https://example.com --rate-limit 50 --concurrency kis=5
 
 See [Pace: per-phase rate limits](/others/cli-references#pace-per-phase-rate-limits).
 
-## Phase Execution Detail
+## Phase execution detail
 
 1. Queries distinct paths from the database via `GetDistinctPaths()`.
-2. Builds target URLs, either host-level or path-enriched (`enrich_targets: true`). A directory known only from guesses that answered `404` or `410` is left out.
-3. **Pre-flight probes each target host** through the shared requester; hosts whose edge is already filtering are dropped and reported as `waf.block`.
-4. Runs Nuclei templates against the surviving targets, with concurrency and rate sized to the per-host limiter verdict.
+2. Builds target URLs, either host-level or with paths (`enrich_targets: true`). It leaves out a directory known only from guesses that answered `404` or `410`.
+3. **Probes each target host first** through the shared requester. It drops hosts whose edge is already filtering and reports them as `waf.block`.
+4. Runs Nuclei templates against the remaining targets, with concurrency and rate sized to the per-host limiter verdict.
 5. Scans stored response bodies for secrets, in-process.
-6. Each finding is saved to the database with `ModuleType: "known-issue-scan"` and `FindingSource: "known-issue-scan"`.
+6. Saves each finding to the database with `ModuleType: "known-issue-scan"` and `FindingSource: "known-issue-scan"`.
 7. **Post-phase dedup**: calls `DeduplicateFindings()` to group findings with identical `(module_id, severity, matched_at URL)`.
 
 <Note>
-  The first run clones the `nuclei-templates` repository, which takes a while. Since v0.4.5 it **announces itself** instead of looking like a hung scan, and `--templates-dir` pins an existing checkout per run so the clone is skipped entirely.
+  The first run clones the `nuclei-templates` repository, which takes a while. Since v0.4.5 it **prints a message** when it does. `--templates-dir` uses an existing checkout for the run and skips the clone.
 </Note>
 
-## CLI Usage
+## CLI usage
 
 Run only the KnownIssueScan phase:
 
@@ -148,7 +148,7 @@ vigolium scan -t https://example.com --skip known-issue-scan
 
 ## Integration
 
-KnownIssueScan runs last, after dynamic assessment. It consumes the HTTP records and paths stored by every earlier phase, and groups duplicate findings at the end.
+KnownIssueScan runs last, after dynamic assessment. It reads the HTTP records and paths that every earlier phase stored, and groups duplicate findings at the end.
 
 ```
 Discovery, spidering, dynamic assessment

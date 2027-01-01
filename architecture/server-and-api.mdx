@@ -1,14 +1,14 @@
 ---
-title: "Server & API Architecture"
-description: "The Fiber REST service, its process model, traffic ingestion paths, the REST surface, and the agent run API."
+title: "Server & API architecture"
+description: "The Fiber REST service: process model, traffic ingestion paths, REST endpoints, and the agent run API."
 icon: "server"
 ---
 
 <Note>
-Architecture series: [Overview](/architecture/overview) · [Native Scan](/architecture/native-scan) · [Agentic Scan](/architecture/agentic-scan) · [Data & Storage](/architecture/data-and-storage) · **Server & API**
+Architecture series: [Overview](/architecture/overview) · [Native scan](/architecture/native-scan) · [Agentic scan](/architecture/agentic-scan) · [Data & storage](/architecture/data-and-storage) · **Server & API**
 </Note>
 
-Vigolium runs as a long-lived service via `vigolium server`, a Fiber REST API that ingests traffic, triggers native and agentic scans, and serves results, all sharing the same project-scoped persistence layer as the CLI. This document explains the service's shape and request lifecycle. For curl-by-curl recipes see [Server & Ingestion](/getting-started/server-and-ingestion); for the full endpoint catalogue see [API Overview](/api-overview) and the [API Reference](/api-references/overview).
+`vigolium server` runs Vigolium as a long-lived Fiber REST API. It ingests traffic, triggers native and agentic scans, and serves results. It uses the same project-scoped database layer as the CLI. This page explains the server's structure and request lifecycle. For curl recipes, see [Server & ingestion](/getting-started/server-and-ingestion). For every endpoint, see [API overview](/api-overview) and the [API reference](/api-references/overview).
 
 ---
 
@@ -33,21 +33,21 @@ Vigolium runs as a long-lived service via `vigolium server`, a Fiber REST API th
             │ (--ingest-proxy-port :9003)      │ (remote client)
 ```
 
-The server is `pkg/server/` (Fiber). It owns no scan logic of its own, it wraps the same `internal/runner` native pipeline and the same `pkg/agent` orchestrators the CLI uses, so behavior is identical whichever entry point launches a scan. Three traffic sources feed the same `RecordWriter` → repository path: the `/api/ingest-http` endpoint, the optional transparent HTTP proxy, and the `vigolium ingest` client.
+The server is `pkg/server/` (Fiber). It has no scan logic of its own. It calls the same `internal/runner` native pipeline and the same `pkg/agent` orchestrators as the CLI, so a scan behaves the same whichever one starts it. Three traffic sources write to the repository through the same `RecordWriter`: the `/api/ingest-http` endpoint, the optional transparent HTTP proxy, and the `vigolium ingest` client.
 
 ### Middleware chain
 
 Every request (except `/`, `/health`, `/metrics`, `/swagger/*`) passes:
 
-1. **CORS**: `server.cors_allowed_origins`, `reflect-origin` (default, credentialed echo), `*` (wildcard, no credentials), explicit comma-separated allowlist, or empty (disabled).
-2. **Auth**: `Authorization: Bearer <key>`; key resolves `VIGOLIUM_API_KEY` env > `server.auth_api_key` config. `vigolium server -A` disables auth (development only).
-3. **Project resolution**: `X-Project-UUID` header selects the tenant (default project if absent). Project scoping isolates *data*, not callers — one API key reaches every project. See [Data & Storage](/architecture/data-and-storage).
+1. **CORS**: `server.cors_allowed_origins` is `reflect-origin` (default, echoes the origin with credentials), `*` (wildcard, no credentials), a comma-separated allowlist, or empty (disabled).
+2. **Auth**: `Authorization: Bearer <key>`. The key comes from `VIGOLIUM_API_KEY`, then the `server.auth_api_key` config. `vigolium server -A` disables auth (development only).
+3. **Project resolution**: the `X-Project-UUID` header selects the project (default project if absent). Project scoping isolates *data*, not callers. One API key reaches every project. See [Data & storage](/architecture/data-and-storage).
 
 ---
 
 ## 2. Traffic ingestion
 
-`POST /api/ingest-http` is the universal entry point. A single endpoint accepts many `input_mode`s, normalizes them into `HttpRequestResponse` items, and hands them to the async `RecordWriter`:
+`POST /api/ingest-http` accepts many `input_mode`s. It normalizes them into `HttpRequestResponse` items and passes them to the async `RecordWriter`:
 
 | `input_mode` | Payload field | Source |
 |---|---|---|
@@ -57,17 +57,17 @@ Every request (except `/`, `/health`, `/metrics`, `/swagger/*`) passes:
 | `openapi` / `swagger` | `content` or `content_base64` | OpenAPI/Swagger spec |
 | `postman_collection` | `content_base64` | Postman collection |
 
-Large payloads should use the `*_base64` fields to avoid JSON escaping. The same parsers back the `vigolium ingest` CLI, which runs in two modes: **remote** (`-s http://server` → POSTs to `/api/ingest-http`) or **local** (`--server` omitted → fetches and writes straight to the DB).
+Large payloads should use the `*_base64` fields to avoid JSON escaping. The `vigolium ingest` CLI uses the same parsers. It runs in two modes. **Remote** (`-s http://server`) POSTs to `/api/ingest-http`. **Local** (`--server` omitted) fetches and writes straight to the DB.
 
 ### Transparent proxy
 
-`vigolium server --ingest-proxy-port 9003` opens a recording HTTP proxy. Plain HTTP traffic routed through it is captured into the DB; HTTPS `CONNECT` tunnels pass through **without** recording. This is the zero-instrumentation path for capturing traffic from arbitrary tools (`curl -x`, `httpx -proxy`, `nuclei -proxy`).
+`vigolium server --ingest-proxy-port 9003` opens a recording HTTP proxy. It captures plain HTTP traffic into the DB and passes HTTPS `CONNECT` tunnels through **without** recording. Use it to capture traffic from any tool that takes a proxy (`curl -x`, `httpx -proxy`, `nuclei -proxy`).
 
 ---
 
 ## 3. The REST surface
 
-Endpoints group by concern; each group has a dedicated page under the [API Reference](/api-references/overview).
+Each group of endpoints has its own page under the [API reference](/api-references/overview).
 
 | Group | Representative endpoints | Purpose |
 |---|---|---|
@@ -85,40 +85,40 @@ Endpoints group by concern; each group has a dedicated page under the [API Refer
 
 ### Asynchronous job pattern
 
-Scan and agent runs are long-lived, so the API is **launch-and-poll**, not request/response:
+Scan and agent runs take a long time, so you start one and then poll for it:
 
-1. `POST /api/scans/run` or `/api/agent/run/*` → `202 Accepted` with a UUID (`409 Conflict` if one is already active, only one agent run at a time).
+1. `POST /api/scans/run` or `/api/agent/run/*` returns `202 Accepted` with a UUID, or `409 Conflict` if one is already active. Only one agent run is allowed at a time.
 2. Poll `GET /api/scan/status` or `GET /api/agent/status/:id` until status leaves `running`.
-3. Fetch artifacts: `GET /api/agent/sessions/:id/{logs,artifacts,artifacts/*}` (logs SSE-capable; artifact reads support nested paths and a `?max_bytes=` cap).
+3. Fetch artifacts: `GET /api/agent/sessions/:id/{logs,artifacts,artifacts/*}`. Logs support SSE. Artifact reads support nested paths and a `?max_bytes=` cap.
 
-Opting into `"stream": true` on a run endpoint switches to Server-Sent Events instead, `data:` lines carrying `{"type":"chunk|phase|done|error", …}`. Most consumers should prefer the async poll-and-tail flow to keep warm sessions and prompt caches stable.
+With `"stream": true`, a run endpoint sends Server-Sent Events: `data:` lines carrying `{"type":"chunk|phase|done|error", …}`. Most clients should use the async flow, which keeps warm sessions and prompt caches stable.
 
 ---
 
 ## 4. Agent run API
 
-`pkg/server/handlers_agent.go` mirrors the `vigolium agent` subcommands over HTTP. It does not re-implement agent logic, it invokes the same orchestrators documented in [Agentic Scan](/architecture/agentic-scan), with one deliberate constraint:
+`pkg/server/handlers_agent.go` offers the `vigolium agent` subcommands over HTTP. It calls the same orchestrators that [Agentic scan](/architecture/agentic-scan) describes. The HTTP version has these properties:
 
-- **Server-default provider, BYOK per request.** The server falls back to `agent.olium.*` in `vigolium-configs.yaml` (which keeps warm sessions and prompt caches stable across requests), but every agent run endpoint also accepts per-request BYOK credentials (`api_key`, `oauth_token`, `oauth_cred_file`, `oauth_cred_json`) so callers can swap providers on a single request without editing YAML.
+- **Server-default provider, BYOK per request.** The server uses `agent.olium.*` in `vigolium-configs.yaml`, which keeps warm sessions and prompt caches stable across requests. Every agent run endpoint also accepts per-request BYOK credentials (`api_key`, `oauth_token`, `oauth_cred_file`, `oauth_cred_json`), so callers can switch providers for one request without editing YAML.
 - **Backward-compatible source field.** Request types expose `EffectiveSourcePath()` to accept both `source` and legacy `repo_path` JSON keys.
-- **Audit driver dispatch.** `POST /api/agent/run/audit` takes `driver: "auto"|"both"|"audit"|"piolium"` (default `"auto"` — run audit; fall back to piolium only if audit fails). Multi-driver modes run sequentially under one parent run, expose per-driver BYOK auth (`audit_auth`, `piolium_auth`), and multiplex SSE chunks with a `driver` field when streaming.
-- **OpenAI-compatible endpoint.** `POST /api/agent/chat/completions` exposes the in-process olium engine through the OpenAI Chat Completions wire format so existing SDKs (LangChain, LlamaIndex, custom proxies) can drive Vigolium agents.
+- **Audit drivers.** `POST /api/agent/run/audit` takes `driver: "auto"|"both"|"audit"|"piolium"`. The default is `"auto"`, which runs audit and falls back to piolium only if audit fails. Multi-driver modes run sequentially under one parent run, accept per-driver BYOK auth (`audit_auth`, `piolium_auth`), and add a `driver` field to SSE chunks when streaming.
+- **OpenAI-compatible endpoint.** `POST /api/agent/chat/completions` serves the in-process olium engine in the OpenAI Chat Completions wire format, so existing SDKs (LangChain, LlamaIndex, custom proxies) can use Vigolium agents.
 
 ---
 
 ## Related
 
 <CardGroup cols={2}>
-  <Card title="Server & Ingestion" icon="server" href="/getting-started/server-and-ingestion">
+  <Card title="Server & ingestion" icon="server" href="/getting-started/server-and-ingestion">
     Startup flags, curl recipes per input mode.
   </Card>
-  <Card title="API Overview" icon="code" href="/api-overview">
+  <Card title="API overview" icon="code" href="/api-overview">
     Full endpoint catalogue and request/response schemas.
   </Card>
-  <Card title="Agentic Scan" icon="brain" href="/architecture/agentic-scan">
+  <Card title="Agentic scan" icon="brain" href="/architecture/agentic-scan">
     The orchestrators the agent endpoints invoke.
   </Card>
-  <Card title="Data & Storage" icon="database" href="/architecture/data-and-storage">
+  <Card title="Data & storage" icon="database" href="/architecture/data-and-storage">
     Project scoping and the persistence layer the handlers share.
   </Card>
 </CardGroup>

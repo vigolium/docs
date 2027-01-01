@@ -1,10 +1,10 @@
 ---
-title: "Vigolium API Reference, HTTP Records"
+title: "HTTP records API reference"
 description: "List, retrieve, and delete HTTP request/response records with filtering, pagination, and sorting options."
 icon: "exchange"
 ---
 
-## GET /api/http-records, List HTTP Records
+## GET /api/http-records, List HTTP records
 
 Returns paginated HTTP request/response records stored in the database. Response and request bodies are excluded from list responses for performance.
 
@@ -22,18 +22,18 @@ Returns paginated HTTP request/response records stored in the database. Response
 | `search`       | string |         | Search across URL and path                   |
 | `source`       | string |         | Filter by ingestion source (e.g. `ingest-server`, `cli`, `burp`, `caido`, `probe`) |
 | `min_risk`     | int    |         | Filter by minimum risk score (a rank *within the batch* the record was flushed alongside) |
-| `min_surface`  | int    |         | Filter by minimum **attack-surface** score, 0-100 (alias `min_surface_score`). Absolute and reproducible - see below. Live Burp/Caido rows carry no score and are left out |
+| `min_surface`  | int    |         | Filter by minimum **attack-surface** score, 0-100 (alias `min_surface_score`). Absolute and reproducible. See below. Live Burp/Caido rows carry no score and are left out |
 | `remark`       | string |         | Filter by remark                             |
 | `sort`         | string | `created_at` | Sort field: `created_at`, `sent_at`, `method`, `path`, `status_code`, `response_time`, `risk_score`, `surface_score` |
 | `order`        | string | `desc`  | Sort order: `asc` or `desc`                  |
 
 <Note>
-  **`min_surface` and `min_risk` answer different questions.** `surface_score` is a weighted sum of what the record itself shows, so it is reproducible - the same record scores the same on every scan, and `surface_reasons` says what counted. `risk_score` is a rank-within-batch percentile, so it depends on what was flushed alongside it. Use `min_surface` to shortlist what is worth attacking, `min_risk` to find what is unusual. See [Surface score vs risk score](/others/cli-references#surface-score-vs-risk-score).
+  **`min_surface` and `min_risk` answer different questions.** `surface_score` is a weighted sum of what the record itself shows, so it is reproducible, the same record scores the same on every scan, and `surface_reasons` says what counted. `risk_score` is a rank-within-batch percentile, so it depends on what was flushed alongside it. Use `min_surface` to shortlist what is worth attacking, `min_risk` to find what is unusual. See [Surface score vs risk score](/others/cli-references#surface-score-vs-risk-score).
 
   Scores written before v0.6.2 used a different scale and are not comparable to new ones.
 </Note>
 
-> **Note:** When the server is started with `--burp-bridge-url` (alias `--caido-bridge-url`, see [Running the Server](/server-mode/running-the-server#live-proxy-bridge)), live Burp or Caido proxy history rows are merged into this endpoint's results before sorting and pagination. Live rows are labelled `source: burp` or `source: caido` depending on which listener answered — filter to just those live rows with `?source=burp` / `?source=caido`. The response carries `X-Vigolium-Bridge-Source` naming the vendor. No separate public bridge endpoint is required.
+> **Note:** When the server is started with `--burp-bridge-url` (alias `--caido-bridge-url`, see [Running the server](/server-mode/running-the-server#live-proxy-bridge)), live Burp or Caido proxy history rows are merged into this endpoint's results before sorting and pagination. Live rows are labelled `source: burp` or `source: caido` depending on which listener answered, filter to just those live rows with `?source=burp` / `?source=caido`. The response carries `X-Vigolium-Bridge-Source` naming the vendor. No separate public bridge endpoint is required.
 
 ```bash
 # List recent records
@@ -108,22 +108,22 @@ Four fields describe where a record sits in a followed redirect chain:
 
 | Field | Meaning |
 |---|---|
-| `target` | The target as **submitted** — the `-t` / `-T` entry the chain started from, before any normalization or hop |
+| `target` | The target as **submitted**, the `-t` / `-T` entry the chain started from, before any normalization or hop |
 | `parent_uuid` | The hop immediately before this one |
 | `root_uuid` | The chain's first hop, resolvable in O(1) instead of by walking `parent_uuid` back |
 | `chain_truncated` | `true` when the chain stored fewer rows than it actually had |
 
 <Note>
-  **A redirected record now pairs the request with the response that answered it.** Before v0.4.9 the original request was filed against the *final* response, so the destination's body, technology and findings landed under the target's own URL — and an out-of-scope destination was scanned under an in-scope name.
+  **A redirected record now pairs the request with the response that answered it.** Before v0.4.9 the original request was filed against the *final* response, so the destination's body, technology and findings landed under the target's own URL, and an out-of-scope destination was scanned under an in-scope name.
 
-  Stored chains **collapse canonical hops** — scheme upgrade, trailing slash, `www.`, default port — into their destination row, and cap at **4 rows** with both ends kept; `chain_truncated` marks the ones that hit the cap. `response_time_ms` is now *omitted* rather than reported as `0` for rows that were never timed (redirect hops, records rebuilt from stored bytes).
+  Stored chains **collapse canonical hops**, scheme upgrade, trailing slash, `www.`, default port, into their destination row, and cap at **4 rows** with both ends kept; `chain_truncated` marks the ones that hit the cap. `response_time_ms` is now *omitted* rather than reported as `0` for rows that were never timed (redirect hops, records rebuilt from stored bytes).
 
   Chains also **stop at a login/SSO wall** under every `--redirect-mode`, recording the 3xx rather than the wall behind it. See [Host scope](/native-scan/scan-scope#host-scope).
 </Note>
 
 ---
 
-## GET /api/http-records/:uuid, Get HTTP Record Detail
+## GET /api/http-records/:uuid, Get HTTP record detail
 
 Returns a single HTTP record by UUID, including full blob fields (`raw_request`, `raw_response`, `request_body`, `response_body`).
 
@@ -159,7 +159,7 @@ curl -s http://localhost:9002/api/http-records/abc-123 | jq .
 
 ---
 
-## DELETE /api/http-records/:uuid, Delete HTTP Record
+## DELETE /api/http-records/:uuid, Delete HTTP record
 
 Deletes a single HTTP record by UUID. Associated `finding_records` junction rows are also removed.
 

@@ -74,7 +74,7 @@ environment variable  >  ~/.gimorra/configs.yaml  >  built-in default
 
 ## Example: a main lane with a standby behind it
 
-This is a real-world setup: one proxy, two fast models doing the work, and a stronger model on each lane for when a fast one stumbles. Drop it in your shell profile and every run picks it up:
+This setup has one proxy, two fast models doing the work, and a stronger model on each connection for when a fast one fails. Put it in your shell profile and every run uses it:
 
 ```bash
 # main: the connection every run uses
@@ -90,7 +90,7 @@ export GIMORRA_STANDBY_LLM_MODEL="deepseek-v4.1-flash"
 export GIMORRA_STANDBY_LLM_MODEL_FALLBACK="deepseek-v4-pro"
 ```
 
-When a session keeps failing, it walks down this ladder instead of failing the run:
+When a session keeps failing, Gimorra tries these models in order before it fails the run:
 
 ```text
 main (glm-5.3-flash)  →  main fallback (gpt-5.5)  →  standby (deepseek-v4.1-flash)  →  standby fallback (deepseek-v4-pro)
@@ -103,10 +103,10 @@ The ladder tries the same endpoint with its `_MODEL_FALLBACK` first, because swa
 | `<PREFIX>_BASE_URL` | The endpoint. Leave off `/v1` for an Anthropic-compatible proxy, keep it for an OpenAI-compatible one. |
 | `<PREFIX>_API_KEY` | The key for that endpoint. |
 | `<PREFIX>_MODEL` | The model the connection serves. Use the ids your proxy serves. |
-| `<PREFIX>_MODEL_FALLBACK` | A second model on the same endpoint: the first rung down when this one fails. Optional. |
+| `<PREFIX>_MODEL_FALLBACK` | A second model on the same endpoint. Gimorra tries it first when this one fails. Optional. |
 | `<PREFIX>_API` | Set to `openai` when the endpoint only answers `/v1/chat/completions`. Optional. |
 
-Each connection has its own prefix. Declare as many as you have relays, and the ladder walks only the ones you set, in this order:
+Each connection has its own prefix. Declare as many as you have relays. The ladder uses only the ones you set, in this order:
 
 | Prefix | Connection | Role |
 |---|---|---|
@@ -118,7 +118,7 @@ Each connection has its own prefix. Declare as many as you have relays, and the 
 | `GIMORRA_SPARE_LLM` | `spare` | Last fallback |
 | `GIMORRA_FRONTIER_LLM` | `frontier` | Never a fallback. Pick it with `-L frontier` when you want the strongest model. |
 
-Then prove every rung answers before you start a scan:
+Then check that every connection answers before you start a scan:
 
 ```bash
 gimorra doctor llm
@@ -194,4 +194,4 @@ gimorra eng effort <engagement-id> <level>
 
 ---
 
-Questions, or need an invite? Email [jessie@vigolium.com](mailto:jessie@vigolium.com).
+For questions or an invite, email [jessie@vigolium.com](mailto:jessie@vigolium.com).

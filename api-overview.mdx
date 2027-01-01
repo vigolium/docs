@@ -1,14 +1,14 @@
 ---
-title: "Vigolium API Reference"
+title: "Vigolium API reference"
 description: "Base URL: http://localhost:9002 (default). For detailed documentation on each endpoint category, see the individual reference pages below."
 icon: "code"
 ---
 
-## Endpoint Index
+## Endpoint index
 
 ### [Overview](/api-references/overview)
 
-Server startup, authentication, and general endpoints. `/`, `/health`, `/ready`, `/swagger/*`, `/metrics` and `/api/auth/login` are public (no auth); the rest need a token.
+Server startup, authentication, and general endpoints. `/`, `/health`, `/ready`, `/swagger/*`, `/metrics` and `/api/auth/login` are public (no auth). The rest need a token.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -18,11 +18,11 @@ Server startup, authentication, and general endpoints. `/`, `/health`, `/ready`,
 | GET | `/server-info` | Server info (uptime, queue depth, totals) |
 | GET | `/swagger/*` | Swagger UI |
 | GET | `/metrics` | Prometheus metrics (response gated by `server.enable_metrics`) |
-| POST | `/api/auth/login` | File-based login → bearer token |
+| POST | `/api/auth/login` | File-based login that returns a bearer token |
 | GET | `/api/info` | App info / build metadata |
 | GET | `/api/user/info` | Current user |
 
-### [HTTP Records](/api-references/http-records)
+### [HTTP records](/api-references/http-records)
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -106,7 +106,7 @@ Server startup, authentication, and general endpoints. `/`, `/health`, `/ready`,
 |--------|----------|-------------|
 | GET | `/api/diagnostics` | System readiness check (DB, agent provider, tools, dirs) |
 
-### [OAST Interactions](/api-references/oast-interactions)
+### [OAST interactions](/api-references/oast-interactions)
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|

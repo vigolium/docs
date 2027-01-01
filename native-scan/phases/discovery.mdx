@@ -1,12 +1,12 @@
 ---
-title: "Deparos - Modern Adaptive Content Discovery"
-description: "Intelligent content discovery engine that adapts its strategy dynamically using fingerprint-based soft-404 detection."
+title: "Deparos: content discovery"
+description: "A content discovery engine that learns from each response and filters soft-404 pages by fingerprint."
 icon: "magnifying-glass"
 ---
 
-Deparos is an intelligent content discovery engine that performs directory enumeration, directory fuzzing, and endpoint discovery against web applications. It goes beyond static wordlist brute-forcing by learning from every response - adapting its strategy, growing its wordlists dynamically, and filtering false positives through fingerprint-based soft-404 detection.
+Deparos is a content discovery engine. It enumerates and fuzzes directories and finds endpoints in web applications. It learns from every response, adds the names it finds to its wordlists, and filters false positives with fingerprint-based soft-404 detection.
 
-## How It Works
+## How it works
 
 ```
 Target URL
@@ -58,15 +58,15 @@ Target URL
         └─────────────────────────────────────┘
 ```
 
-## What Makes It Adaptive
+## What makes it adaptive
 
-### 1. Fingerprint-Based Soft-404 Detection
+### 1. Fingerprint-based soft-404 detection
 
-Before scanning, the engine requests 3 random non-existent paths and extracts response attributes (status code, content-type, headers, body hash, content-length ranges). Only attributes **stable across all 3 samples** become the baseline signature. During scanning, responses matching this signature are discarded as false positives.
+Before scanning, the engine requests 3 random non-existent paths and extracts response attributes (status code, content-type, headers, body hash, content-length ranges). Only attributes **stable across all 3 samples** become the baseline signature. During scanning, the engine discards responses that match this signature.
 
-When an unknown response pattern appears, a 4-strategy wildcard validation (prefix, suffix, extension, middle) confirms whether the discovery is real or a new soft-404 variant - and learns the new pattern.
+When an unknown response pattern appears, the engine runs four wildcard checks (prefix, suffix, extension, middle). They show whether the discovery is real or a new soft-404 variant, and the engine learns the new pattern.
 
-### 2. Observed Collection System
+### 2. Observed collection system
 
 Four data pools grow continuously during the scan:
 
@@ -77,38 +77,38 @@ Four data pools grow continuously during the scan:
 | Observed Extensions | File extensions from discoveries | P5 |
 | Observed Paths | Full path segments from URLs | P4 |
 
-Every newly discovered directory is probed with ALL observed values as high-priority tasks. When a new extension is found for the first time, it triggers tasks across ALL known directories.
+The engine probes every newly discovered directory with ALL observed values as high-priority tasks. When it finds a new extension, it triggers tasks across ALL known directories.
 
-### 3. JavaScript Intelligence
+### 3. JavaScript intelligence
 
-Three layers of JS analysis feed endpoints back into the discovery queue:
+These layers of JS analysis add endpoints to the discovery queue:
 
 - **jstangle** (embedded binary): Deobfuscates bundled JS, resolves string concatenation, traces variable assignments, and extracts `fetch()` / `XMLHttpRequest` / `$.ajax` call sites into full HTTP request specs.
 - **Spider extractors**: Parse inline `<script>` tags and JS string literals for URL patterns.
-- **Source maps** (v0.4.9): An exposed `.map` is fetched and parsed, its original pre-build sources are secret-scanned, and the routes they reveal are ingested. Minification obscures identifier names, unreferenced admin routes and hardcoded credentials; the map gives them all back.
-- **Lazy chunks** (v0.5.3): webpack and Vite name their code-split chunks only at **runtime**, by assembling the filename from a manifest object inside the entry bundle. Discovery now reconstructs those names and fetches the chunks, so routes that only load after a user clicks into a section are reachable without driving the UI there.
+- **Source maps** (v0.4.9): Discovery fetches and parses an exposed `.map`, scans its original pre-build sources for secrets, and ingests the routes they reveal. The map restores what minification hides: identifier names, unreferenced admin routes and hardcoded credentials.
+- **Lazy chunks** (v0.5.3): webpack and Vite name their code-split chunks only at **runtime**, by assembling the filename from a manifest object inside the entry bundle. Discovery reconstructs those names and fetches the chunks. It reaches routes that load only after a user clicks into a section, without opening the UI.
 
-Extracted endpoints become priority-0 tasks - tested before any wordlist fuzzing.
+Extracted endpoints become priority-0 tasks, which run before any wordlist fuzzing.
 
 <Note>
-  **Source-map detection covers more than the `sourceMappingURL` comment.** CSS files, `eval` strings, `SourceMap` / `X-SourceMap` response headers, and the conventional `<bundle>.map` sibling that nothing links to are all checked - stripping the comment leaves the map served. A map returned as `application/octet-stream`, the static-host default for `.map`, is handled too.
+  **Source-map detection covers more than the `sourceMappingURL` comment.** It also checks CSS files, `eval` strings, `SourceMap` / `X-SourceMap` response headers, and the conventional `<bundle>.map` sibling that nothing links to. Stripping the comment leaves the map served. Detection also handles a map returned as `application/octet-stream`, the static-host default for `.map`.
 
-  `sourcemap-detect` (passive) finds the reference; [`sourcemap-ingest`](/native-scan/modules-reference) (active) fetches, parses and feeds it back. Before v0.4.9 this chain existed but was dead code: the prefix breaker dropped referenced `.map` URLs and link extraction won the request cache, so the only parsing branch was always deduped away.
+  `sourcemap-detect` (passive) finds the reference. [`sourcemap-ingest`](/native-scan/modules-reference) (active) fetches and parses it, and ingests the routes. Before v0.4.9 this chain never ran. The prefix breaker dropped referenced `.map` URLs, and link extraction filled the request cache first, so the only parsing branch was always deduplicated.
 </Note>
 
-### 4. Dynamic Wordlist Growth
+### 4. Dynamic wordlist growth
 
-Response bodies are tokenized (content-type-aware for HTML, JSON, JS, CSS) to extract candidate words. These feed into the observed name pool and are replayed against every directory.
+The engine tokenizes response bodies (aware of HTML, JSON, JS and CSS) to extract candidate words. It adds them to the observed name pool and tries them against every directory.
 
-### 5. Recursive Directory Expansion
+### 5. Recursive directory expansion
 
-When a file is found at `/a/b/c/file.txt`, the engine extracts `/a/`, `/a/b/`, `/a/b/c/` as directories to test. Each new directory triggers its own full task set (wordlists + observed + modules).
+When the engine finds a file at `/a/b/c/file.txt`, it extracts `/a/`, `/a/b/`, `/a/b/c/` as directories to test. Each new directory triggers its own full task set (wordlists + observed + modules).
 
-### 6. Immutable Build-Output Awareness
+### 6. Immutable build-output awareness
 
-SPA frameworks (Next.js/Nuxt/Vite/webpack/CRA) emit content-hash fingerprinted bundles — e.g. `main-5cf96b0d57f7f579.js`, `938-50137dfb3187f5b2.js`, CRA `main.073c9bfa.chunk.js` — into immutable build-output directories. Discovery detects these fingerprinted filenames (a `-`/`.`/`_`-delimited token of ≥8 hex chars containing at least one `a-f` letter, so plain version numbers and timestamps don't match) and skips recursive wordlist/observed brute-forcing — plus backup/numeric derivations off the files themselves — into any directory that holds them. This is framework-agnostic (no hardcoded directory list), with a cheap fast-path for the well-known roots (`/_next/static/`, `/_nuxt/`, `/_app/immutable/`). The bundles the spider actually found are still fetched and scanned; a hand-authored `/static/` with real assets and genuine endpoints like `/api/...` stay fully discoverable.
+SPA frameworks (Next.js/Nuxt/Vite/webpack/CRA) write bundles with a content hash in the name into immutable build-output directories. Examples are `main-5cf96b0d57f7f579.js`, `938-50137dfb3187f5b2.js` and CRA's `main.073c9bfa.chunk.js`. Discovery detects these filenames by a `-`/`.`/`_`-delimited token of ≥8 hex chars with at least one `a-f` letter, so plain version numbers and timestamps don't match. It skips recursive wordlist and observed-name brute-forcing in any directory that holds them, and skips backup and numeric derivations of the files. This works for any framework, with no hardcoded directory list, and has a fast path for the well-known roots (`/_next/static/`, `/_nuxt/`, `/_app/immutable/`). Discovery still fetches and scans the bundles the spider found. A hand-written `/static/` with real assets, and endpoints like `/api/...`, stay fully discoverable.
 
-## Task Types
+## Task types
 
 | Task | Priority | Description |
 |------|----------|-------------|
@@ -125,10 +125,10 @@ SPA frameworks (Next.js/Nuxt/Vite/webpack/CRA) emit content-hash fingerprinted b
 | FUZZ | 12 | Template-based fuzzing (`FUZZ` marker replacement) |
 
 <Note>
-  **`--discovery-wordlist` was called `--fuzz-wordlist` before v0.4.5.** The old spelling still works as a deprecated alias, but it collided in name with `vigolium fuzz -w`, which is a completely different knob — that one is the payload list for the [fuzzing primitive](/others/cli-references#fuzz), this one seeds the discovery phase.
+  **`--discovery-wordlist` was called `--fuzz-wordlist` before v0.4.5.** The old spelling still works as a deprecated alias. The name was easy to confuse with `vigolium fuzz -w`, which is the payload list for the [fuzz command](/others/cli-references#fuzz). This flag sets the wordlist for the discovery phase.
 </Note>
 
-**Auto-fuzz on low-yield targets.** FUZZ fuzzing is normally opt-in (`--discovery-wordlist`, `--intensity deep`, or a discovery-only `run discover`). On a full scan it also turns on **automatically** when the preceding Spidering phase comes up empty-handed — it found very few records, or it bounced off-host to an **SSO/login wall**. Such sites frequently still expose hidden routes that don't redirect, so vigolium brute-forces them anyway. The auto-fuzz always targets the **original `-t` host** (the off-host SSO/identity-provider domain is excluded from scope), and a console line announces it when it kicks in. Disable with `discovery.auto_fuzz_low_yield: false`.
+**Auto-fuzz on low-yield targets.** FUZZ fuzzing is normally opt-in (`--discovery-wordlist`, `--intensity deep`, or a discovery-only `run discover`). On a full scan it also turns on **automatically** when the Spidering phase found very few records or was redirected off-host to an **SSO/login wall**. Such sites often still have hidden routes that don't redirect, so Vigolium brute-forces them. Auto-fuzz always targets the **original `-t` host** and excludes the off-host SSO/identity-provider domain from scope. A console line announces it when it starts. Turn it off with `discovery.auto_fuzz_low_yield: false`.
 
 ### Choosing wordlists
 
@@ -154,16 +154,16 @@ vigolium scan -t https://example.com --discovery-max-depth 3
 | `--discovery-max-depth` | Cap recursive directory expansion |
 
 <Warning>
-  **A missing `--discovery-wordlist` file exits `2` (v0.5.3).** A typo'd path used to be a warning, and the scan ran with the built-in list — producing a discovery phase that looked like it had used your wordlist and had not.
+  **A missing `--discovery-wordlist` file exits `2` (v0.5.3).** A mistyped path used to be only a warning, and the scan ran with the built-in list instead of your wordlist.
 </Warning>
 
 <Note>
-  **Discovery streams its fuzz results mid-crawl** as of v0.5.3 (`discovery.stream_fuzz`), with order-stable dedup and a cluster cap, rather than holding everything until the phase ends. Findings and records land while the crawl is still running, so `--events` consumers and `scan status` see real progress.
+  **Discovery streams its fuzz results mid-crawl** as of v0.5.3 (`discovery.stream_fuzz`), with order-stable dedup and a cluster cap. Before, it held everything until the phase ended. Findings and records are now saved while the crawl is still running, so `--events` consumers and `scan status` see real progress.
 </Note>
 
 ### Wire protocol and the brute-force pool
 
-Two v0.5.5 knobs decide how discovery's requests actually leave the machine.
+Two settings from v0.5.5 control how discovery sends its requests.
 
 ```yaml
 discovery:
@@ -174,22 +174,22 @@ discovery:
 
 | Setting | What it does |
 |---|---|
-| `discovery.engine.protocol` | `auto` (default) resolves to **HTTP/3 where the origin proves it, else HTTP/2 where ALPN selects it, else HTTP/1.1** — and then **pins that choice per origin** for the rest of the phase, so the crawl does not re-negotiate on every request. `http1` / `http2` / `http3` force one |
-| `discovery.engine.brute_force_concurrency` | Worker count for **wordlist and FUZZ-template requests only**. The rest of discovery — spider, observed-word variants, JS analysis — keeps the phase concurrency. `0` means the per-host slot cap (`scanning_pace.max_per_host`), or the phase concurrency when `-c` was given explicitly |
+| `discovery.engine.protocol` | `auto` (default) picks **HTTP/3 where the origin proves it, else HTTP/2 where ALPN selects it, else HTTP/1.1**. It **keeps that choice per origin** for the rest of the phase, so the crawl does not negotiate again on every request. `http1` / `http2` / `http3` force one |
+| `discovery.engine.brute_force_concurrency` | Worker count for **wordlist and FUZZ-template requests only**. The rest of discovery (spider, observed-word variants, JS analysis) keeps the phase concurrency. `0` means the per-host slot cap (`scanning_pace.max_per_host`), or the phase concurrency if you gave `-c` |
 
-The pool exists because the two halves of discovery have different shapes: brute-force is a long queue of cheap independent requests that wants depth, while the crawl's own requests are few and each one feeds the next round. Sharing one worker count made whichever you tuned for starve the other.
+Brute-force has its own worker count because it differs from the crawl. Brute-force is a long queue of cheap independent requests, so it gains from many workers. The crawl sends few requests, and each one produces work for the next round. With one shared worker count, tuning for one slowed the other.
 
 <Note>
-  **Only `fuzz` and discovery multiplex.** Scanner modules stay on HTTP/1.1 — a module's detection logic frequently depends on exact framing, and quietly moving it to h2/h3 would change what it is testing. See the [`fuzz` wire protocol flags](/others/cli-references#fuzz) for the per-request equivalent.
+  **Only `fuzz` and discovery multiplex.** Scanner modules stay on HTTP/1.1. A module's detection logic often depends on exact framing, and moving it to h2/h3 would change what it tests. See the [`fuzz` wire protocol flags](/others/cli-references#fuzz) for the per-request equivalent.
 </Note>
 
 ### Backing off instead of hammering
 
-Since v0.5.5 discovery **backs off on `429`, `5xx` and WAF responses, and honours `Retry-After`** rather than continuing at full rate into a target that is already refusing. It also **classifies `404`, `400`, `414`, `421` and `431` by status before soft-404 fingerprinting runs** — those statuses are a definite answer, and putting them through fingerprint comparison both wasted the comparison and let an unusual error page poison the learned baseline.
+Since v0.5.5 discovery **backs off on `429`, `5xx` and WAF responses, and honours `Retry-After`**. Before, it kept sending at full rate to a target that was already refusing. It also **classifies `404`, `400`, `414`, `421` and `431` by status before soft-404 fingerprinting runs**. Those statuses are a definite answer. Fingerprinting them wasted the comparison, and an unusual error page could corrupt the learned baseline.
 
 ## Deduplication
 
-Multiple layers prevent redundant work **during** the crawl:
+Several layers prevent repeated work **during** the crawl:
 
 - **Task-level**: FNV-1a hash prevents duplicate task enqueueing
 - **Request-level**: Cache prevents sending the same HTTP request twice
@@ -199,18 +199,18 @@ Multiple layers prevent redundant work **during** the crawl:
 
 ### Output deduplication
 
-Before discoveries are saved and handed to the scanner, two more layers run over the collected results:
+Before Vigolium saves discoveries and hands them to the scanner, two more layers run over the results:
 
-- **Exact body dedup**: Records are keyed on `host + status + response-body hash`. Identical bodies served across different paths collapse to one (the shortest path is kept). The hash covers only the response body — not the raw response — so volatile headers (`Date`, `Set-Cookie`) and header ordering don't defeat it.
-- **Near-identical cluster cap**: A backstop for catch-all / SPA targets that answer `200` with the same page for *every* path (where each response differs by a few bytes or words, so the exact hash and soft-404 detection can't collapse them). Records are grouped into clusters by `host + status + content-type`, with body **size and word count each within 0.5%**; at most `dedup_cluster_cap` records (default **10**) are kept per cluster, preferring the shallowest paths. Because the band is relative, small distinct responses (e.g. JSON API endpoints) need a near-exact match to cluster and are never collapsed — only large near-identical pages are capped.
+- **Exact body dedup**: The key is `host + status + response-body hash`. Identical bodies served on different paths become one record, and Vigolium keeps the shortest path. The hash covers only the response body, not the raw response, so volatile headers (`Date`, `Set-Cookie`) and header order don't affect it.
+- **Near-identical cluster cap**: This handles catch-all and SPA targets that answer `200` with the same page for *every* path, where each response differs by a few bytes or words. The exact hash and soft-404 detection miss those. Vigolium groups records by `host + status + content-type`, with body **size and word count each within 0.5%**. It keeps at most `dedup_cluster_cap` records (default **10**) per cluster and prefers the shallowest paths. The band is relative, so small distinct responses (e.g. JSON API endpoints) need a near-exact match to cluster. Vigolium caps only large near-identical pages.
 
 <Note>
-The cluster cap is on by default. Set `discovery.dedup_cluster_cap: 0` to disable it, or raise/lower the value to keep more/fewer representatives per cluster. It trims both the report and the downstream dynamic-assessment workload, since the capped records are never emitted to the scanner.
+The cluster cap is on by default. Set `discovery.dedup_cluster_cap: 0` to turn it off, or change the value to keep more or fewer records per cluster. The scanner never receives the capped records, so the cap shortens both the report and the dynamic-assessment phase.
 </Note>
 
-## Built-In Modules
+## Built-in modules
 
-YAML-configured modules trigger specialized tasks when matching directories are found:
+Modules configured in YAML start specialized tasks when Vigolium finds matching directories:
 
 | Module | Triggers On | What It Does |
 |--------|-------------|--------------|
@@ -221,22 +221,22 @@ YAML-configured modules trigger specialized tasks when matching directories are 
 | `docs` | `/docs/`, `/api-docs/` | Swagger, OpenAPI, GraphQL playground |
 | `static` | `/static/`, `/assets/` | Blocks recursion to avoid noise |
 
-## Supporting Systems
+## Supporting systems
 
 | Component | Purpose |
 |-----------|---------|
-| **WAF / CDN & Bot-Management Detection** | Fingerprints WAF/CDN and bot-management vendors — Cloudflare, Akamai, AWS WAF, F5, Imperva, Sucuri, ModSecurity, Azure (Application Gateway / Front Door), Fortinet FortiWeb, Barracuda, Citrix NetScaler, Wallarm, Radware, Reblaze, Wordfence, plus anti-automation stacks DataDome, PerimeterX (HUMAN), Kasada, and Queue-it. Every `Set-Cookie` value is inspected for cookie-name signatures (e.g. `datadome=`, `rbzid=`, `_pxhd`) behind a status-code gate, so a tracking cookie on an ordinary 200 is never mistaken for a block. Tracks consecutive blocks for backoff/early exit |
-| **Scope Enforcement** | Three modes: `any` (no check), `subdomain` (same eTLD+1), `exact` (same host). Checked on every discovery and redirect |
-| **Case Sensitivity Detection** | Auto-detected on first file discovery by re-requesting with altered casing |
+| **WAF / CDN & bot-management detection** | Fingerprints WAF/CDN and bot-management vendors: Cloudflare, Akamai, AWS WAF, F5, Imperva, Sucuri, ModSecurity, Azure (Application Gateway / Front Door), Fortinet FortiWeb, Barracuda, Citrix NetScaler, Wallarm, Radware, Reblaze and Wordfence. It also covers the anti-automation products DataDome, PerimeterX (HUMAN), Kasada, and Queue-it. It inspects every `Set-Cookie` value for known cookie names (e.g. `datadome=`, `rbzid=`, `_pxhd`), but only on certain status codes, so a tracking cookie on an ordinary 200 never counts as a block. It tracks consecutive blocks for backoff/early exit |
+| **Scope enforcement** | Three modes: `any` (no check), `subdomain` (same eTLD+1), `exact` (same host). Checked on every discovery and redirect |
+| **Case sensitivity detection** | On the first file it finds, requests it again with altered casing |
 | **Storage** | SQLite-backed sitemap with semantic dedup (FNV-1a-64). Supports session comparison for differential scanning across runs |
 
 <Note>
-**WAF/CDN block warning.** The first time scan traffic to a host comes back as a WAF/CDN block (a captcha, bot-detection, or challenge page), Vigolium prints a one-time-per-host `[waf-block-detected]` warning to stderr (and the session log) noting the edge is filtering traffic and results for that host may be incomplete. Detection runs on the shared HTTP requester, so it fires across every phase (discovery, spidering, dynamic-assessment); the dedup means at most one line per host regardless of how many requests are blocked. Suppressed under `--silent`.
+**WAF/CDN block warning.** The first time a host answers with a WAF/CDN block (a captcha, bot-detection, or challenge page), Vigolium prints a `[waf-block-detected]` warning to stderr and the session log. It says that the edge is filtering traffic and that results for the host may be incomplete. Detection runs on the shared HTTP requester, so it covers every phase (discovery, spidering, dynamic-assessment). It prints at most one line per host, and none with `--silent`.
 </Note>
 
 ## Integration with Vigolium
 
-Deparos runs as an input source (`DeparosDiscoverySource`) in the scanning pipeline. Each discovery is converted to an `httpmsg.HttpRequestResponse` and fed to the executor as a work item - where it flows through active and passive vulnerability scanning modules.
+Deparos runs as an input source (`DeparosDiscoverySource`) in the scanning pipeline. Vigolium converts each discovery to an `httpmsg.HttpRequestResponse` and passes it to the executor as a work item, where active and passive modules scan it.
 
 ```
 DeparosDiscoverySource.Next()

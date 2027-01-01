@@ -1,5 +1,5 @@
 ---
-title: "Vigolium API Reference, Cloud Storage"
+title: "Cloud storage API reference"
 description: "Cloud object storage integration for source code upload/download and scan result archival via S3-compatible APIs (GCS, AWS S3, MinIO)."
 icon: "cloud-arrow-up"
 ---
@@ -29,11 +29,11 @@ All storage operations enforce project-level isolation:
 
 ---
 
-## GCP Setup
+## GCP setup
 
 Vigolium uses S3-compatible HMAC keys to talk to GCS. You need to create HMAC credentials from a service account, then configure them in `vigolium-configs.yaml`.
 
-### Step 1: Create HMAC Keys from a Service Account
+### Step 1: Create HMAC keys from a service account
 
 If you have a service account JSON key (e.g. `gcs-readwrite-key.json`), activate it and create HMAC credentials:
 
@@ -50,7 +50,7 @@ gcloud storage hmac create "$SA_EMAIL"
 
 This outputs an `accessId` and `secret`. Save both, the secret is only shown once.
 
-### Step 2: Create a GCS Bucket
+### Step 2: Create a GCS bucket
 
 ```bash
 # Create a bucket in your preferred region
@@ -87,7 +87,7 @@ storage:
   use_ssl: true
 ```
 
-### Step 4: Verify Connectivity
+### Step 4: Verify connectivity
 
 ```bash
 # Upload a test file
@@ -134,7 +134,7 @@ storage:
 
 ---
 
-## Storage Object Layout
+## Storage object layout
 
 All objects are prefixed with the project UUID for multi-tenant isolation:
 
@@ -156,9 +156,9 @@ Result bundles use `.tar.gz` format (gzip-compressed tar), matching the `vigoliu
 
 ---
 
-## CLI Usage
+## CLI usage
 
-### Source Download from Storage
+### Source download from storage
 
 Use `gs://` URIs with `--source` on the agent commands to download and extract source code from cloud storage first:
 
@@ -174,7 +174,7 @@ vigolium agent autopilot -t https://example.com \
 
 The archive is downloaded, extracted to a temp directory, and cleaned up after the scan completes. The `source_type` field in the DB records `"gcs"`.
 
-### Result Upload to Storage
+### Result upload to storage
 
 Add `--upload-results` to upload scan results to cloud storage after completion:
 
@@ -217,7 +217,7 @@ vigolium storage rm ugc/old.tar.gz ugc/older.tar.gz
 | `--key <key>` | `upload`, `presign` | Object key (`upload` defaults to `ugc/<basename>`; required on `presign`) |
 | `--content-type <ct>` | `upload` | Content-Type to set on the uploaded object |
 | `--method GET\|PUT` | `presign` | Direction of the presigned URL (default `GET`) |
-| `--expiry <dur>` | `presign` | URL validity — `30m`, `1h`, `24h` (default `1h`) |
+| `--expiry <dur>` | `presign` | URL validity, `30m`, `1h`, `24h` (default `1h`) |
 | `-o, --output <path>` | `download`, `results` | Write to this file instead of stdout / the default name |
 | `--json` | `ls`, `presign` | Machine-readable output |
 
@@ -348,9 +348,9 @@ Keys are validated against path traversal, requests with `../` or similar sequen
 
 ---
 
-## Using Storage with Agentic Scans (API)
+## Using storage with agentic scans (API)
 
-### Upload Source, Then Run Agentic Scan
+### Upload source, then run agentic scan
 
 ```bash
 # 1. Upload source code
@@ -382,7 +382,7 @@ curl -s -o results.tar.gz \
 tar xzf results.tar.gz
 ```
 
-### Run Autopilot with Local Source + Upload Results
+### Run autopilot with local source + upload results
 
 ```bash
 curl -s -X POST http://localhost:9002/api/agent/run/autopilot \
@@ -397,7 +397,7 @@ curl -s -X POST http://localhost:9002/api/agent/run/autopilot \
   }' | jq .
 ```
 
-### Run Swarm with GCS Source
+### Run swarm with GCS source
 
 ```bash
 curl -s -X POST http://localhost:9002/api/agent/run/swarm \
@@ -415,7 +415,7 @@ curl -s -X POST http://localhost:9002/api/agent/run/swarm \
 
 ---
 
-## Storage URL in Scan Records
+## Storage URL in scan records
 
 When `upload_results` is enabled, the `storage_url` field is populated on the Scan or AgenticScan record after upload completes.
 

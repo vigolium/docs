@@ -1,6 +1,6 @@
 ---
-title: "How Agent Mode Works"
-description: "Architecture of Vigolium's agent runtime, the in-process olium engine, prompt orchestration, swarm/autopilot pipelines, and provider model."
+title: "How agent mode works"
+description: "Architecture of Vigolium's agent runtime: the in-process olium engine, prompt handling, the swarm and autopilot pipelines, and the provider model."
 icon: "brain"
 ---
 
@@ -8,27 +8,27 @@ icon: "brain"
   <img src="/images/vigolium-agentic-scan.png" alt="Vigolium Agentic Scan" />
 </Frame>
 
-Vigolium's agent mode runs AI-driven security scans on top of the native scanner. This document explains the architecture, the moving parts, and the flow of a typical agent run.
+Vigolium's agent mode runs AI security scans on top of the native scanner. This page explains the architecture and the flow of a typical agent run.
 
-> **Recent shift:** the previous subprocess-based SDK and ACP backends (`claudesdk`, `codexsdk`, `opencodesdk`, ACP bridges) have been removed. All AI dispatch now goes through an in-process Go runtime called **olium** (`pkg/olium/`). One unified provider interface, one conversation state, one place to reason about timeouts and retries.
+> **Recent change:** the earlier subprocess-based SDK and ACP backends (`claudesdk`, `codexsdk`, `opencodesdk`, ACP bridges) are gone. All AI calls now go through an in-process Go runtime called **olium** (`pkg/olium/`). It has one provider interface and one conversation state, and it handles timeouts and retries in one place.
 
 ---
 
 ## 1. Subcommand surface
 
-`vigolium agent` is a parent command with informational flags only (`--list-templates`, `--list-agents`). Real work happens in subcommands.
+`vigolium agent` itself only has informational flags (`--list-templates`, `--list-agents`). The subcommands do the work.
 
 | Subcommand   | Purpose                                                          |
 |--------------|------------------------------------------------------------------|
 | `query`      | Single-shot prompt (template or inline). Code review, secret hunt, endpoint discovery. |
 | `autopilot`  | Agentic scan: autonomous operator with full tool access.         |
-| `swarm`      | Agentic scan: 10-phase guided pipeline (plan → extension → scan → triage). |
-| `audit`      | Unified source-audit dispatcher (drives the vigolium-audit harness, piolium, or both via `--driver`). |
+| `swarm`      | Agentic scan: 10-phase guided pipeline (plan, extension, scan, triage, and more). |
+| `audit`      | Source audit. Runs vigolium-audit, piolium, or both via `--driver`. |
 | `olium`      | Interactive olium TUI or one-shot non-interactive prompt.        |
 | `session`    | List or inspect past agent runs (sessions list / detail view).   |
-| `triage`     | AI triage of a single existing finding (`triage [finding-id]`) — confirm or downgrade it. |
+| `triage`     | AI triage of a single existing finding (`triage [finding-id]`). Confirms or downgrades it. |
 
-`query` and `triage` are one-shot modes that do **not** orchestrate a scan (`query` runs a prompt with optional source-code context; `triage` re-evaluates one existing finding). `autopilot` and `swarm` are the two **agentic scan** modes.
+`query` and `triage` are one-shot modes that do **not** orchestrate a scan. `query` runs a prompt with optional source-code context, and `triage` re-evaluates one existing finding. `autopilot` and `swarm` are the two **agentic scan** modes.
 
 ---
 
@@ -75,48 +75,48 @@ Vigolium's agent mode runs AI-driven security scans on top of the native scanner
 
 ### 2.1 Engine (`pkg/agent/engine.go`)
 
-The engine is the seam between orchestrators and the olium runtime. Its job is to:
+The engine sits between the orchestrators and the olium runtime. It does the following:
 
 1. **Preflight**: validate provider/model selection.
 2. **Build the prompt**: load template, parse frontmatter, render with `TemplateData`.
-3. **Enrich context**: pull DB context (previous findings, discovered endpoints, high-risk endpoints, module list, scan stats) through a thread-safe LRU cache that lives for one swarm/autopilot run.
+3. **Add context**: read DB context (previous findings, discovered endpoints, high-risk endpoints, module list, scan stats) through a thread-safe LRU cache that lives for one swarm/autopilot run.
 4. **Dispatch**: call the olium engine.
 5. **Retry**: exponential backoff on transient errors (default 2 retries, 2-30s backoff with jitter).
 6. **Parse**: schema-aware JSON extraction tolerating fences, prose, and type coercion (string ↔ int, object ↔ string body).
-7. **Ingest**: write parsed findings/HTTP records to the DB repository.
+6. **Parse**: schema-aware JSON extraction that tolerates fences, prose, and type coercion (string or int, object or string body).
 
 Key entry points:
 
 - `Engine.Run(ctx, opts)`: one-shot prompt execution; creates a fresh olium engine.
-- `Engine.RunOnOliumEngine(ctx, opts, eng)`: runs against a **shared engine instance**, preserving conversation prefix for prompt-cache hits across phases.
-- `Engine.RunSourceAnalysisParallel(ctx, cfg)`: fan-out source analysis (single explore call → parallel format/extension sub-calls on the same engine).
+- `Engine.RunOnOliumEngine(ctx, opts, eng)`: runs against a **shared engine instance** and keeps the conversation prefix, so later phases get prompt-cache hits.
+- `Engine.RunSourceAnalysisParallel(ctx, cfg)`: parallel source analysis. One explore call, then parallel format and extension sub-calls on the same engine.
 
-A global semaphore caps in-flight provider calls; `agent.olium.max_concurrent` uses a positive value as the cap, `0`/unset as the default of 4, and a negative value for unbounded concurrency.
+A global semaphore caps in-flight provider calls. A positive `agent.olium.max_concurrent` is the cap, `0` or unset means the default of 4, and a negative value removes the cap.
 
 ### 2.2 Olium runtime (`pkg/olium/`)
 
-Native, in-process replacement for the old subprocess pool.
+Olium is an in-process Go replacement for the old subprocess pool.
 
-- **`pkg/olium/engine`**: `Engine.Run(ctx, prompt) <-chan Event` returns a stream of events: `EventTextDelta`, `EventThinkingDelta`, `EventToolCall`, `EventTurnDone` (with token usage), `EventError`. Conversation state (system prompt, tool definitions, prior turns) lives on the engine and is reused across calls when phases share an engine.
-- **`pkg/olium/tool`**: registry of built-in tools (bash, file ops, grep, fetch, …). Autopilot exposes the full set; swarm uses a smaller set per phase.
-- **`pkg/olium/skill`**: optional skill files (Markdown SKILL.md packages) that augment the system prompt; loaded from embedded assets and `~/.vigolium/skills/`.
+- **`pkg/olium/engine`**: `Engine.Run(ctx, prompt) <-chan Event` returns a stream of events: `EventTextDelta`, `EventThinkingDelta`, `EventToolCall`, `EventTurnDone` (with token usage), `EventError`. The engine holds the conversation state (system prompt, tool definitions, prior turns), and phases that share an engine reuse it.
+- **`pkg/olium/tool`**: registry of built-in tools (bash, file ops, grep, fetch, …). Autopilot gets the full set. Swarm uses a smaller set per phase.
+- **`pkg/olium/skill`**: optional skill files (Markdown SKILL.md packages) that extend the system prompt. Loaded from embedded assets and `~/.vigolium/skills/`.
 - **`pkg/olium/provider`**: provider dispatch (eleven drivers):
 
   | Provider              | Auth source                                           |
   |-----------------------|-------------------------------------------------------|
   | `openai-codex-oauth`  | `oauth_cred_path` (JSON from `codex login`)           |
   | `anthropic-api-key`   | `llm_api_key` or `$ANTHROPIC_API_KEY`                 |
-  | `anthropic-oauth`     | `oauth_token` (from `claude setup-token`); falls back to `$ANTHROPIC_API_KEY` |
+  | `anthropic-oauth`     | `oauth_token` (from `claude setup-token`). Falls back to `$ANTHROPIC_API_KEY` |
   | `openai-api-key`      | `llm_api_key` or `$OPENAI_API_KEY`                    |
   | `openai-responses`    | `llm_api_key` or `$OPENAI_API_KEY` (public OpenAI Responses API, `/v1/responses`) |
   | `anthropic-cli`       | shells out to the local `claude` binary (alias: `anthropic-claude-cli`) |
-  | `anthropic-claude-sdk-bridge` | logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar; `bridge_binary` / `--bridge-bin` (the downloaded helper, then `PATH`) |
+  | `anthropic-claude-sdk-bridge` | logged-in Claude Code subscription via the `vigolium-audit bridge` sidecar. `bridge_binary` / `--bridge-bin` (the downloaded helper, then `PATH`) |
   | `anthropic-compatible` | `custom_provider.base_url` (Anthropic Messages `/v1/messages`), `custom_provider.api_key`, `custom_provider.model_id`, `custom_provider.extra_headers` |
   | `anthropic-vertex`    | `oauth_cred_path` (GCP SA JSON or `$GOOGLE_APPLICATION_CREDENTIALS`) + `google_cloud_project` / `google_cloud_location` |
-  | `google-vertex`       | same GCP creds; routes `gemini-*` models             |
+  | `google-vertex`       | same GCP creds. Serves `gemini-*` models             |
   | `openai-compatible`   | `custom_provider.base_url` (required), `custom_provider.api_key` (optional), `custom_provider.model_id`, `custom_provider.extra_headers` (Ollama / OpenRouter / LM Studio / vLLM / Groq / Together / LocalAI / custom proxies) |
 
-Default provider when nothing is configured is `openai-compatible` with `gemma4:latest` (a local Ollama endpoint). Configured under `agent.olium` in `vigolium-configs.yaml`. Per-call deadline defaults to 10 minutes (`call_timeout_sec`).
+When you configure nothing, the provider is `openai-compatible` with `gemma4:latest` (a local Ollama endpoint). Configure it under `agent.olium` in `vigolium-configs.yaml`. The per-call deadline defaults to 10 minutes (`call_timeout_sec`).
 
 ### 2.3 Prompt templates
 
@@ -130,13 +130,13 @@ Frontmatter declares the **output schema** the agent is expected to produce:
 
 | Schema              | Used by                                  | Parsed into                  |
 |---------------------|------------------------------------------|------------------------------|
-| `findings`          | code review, triage, audit               | `[]AgentFinding` → DB        |
-| `http_records`      | endpoint discovery                       | `[]AgentHTTPRecord` → DB     |
+| `findings`          | code review, triage, audit               | `[]AgentFinding`, saved to DB |
+| `http_records`      | endpoint discovery                       | `[]AgentHTTPRecord`, saved to DB |
 | `source_analysis`   | swarm source-analysis phase              | `SourceAnalysisResult`       |
 | `attack_plan` / `swarm_plan` | swarm plan + extension phases   | `SwarmPlan`                  |
 | `triage_result`     | swarm triage phase                       | `TriageResult`               |
 
-Templates render against `TemplateData`, which carries: source code snippets, directory tree, target URL, hostname, previous findings (DB), discovered endpoints (DB), module list/tags, scan stats, and a free-form `Extra` map for orchestrator-injected hints.
+Templates render against `TemplateData`. It carries source code snippets, directory tree, target URL, hostname, previous findings (DB), discovered endpoints (DB), module list and tags, scan stats, and a free-form `Extra` map for hints from the orchestrator.
 
 ---
 
@@ -194,15 +194,15 @@ Templates render against `TemplateData`, which carries: source code snippets, di
    └─────────────────────┘
 ```
 
-Phase names prefixed `native-` are pure-Go (no LLM). The pipeline is gated by:
+Phase names prefixed `native-` are pure Go (no LLM). These settings control which phases run:
 
 - `--only` / `--skip` / `--start-from` flags (with legacy aliases via `NormalizeSwarmPhase`)
 - intensity preset (`SwarmPresets[Quick|Balanced|Deep]`)
 - `cfg.SourcePath`: empty source skips source-analysis and code-audit
 - `cfg.Discover`, `cfg.CodeAudit`, `cfg.Triage` toggles
-- checkpoint state for observability; `--start-from` creates a new run with earlier phases marked complete
+- checkpoint state, for observability. `--start-from` creates a new run with earlier phases marked complete
 
-A parallel **vigolium-audit** subprocess can run in the background (`cfg.Audit != ""`) when source is provided, contributing source-code audit findings without blocking the swarm. Swarm uses the vigolium-audit harness directly; the multi-driver `agent audit` command layers piolium support on top.
+When you provide source, a **vigolium-audit** subprocess can run in parallel (`cfg.Audit != ""`) and add source-code audit findings without blocking the swarm. Swarm calls vigolium-audit directly. `agent audit` adds piolium support.
 
 ### Plan & extension phases
 
@@ -217,7 +217,7 @@ SwarmPlan {
 }
 ```
 
-The extension phase compiles every JS extension through the Sobek engine. Syntax errors trigger an LLM repair pass (max 5 parallel). Surviving extensions are written to `<session>/extensions/` with sanitized filenames.
+The extension phase compiles every JS extension through the Sobek engine. A syntax error triggers an LLM repair pass (max 5 parallel). Vigolium writes the extensions that compile to `<session>/extensions/` with sanitized filenames.
 
 ### Triage loop
 
@@ -231,13 +231,13 @@ TriageResult {
 }
 ```
 
-If `FollowUpScans` is non-empty and rescan is enabled, the pipeline loops back to `native-scan` with targeted modules. Loop bounded by `MaxIterations` (default 3); early-exits when all findings have "certain" confidence.
+If `FollowUpScans` is non-empty and rescan is enabled, the pipeline loops back to `native-scan` with targeted modules. `MaxIterations` (default 3) limits the loop. It exits early when all findings have "certain" confidence.
 
 ---
 
 ## 4. Autopilot pipeline
 
-`vigolium agent autopilot --target ... [--source ...]` is simpler, no plan/extension phases. The agent itself decides what to run.
+`vigolium agent autopilot --target ... [--source ...]` has no plan or extension phases. The agent decides what to run.
 
 ```
    ┌─────────────────────────────────────────────┐
@@ -276,7 +276,7 @@ If `FollowUpScans` is non-empty and rescan is enabled, the pipeline loops back t
    └─────────────────────────────────────────────┘
 ```
 
-The default `agent.olium.autopilot_mode: legacy` preserves direct `report_finding` behavior. `shadow` rotates context while mirroring candidates; `enforced` replaces direct reports with `propose_candidate` and promotes only verifier-confirmed claims. Durable runs can continue with `autopilot --resume <agentic-scan-uuid>`.
+The default `agent.olium.autopilot_mode: legacy` keeps direct `report_finding` behavior. `shadow` rotates context and also stores candidates. `enforced` replaces direct reports with `propose_candidate` and promotes only claims the verifier confirms. Durable runs can continue with `autopilot --resume <agentic-scan-uuid>`.
 
 ### Intensity presets (autopilot)
 
@@ -315,13 +315,13 @@ Every swarm and autopilot run writes a session dir under `agent.sessions_dir` (d
 └── skills/                 # copied embedded skills (vigolium-scanner)
 ```
 
-`EnsureSessionDir(baseDir, agenticScanUUID)` in `pkg/agent/pipeline_types.go` is the canonical creator.
+`EnsureSessionDir(baseDir, agenticScanUUID)` in `pkg/agent/pipeline_types.go` creates it.
 
 ---
 
 ## 6. Configuration
 
-All agent settings live under `agent` in `vigolium-configs.yaml`:
+All agent settings are under `agent` in `vigolium-configs.yaml`:
 
 ```yaml
 agent:
@@ -368,7 +368,7 @@ CLI flags (`--provider`, `--model`, `--oauth-cred`, `--oauth-token`, `--llm-api-
 | Autopilot orchestrator        | `pkg/agent/autopilot_pipeline.go`               |
 | Audit driver dispatcher       | `pkg/agent/audit_drivers.go`, `audit_chain.go`  |
 | Vigolium-audit / piolium runners | `pkg/agent/audit_agent.go`, `pkg/piolium/`   |
-| Engine (prompt → dispatch)    | `pkg/agent/engine.go`                           |
+| Engine (prompt to provider call) | `pkg/agent/engine.go`                        |
 | Prompt templates / rendering  | `pkg/agent/prompt/`, `public/presets/prompts/`  |
 | Output parsers (JSON-tolerant)| `pkg/agent/parsing/`                            |
 | Olium runtime                 | `pkg/olium/engine`, `tool`, `skill`             |
@@ -382,9 +382,9 @@ CLI flags (`--provider`, `--model`, `--oauth-cred`, `--oauth-token`, `--llm-api-
 
 ## 8. Quick mental model
 
-- **Engine** turns a prompt template + DB context into a structured result. One LLM call.
+- **Engine** turns a prompt template and DB context into a structured result with one LLM call.
 - **Orchestrator** sequences many engine calls plus native steps (discovery, scan), checkpoints state, and writes a session directory.
-- **Olium** is the agent runtime, it holds conversation state and dispatches to a provider. One olium engine can serve many engine calls cheaply (prompt cache hits).
-- **Swarm phases** are controlled by `--only`, `--skip`, and `--start-from`; swarm has no public `--resume` flag.
-- **Autopilot resume** takes an AgenticScan UUID and restores durable scratchpad/candidate state; it is not phase-based.
-- **Intensity** is a single knob that hydrates a bundle of toggles (commands, timeout, vigolium-audit mode, discover/audit/triage flags, browser/auth).
+- **Olium** is the agent runtime. It holds conversation state and calls a provider. One olium engine can serve many engine calls at low cost through prompt cache hits.
+- **Swarm phases**: control them with `--only`, `--skip`, and `--start-from`. Swarm has no public `--resume` flag.
+- **Autopilot resume** takes an AgenticScan UUID and restores the saved scratchpad and candidates. It does not resume by phase.
+- **Intensity** sets several options at once (commands, timeout, vigolium-audit mode, discover/audit/triage flags, browser/auth).

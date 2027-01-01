@@ -1,14 +1,14 @@
 ---
-title: "Agent Swarm"
-description: "AI-guided multi-phase scan: master agent reads requests, picks modules, generates JS extensions, runs the native scanner, and optionally triages findings."
+title: "Agent swarm"
+description: "AI-guided multi-phase scan. The master agent reads requests, picks modules, generates JS extensions, runs the native scanner, and can triage the findings."
 icon: "bugs"
 ---
 
-`vigolium agent swarm` is the AI-guided agentic scan mode. The master agent reads the target's request/response surface (and optionally its source code), picks the right scanner modules, generates custom JavaScript extensions when needed, runs the native scanner, and optionally triages the results in a verify-and-rescan loop.
+`vigolium agent swarm` is the AI-guided agentic scan mode. The master agent reads the target's requests and responses, and its source code if you provide it. It picks scanner modules, generates custom JavaScript extensions when needed, and runs the native scanner. It can also triage the results and rescan to verify them.
 
-It sits between two extremes: it is more **directed** than `autopilot` (which gives the agent free reign with full tool access) and more **flexible** than a hand-tuned `vigolium scan` (modules and extensions are chosen by the model, not the user).
+Swarm is more **directed** than `autopilot`, which gives the agent full tool access and lets it decide everything. It is more **flexible** than a hand-tuned `vigolium scan`, because the model chooses the modules and extensions.
 
-This document covers what the pipeline looks like, how data flows between phases, and where the AI / native boundary sits.
+This page covers the pipeline, how data flows between phases, and which parts are AI and which are native.
 
 ---
 
@@ -18,17 +18,17 @@ This document covers what the pipeline looks like, how data flows between phases
 |---|---|
 | You have a target URL, raw request, or HTTP record and want the agent to pick modules + write payloads | `swarm` |
 | You also have the application source, want routes + auth + extensions inferred from code | `swarm --source <path>` |
-| You want false-positive verification and targeted re-scans on the model's say-so | `swarm --triage` |
-| You'd rather hand the agent a shell + the codebase and let it decide everything | `autopilot` |
+| You want the model to check for false positives and request targeted re-scans | `swarm --triage` |
+| You want to give the agent a shell and the codebase and let it decide everything | `autopilot` |
 | You want a one-shot prompt with no scanning | `agent query` |
 
-Swarm is the right mode when you want the AI to **drive the native scanner**, not replace it.
+Use swarm when you want the AI to **direct the native scanner**, not replace it.
 
 ---
 
 ## Pipeline at a glance
 
-Ten phases run in strict order. Each phase is either **native** (deterministic Go) or **AI** (LLM call via the olium engine). Most phases are conditional, they only fire when their inputs are present or the user opts in.
+Ten phases run in strict order. Each phase is either **native** (deterministic Go) or **AI** (LLM call via the olium engine). Most phases are conditional. They only run when their inputs are present or you turn them on.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
@@ -60,7 +60,7 @@ Ten phases run in strict order. Each phase is either **native** (deterministic G
 
 ## Data flow
 
-The pipeline is driven by a single `swarmPipelineState` that all phases read from and write to. The two main payloads that move through it are **records** (HTTP request/response pairs) and the **plan** (module selection + extensions spec).
+All phases read from and write to one `swarmPipelineState`. Two main kinds of data move through it: **records** (HTTP request/response pairs) and the **plan** (module selection and extensions spec).
 
 ```
                  ┌────────────────────┐
@@ -114,7 +114,7 @@ The pipeline is driven by a single `swarmPipelineState` that all phases read fro
                                         └────────────────────┘
 ```
 
-Records grow as the pipeline runs: source analysis appends discovered routes, and native discovery merges crawl/spider results before planning. The plan, once produced, is the single source of truth for what the native scanner will run.
+The set of records grows as the pipeline runs. Source analysis adds discovered routes, and native discovery merges crawl and spider results before planning. The plan then decides everything the native scanner runs.
 
 ---
 
@@ -124,22 +124,22 @@ Records grow as the pipeline runs: source analysis appends discovered routes, an
 |---|---|---|---|---|
 | 1 | `native-normalize` | Native | Parse `--input`/stdin/record-uuid into `HttpRequestResponse` | Always |
 | 2 | `auth` | AI/Native | Browser-driven login, writes auth headers/cookies | `--browser-auth` (browser tooling is always available) |
-| 3 | `source-analysis` | AI | 4-call wave: explore → routes / session / extensions | `--source` |
-| 4 | `code-audit` | AI | Code-level security audit, findings → DB | `--code-audit` (auto with `--source` at balanced/deep) |
+| 3 | `source-analysis` | AI | Four calls: explore, then routes, session, and extensions | `--source` |
+| 4 | `code-audit` | AI | Code-level security audit. Findings go to the DB | `--code-audit` (auto with `--source` at balanced/deep) |
 | 5 | `native-discover` | Native | Crawl/spider/JS-scan to discover endpoints | `--discover` |
 | 6 | `plan` | AI | Master agent: pick modules, focus areas, extensions spec | Always |
 | 7 | `native-extension` | Native | Validate generated JS, write to `extensions/` | Plan declared extensions |
 | 8 | `native-scan` | Native | Hand off to `runner.RunNativeScan()` | Always |
-| 9 | `triage` | AI | Verify findings; mark confirmed / FP / rescan | `--triage` |
+| 9 | `triage` | AI | Verify findings and mark them confirmed / FP / rescan | `--triage` |
 | 10 | `native-rescan` | Native | Targeted rescan on triage request (loops) | Triage verdict = "rescan" |
 
-Phase control is available through `--skip` and `--start-from`. `--start-from` creates a synthetic checkpoint for a new run, marking earlier phases complete; it does not reopen an existing session.
+Control phases with `--skip` and `--start-from`. `--start-from` creates a synthetic checkpoint for a new run and marks earlier phases complete. It does not reopen an existing session.
 
 ---
 
 ## Source-aware mode: the 4-call wave
 
-When `--source <path>` is given, source analysis runs as a single explore call followed by three parallel format calls.
+With `--source <path>`, source analysis runs one explore call followed by three parallel format calls.
 
 ```
                  ┌──────────────────────────────────┐
@@ -165,20 +165,20 @@ When `--source <path>` is given, source analysis runs as a single explore call f
                     ps.records      auth-config.yaml
 ```
 
-Why split it this way: explore output is large (capped at 64 KB), per-topic format calls only see a 48 KB slice. Provider session caching keeps the explore context cheap to reuse across the three follow-ups instead of re-paying for it.
+The explore output is large (capped at 64 KB), and each format call only sees a 48 KB slice. Provider session caching lets the three follow-up calls reuse the explore context, so you don't pay for it again.
 
-The discovered session config can come back malformed; the engine round-trips invalid entries through the LLM for repair before hydration into auth headers and persistence to `auth-config.yaml`.
+The discovered session config can come back malformed. The engine sends invalid entries back to the LLM for repair before it turns them into auth headers and saves them to `auth-config.yaml`.
 
 ---
 
 ## Master agent and batching
 
-The `plan` phase is two sub-calls:
+The `plan` phase makes two calls:
 
-1. **Plan agent**: analyses the records, returns a `SwarmPlan` with module tags/IDs, focus areas, and an extensions spec. Markdown-section output, retried up to `MaxMasterRetries` (default 3) on parse or transient errors.
-2. **Extension agent** (conditional), only fires if the plan declared extensions. Generates JS scanner code. If this call fails, the plan from step 1 is still valid (graceful degradation).
+1. **Plan agent**: analyzes the records and returns a `SwarmPlan` with module tags/IDs, focus areas, and an extensions spec. The output is Markdown sections, retried up to `MaxMasterRetries` (default 3) on parse or transient errors.
+2. **Extension agent** (conditional): runs only if the plan declared extensions, and generates JS scanner code. If this call fails, the plan from step 1 is still valid.
 
-When `len(records) > MasterBatchSize` (default 5), planning fans out:
+When `len(records) > MasterBatchSize` (default 5), planning runs in parallel batches:
 
 ```
    records ─► partition into batches of MasterBatchSize
@@ -200,15 +200,15 @@ When `len(records) > MasterBatchSize` (default 5), planning fans out:
                               SwarmPlan
 ```
 
-The first batch error cancels the rest; partial-success merge is only attempted if the caller chooses to continue.
+The first batch error cancels the rest. Vigolium merges partial results only if the caller chooses to continue.
 
-When records are filtered for the prompt, a compact summary table of all endpoints is appended so the agent still sees the full surface even if only the top-N have full headers/bodies.
+When Vigolium filters records for the prompt, it appends a short table of all endpoints. The agent still sees every endpoint, even if only the top N have full headers and bodies.
 
 ---
 
 ## Triage and rescan loop
 
-Triage follows the intensity preset: it is off for `quick` and on for `balanced` (the default) and `deep`. Use `--triage=false` to disable it explicitly, or `--triage` to enable it when another setting would leave it off.
+Triage follows the intensity preset. It is off for `quick` and on for `balanced` (the default) and `deep`. Use `--triage=false` to disable it, or `--triage` to enable it when another setting would leave it off.
 
 ```
    for round in 1..MaxIterations:
@@ -238,18 +238,18 @@ Triage follows the intensity preset: it is off for `quick` and on for `balanced`
 
 `MaxIterations` defaults to 1 (`quick`), 3 (`balanced`), 5 (`deep`). Triage processes findings in batches of 25 per round.
 
-Rescans set `IsRescan=true` on the `ScanRequest`, which forces `OnlyPhase = "dynamic-assessment"` and `SkipIngestion = true` so only the targeted modules execute.
+Rescans set `IsRescan=true` on the `ScanRequest`, which forces `OnlyPhase = "dynamic-assessment"` and `SkipIngestion = true`, so only the targeted modules run.
 
 ---
 
 ## Native scanner handoff
 
-The swarm runner does not call modules itself, it hands off via callbacks the CLI installs on `SwarmConfig`:
+The swarm runner does not call modules itself. It uses callbacks that the CLI sets on `SwarmConfig`:
 
 | Callback | Set when | What it does |
 |---|---|---|
 | `ScanFunc` | always | Runs `runner.RunNativeScan()` with modules/extensions from the plan |
-| `DiscoverFunc` | `--discover` | Crawl/spider/JS-scan; merges discovered records before planning |
+| `DiscoverFunc` | `--discover` | Crawl/spider/JS-scan, then merges discovered records before planning |
 | `SourceAnalysisCallback` | `--source` | Writes `auth-config.yaml` from session config |
 
 `ScanFunc` is built like:
@@ -266,7 +266,7 @@ runner := runner.New(opts)
 return runner.RunNativeScan()
 ```
 
-This is the AI / native boundary: everything above is AI-shaped (prompt, plan, JS code, verdicts), everything below this call is the standard executor running the registered modules.
+This call is the boundary between AI and native code. Everything above it comes from the AI (prompt, plan, JS code, verdicts). Everything below it is the standard executor running the registered modules.
 
 ---
 
@@ -292,7 +292,7 @@ A swarm run creates a session directory (default `~/.vigolium/agent-sessions/<ru
 └── runtime.log                ← human-readable tool/runtime log
 ```
 
-`checkpoint.json` is rewritten after every phase for observability and internal recovery. The public CLI has no swarm `--resume` flag. `--start-from <phase>` begins a new run with earlier phases marked complete, so make sure the required database/source inputs already exist.
+Vigolium rewrites `checkpoint.json` after every phase for observability and internal recovery. The public CLI has no swarm `--resume` flag. `--start-from <phase>` begins a new run with earlier phases marked complete, so make sure the required database and source inputs already exist.
 
 ---
 
@@ -340,21 +340,21 @@ vigolium agent swarm -t https://app.example.com \
 | Flag | Effect |
 |---|---|
 | `-t, --target` | Target URL for dynamic phases |
-| `--input` | Raw input (curl, HTTP, Burp XML, base64, URL), auto-detected |
+| `--input` | Raw input (curl, HTTP, Burp XML, base64, URL). The format is detected |
 | `--record-uuid` | Use an HTTP record from the database as the seed input |
-| `--prompt` / positional `[prompt]` | Free-text task guidance; credentials and browser intent are extracted from it |
-| `--prompt-file` | Read the task guidance from a file — the same channel as `--prompt`, so a long prompt needn't be shell-escaped. Pass it once: combining with `--prompt` or the positional prompt is an error |
-| `--plan-file` | Prose plus raw HTTP request blocks; cannot be combined with `--input` or a prompt |
-| `--source` | Source-code path (or git URL); enables source analysis + code-audit |
+| `--prompt` / positional `[prompt]` | Free-text task guidance. Vigolium extracts credentials and browser instructions from it |
+| `--prompt-file` | Read the task guidance from a file. It is the same channel as `--prompt`, so you don't have to shell-escape a long prompt. Combining it with `--prompt` or the positional prompt is an error |
+| `--plan-file` | Prose plus raw HTTP request blocks. Cannot be combined with `--input` or a prompt |
+| `--source` | Source-code path (or git URL). Enables source analysis + code-audit |
 | `--code-audit` | Force code audit (auto-on with `--source` for balanced/deep) |
 | `--discover` | Run native discovery before planning |
 | `--all-records` | Plan from every HTTP record already in the active project |
-| `--records-from` | Filter project records by spec — `host=`, `path=`, `method=`, `status=`, `source=`, `since=`, `until=` (comma-separated). `since`/`until` take the shared date grammar (`2d`, `today`, `2026-08-01`, RFC3339) |
-| `--max-plan-records` | Cap on records sent to the plan agent, one slot per URL prefix (intensity sets it: quick 10, balanced 25, deep 50; `0` = no limit) |
+| `--records-from` | Filter project records by spec: `host=`, `path=`, `method=`, `status=`, `source=`, `since=`, `until=` (comma-separated). `since`/`until` take the shared date formats (`2d`, `today`, `2026-08-01`, RFC3339) |
+| `--max-plan-records` | Cap on records sent to the plan agent, one slot per URL prefix. Intensity sets it: quick 10, balanced 25, deep 50. `0` = no limit |
 | `--triage` | Enable verify-and-rescan loop |
 | `--skill` | Force-load these skills by name into triage, bypassing planner selection (repeatable or comma-separated) |
 | `--skill-tag` | Force-load every skill carrying one of these tags into triage (e.g. `xss,idor`) |
-| `--no-skill-filter` | Load the full skill set into triage; ignore planner selection |
+| `--no-skill-filter` | Load the full skill set into triage and ignore planner selection |
 | `--db-isolate` | Scan into a private temp DB, then merge results into `--db` at the end (SQLite only). Ignored with a warning under `-S`, which keeps no database to merge |
 | `--max-iterations` | Triage rounds (preset-driven default) |
 | `--master-batch-size` | Records per master-agent batch (default 5) |
@@ -366,14 +366,14 @@ vigolium agent swarm -t https://app.example.com \
 | `--with-extensions` | Force the extension agent even when the plan returned none |
 | `-m, --modules` | Explicit module IDs to merge with the agent's selection |
 | `--vuln-type` | Vulnerability focus (e.g. `sqli`, `xss`, `ssrf`) |
-| `--browser-auth` | Run browser-based authentication before discovery; put credentials in the prompt |
+| `--browser-auth` | Run browser-based authentication before discovery. Put credentials in the prompt |
 | `--cookie`, `--header`, `--login-curl`, `--auth-config` | Direct authentication/session injection alternatives |
 | `--headed` | Hidden debugging flag that shows browser windows |
 | `--upload-results` | Upload session bundle to cloud storage on completion |
 | `--provider`, `--model`, `--oauth-cred`, `--oauth-token`, `--llm-api-key` | Olium provider overrides |
 | `--gcp-project`, `--gcp-location` | GCP project / region for the Vertex providers (else `$GOOGLE_CLOUD_PROJECT` / `$GOOGLE_CLOUD_LOCATION`, then config, then `us-central1`) |
 | `--probe-concurrency`, `--probe-timeout`, `--max-probe-body` | Probing stage limits (defaults: 10 parallel, 10s per request, 2 MB body) |
-| `--sub-agent-concurrency` | Parallel source-analysis sub-agents — routes, auth, extensions (default 3) |
+| `--sub-agent-concurrency` | Parallel source-analysis sub-agents: routes, auth, extensions (default 3) |
 | `--max-master-retries` | Master-agent retries on a parse failure (default 3) |
 | `--disable-guardrail` | Skip the prompt-safety classifier on the natural-language prompt |
 
@@ -404,7 +404,7 @@ POST /api/agent/run/swarm
 }
 ```
 
-At least one of `input`, `inputs`, or `http_request_base64` is required (`url` is an optional hint). `timeout` defaults to **12h** when omitted. See [API Reference, Agent](/api-references/agent) for the full schema.
+At least one of `input`, `inputs`, or `http_request_base64` is required (`url` is an optional hint). `timeout` defaults to **12h** when omitted. See [API reference, agent](/api-references/agent) for the full schema.
 
 ---
 
@@ -419,4 +419,4 @@ At least one of `input`, `inputs`, or `http_request_base64` is required (`url` i
 | Phase constants + presets | `pkg/agent/agenttypes/constants.go` |
 | Native scanner entry | `pkg/core/executor.go`, `internal/runner/runner.go` |
 
-For the broader architecture (olium runtime, providers, common engine), see [How It Works](/agentic-scan/how-it-works).
+For the broader architecture (olium runtime, providers, common engine), see [How it works](/agentic-scan/how-it-works).

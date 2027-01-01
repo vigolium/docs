@@ -1,51 +1,51 @@
 ---
-title: "Architecture Overview"
-description: "The Vigolium system at a glance, operating modes, the two scanning paradigms, and how the pieces fit together."
+title: "Architecture overview"
+description: "The Vigolium system at a glance: operating modes, native and agentic scanning, and how the parts fit together."
 icon: "sitemap"
 ---
 
-This is the entry point to Vigolium's architecture documentation. This page covers the system at a glance, operating modes, the two scanning paradigms, and how the pieces fit together. The sibling documents drill into each subsystem.
+This page introduces Vigolium's architecture: the system at a glance, operating modes, native and agentic scanning, and how the parts fit together. The other pages cover each subsystem in detail.
 
 <CardGroup cols={2}>
-  <Card title="Native Scan" icon="radar" href="/architecture/native-scan">
+  <Card title="Native scan" icon="radar" href="/architecture/native-scan">
     The deterministic Go scan pipeline, end to end.
   </Card>
-  <Card title="Agentic Scan" icon="brain" href="/architecture/agentic-scan">
+  <Card title="Agentic scan" icon="brain" href="/architecture/agentic-scan">
     The AI agent engine, orchestrators, and olium runtime.
   </Card>
-  <Card title="Data & Storage" icon="database" href="/architecture/data-and-storage">
+  <Card title="Data & storage" icon="database" href="/architecture/data-and-storage">
     Multi-tenancy, the database model, and cloud storage.
   </Card>
   <Card title="Server & API" icon="server" href="/architecture/server-and-api">
-    The REST server, traffic ingestion, and the API surface.
+    The REST server, traffic ingestion, and the API endpoints.
   </Card>
 </CardGroup>
 
-Vigolium is a high-fidelity web vulnerability scanner written in Go. It combines deterministic, module-based scanning with AI-driven agentic analysis to provide broad and deep coverage of web application security issues. The scanner ships 337 modules (218 active, 119 passive) covering injection flaws, misconfigurations, information disclosure, authentication issues, and more.
+Vigolium is a web vulnerability scanner written in Go. It combines deterministic, module-based scanning with AI agents. It ships 337 modules (218 active, 119 passive) that cover injection flaws, misconfigurations, information disclosure, and authentication issues, among others.
 
-Vigolium can operate as a CLI tool for one-off scans, as a persistent REST API server that ingests live traffic, or as a standalone ingestor client that forwards traffic to a running server. All scan data is project-scoped for multi-tenancy support. Module: `github.com/vigolium/vigolium`, requires Go 1.27+.
+You can run Vigolium as a CLI tool for one-off scans, as a REST API server that ingests live traffic, or as an ingestor client that forwards traffic to a running server. All scan data belongs to a project. Module: `github.com/vigolium/vigolium`, requires Go 1.27+.
 
 <Note>
-  **The binary got smaller in v0.5.3** — embedded helpers are zstd-compressed, taking it from about 310 MB to 220 MB. Building from a pulled checkout needs one `make build` to regenerate them.
+  **The binary got smaller in v0.5.3.** Embedded helpers are zstd-compressed, which takes it from about 310 MB to 220 MB. If you build from a pulled checkout, run `make build` once to regenerate them.
 
-  **First-run dependencies install lazily** in the same release: Chrome-for-Testing and the nuclei templates are fetched by the *phase that needs them* rather than at startup, so a scan that skips spidering never downloads a browser. The fetch announces itself on the event stream as `scan.setup`, with progress on stderr.
+  **First-run dependencies install when needed** in the same release. The *phase that needs them* fetches Chrome-for-Testing and the nuclei templates, so a scan that skips spidering never downloads a browser. The event stream reports the fetch as `scan.setup`, with progress on stderr.
 
-  **jstangle workers and the memory budget scale with CPU and RAM** (`jstangle.worker_count`, superseding the deprecated `engine.jstangle_concurrency`).
+  **jstangle workers and the memory budget scale with CPU and RAM** (`jstangle.worker_count`, which replaces the deprecated `engine.jstangle_concurrency`).
 </Note>
 
-## Operating Modes
+## Operating modes
 
 | Mode | Binary | Description |
 |------|--------|-------------|
 | **CLI Scanner** | `vigolium scan` | Run scans directly from the command line against targets, input files (OpenAPI, Postman, Burp, cURL, HAR), or source code paths. |
-| **Server Mode** | `vigolium server` | Launch a REST API server with Swagger UI. Ingest traffic, trigger scans, query findings, and run agent sessions over HTTP. |
+| **Server Mode** | `vigolium server` | Run a REST API server with Swagger UI. Ingest traffic, trigger scans, query findings, and run agent sessions over HTTP. |
 | **Ingestor Client** | `vigolium ingest` | Lightweight client that captures and forwards HTTP traffic to a running Vigolium server for analysis. |
 
-## Scanning Paradigms
+## Scanning paradigms
 
-### Native Scan
+### Native scan
 
-The native scan pipeline is fully deterministic, pure Go, no AI involvement. Requests flow through a fixed sequence of phases, each handling a distinct stage of reconnaissance or testing.
+The native scan pipeline is deterministic Go code with no AI. Requests go through a fixed sequence of phases.
 
 **Phases (in order):**
 
@@ -60,32 +60,32 @@ Heuristics -> External Harvesting -> Spidering -> Discovery -> KnownIssueScan ->
 | Spidering | Active crawling, JS analysis, link and form extraction (alias: `spitolas`) |
 | Discovery | Endpoint and content discovery via wordlists (aliases: `deparos`, `discover`) |
 | KnownIssueScan | Nuclei templates and Kingfisher secret detection against discovered paths |
-| DynamicAssessment | Core vulnerability testing, injection, XSS, SSRF, etc.; user-supplied JS/YAML extensions also dispatch here (CLI aliases: `audit`, `dast`, `assessment`) |
+| DynamicAssessment | Vulnerability testing: injection, XSS, SSRF, etc. User-supplied JS/YAML extensions also run here (CLI aliases: `audit`, `dast`, `assessment`) |
 
 **Strategies** control which phases run and how aggressively:
 
 | Strategy | Behavior |
 |----------|----------|
-| Lite | Fast surface-level scan; skips heavy crawling and discovery |
-| Balanced | Default. Runs all phases with sensible limits |
-| Deep | Exhaustive scanning with higher limits, broader wordlists, and external harvesting |
+| Lite | Fastest scan. Skips heavy crawling and discovery |
+| Balanced | Default. Runs every phase except external harvesting, with moderate limits |
+| Deep | Higher limits, broader wordlists, and external harvesting |
 
-### Agentic Scan
+### Agentic scan
 
-Agentic scanning uses AI agents to drive or augment the scanning process. Invoked via `vigolium agent <mode>`. All AI dispatch runs through the in-process **olium** engine (`pkg/olium/`); eleven providers are supported: `openai-codex-oauth`, `anthropic-api-key`, `anthropic-oauth`, `openai-api-key`, `openai-responses`, `anthropic-cli`, `anthropic-claude-sdk-bridge`, `anthropic-compatible`, `anthropic-vertex`, `google-vertex`, and `openai-compatible` (Ollama / OpenRouter / LM Studio / vLLM / …).
+Agentic scanning uses AI agents to drive or assist a scan. You start it with `vigolium agent <mode>`. Every AI call goes through the in-process **olium** engine (`pkg/olium/`), which supports eleven providers: `openai-codex-oauth`, `anthropic-api-key`, `anthropic-oauth`, `openai-api-key`, `openai-responses`, `anthropic-cli`, `anthropic-claude-sdk-bridge`, `anthropic-compatible`, `anthropic-vertex`, `google-vertex`, and `openai-compatible` (Ollama / OpenRouter / LM Studio / vLLM / …).
 
 | Mode | Command | Description |
 |------|---------|-------------|
-| **Query** | `vigolium agent query` | Single-shot prompt execution. Good for code review, endpoint discovery, secret detection. No network scanning. |
-| **Autopilot** | `vigolium agent autopilot` | Autonomous operator with Bash/file/web/browser and first-class Vigolium tools. Legacy mode reports directly; durable modes rotate context, persist resumable state, and can verify candidates before promotion. |
-| **Swarm** | `vigolium agent swarm` | Multi-phase pipeline where native Go handles heavy lifting and AI intervenes at checkpoints, planning attacks, triaging results, and generating custom JS scanner extensions. |
-| **Audit** | `vigolium agent audit` | Unified driver dispatcher. `--driver auto\|both\|audit\|piolium` drives the vigolium-audit harness, the standalone piolium harness, or both side-by-side under one parent scan. |
-| **Piolium** | `vigolium agent audit --driver=piolium` | Direct access to the standalone piolium audit harness (requires a separate `~/.piolium` install). |
-| **Olium** | `vigolium agent olium` (or `vigolium ol`) | Direct interactive TUI access to the olium engine. Use `-p` for a non-interactive one-shot prompt. |
+| **Query** | `vigolium agent query` | Runs one prompt and exits. Use it for code review, endpoint discovery, and secret detection. It does no network scanning. |
+| **Autopilot** | `vigolium agent autopilot` | Autonomous operator with Bash, file, web, browser, and Vigolium tools. Legacy mode reports directly. Durable modes rotate context, save resumable state, and can verify candidates before promotion. |
+| **Swarm** | `vigolium agent swarm` | Multi-phase pipeline. Native Go code runs the scan, and the AI acts at checkpoints to plan attacks, triage results, and generate custom JS scanner extensions. |
+| **Audit** | `vigolium agent audit` | `--driver auto\|both\|audit\|piolium` runs vigolium-audit, piolium, or both side by side under one parent scan. |
+| **Piolium** | `vigolium agent audit --driver=piolium` | Runs piolium on its own (requires a separate `~/.piolium` install). |
+| **Olium** | `vigolium agent olium` (or `vigolium ol`) | Interactive TUI for the olium engine. Use `-p` for a non-interactive one-shot prompt. |
 
 All agent modes support `--source` for source-aware analysis and store session artifacts (plans, extensions, output) in a configurable sessions directory.
 
-## Architecture at a Glance
+## Architecture at a glance
 
 ```
                             +-----------------------+
@@ -136,32 +136,32 @@ All agent modes support `--source` for source-aware analysis and store session a
                            +------------------------+
 ```
 
-## Architecture Documents
+## Architecture documents
 
-Deep-dives into each subsystem live alongside this page:
+These pages cover each subsystem in detail:
 
 | Subsystem | Document | Covers |
 |-----------|----------|--------|
-| Native scan pipeline | [Native Scan](/architecture/native-scan) | CLI entry → input parsing → executor → modules → results → DB, all 12 stages |
-| Agentic scan engine | [Agentic Scan](/architecture/agentic-scan) | Subcommands, orchestrators, the engine seam, olium runtime, providers |
-| Data & persistence | [Data & Storage](/architecture/data-and-storage) | `project_uuid` multi-tenancy, repository pattern, data models, cloud storage |
-| Server & API | [Server & API](/architecture/server-and-api) | Fiber server, traffic ingestion, REST surface, agent run API |
+| Native scan pipeline | [Native scan](/architecture/native-scan) | All 12 stages: CLI entry, input parsing, executor, modules, results, DB |
+| Agentic scan engine | [Agentic scan](/architecture/agentic-scan) | Subcommands, orchestrators, the engine, olium runtime, providers |
+| Data & persistence | [Data & storage](/architecture/data-and-storage) | `project_uuid` multi-tenancy, repository pattern, data models, cloud storage |
+| Server & API | [Server & API](/architecture/server-and-api) | Fiber server, traffic ingestion, REST endpoints, agent run API |
 
-## Where to Go Next
+## Where to go next
 
 | I want to... | Go to |
 |--------------|-------|
-| Get up and running quickly | [Quickstart](/getting-started/quickstart) |
+| Install the CLI and run a first scan | [Quickstart](/getting-started/quickstart) |
 | Choose a scanning strategy | [Strategies](/native-scan/strategies) |
 | Learn about individual scan phases | [Phases](/native-scan/phases/discovery) (discovery, spidering, audit, extension, known-issue-scan) |
-| Explore agentic scanning | [Agent Mode](/agentic-scan/agent-mode) |
+| Explore agentic scanning | [Agent mode](/agentic-scan/agent-mode) |
 | Use Autopilot / Swarm mode | [Autopilot](/agentic-scan/autopilot) · [Swarm](/agentic-scan/swarm) |
 | Use the olium engine directly (TUI / headless) | [Olium](/agentic-scan/olium) |
-| Run Vigolium as a server | [Server Mode](/server-mode/running-the-server) |
+| Run Vigolium as a server | [Server mode](/server-mode/running-the-server) |
 | Configure scans and settings | [Configuration](/getting-started/configuration) |
-| Format and export results | [Output & Reporting](/getting-started/output-and-reporting) |
-| Write custom JS extensions | [Writing Extensions](/customization/writing-extensions) |
-| Browse the REST API | [API Overview](/api-overview) |
+| Format and export results | [Output & reporting](/getting-started/output-and-reporting) |
+| Write custom JS extensions | [Writing extensions](/customization/writing-extensions) |
+| Browse the REST API | [API overview](/api-overview) |
 | Manage projects (multi-tenancy) | [Projects API](/api-references/projects) |
 | Use cloud storage (gs:// URLs, bundles, uploads) | [Storage API](/api-references/storage) |
 | Debug issues | [FAQ](/others/faq) |

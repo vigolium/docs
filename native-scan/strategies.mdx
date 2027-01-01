@@ -1,12 +1,12 @@
 ---
-title: "Blackbox Scanning"
-description: "Test web applications from the outside without source code using crafted HTTP requests and response analysis."
+title: "Blackbox scanning"
+description: "Test web applications from the outside, without source code, by sending crafted HTTP requests and analyzing the responses."
 icon: "chess"
 ---
 
-Blackbox scanning tests a web application from the outside without access to source code. Vigolium sends crafted HTTP requests and analyzes responses to find vulnerabilities.
+Blackbox scanning tests a web application from the outside, without its source code. Vigolium sends crafted HTTP requests and analyzes the responses to find vulnerabilities.
 
-## Quick Start
+## Quick start
 
 ```bash
 # Scan a single URL
@@ -21,11 +21,11 @@ vigolium scan -T targets.txt
 
 ## Strategies
 
-Use `--strategy` to control how much reconnaissance Vigolium performs before dynamic testing.
+Use `--strategy` to control how much reconnaissance Vigolium does before dynamic testing.
 
-### Lite, Fast, Minimal Discovery
+### Lite, fast, minimal discovery
 
-Runs only the dynamic-assessment phase against the provided targets. No crawling, no content discovery.
+Runs only the dynamic-assessment phase against the targets you give it. No crawling, no content discovery.
 
 ```bash
 vigolium scan -t https://example.com --strategy lite
@@ -34,12 +34,12 @@ vigolium scan -t https://example.com --strategy lite
 Best for: quick checks, CI pipelines, known endpoints.
 
 <Note>
-  **Since v0.4.5, `lite` also carries a pace ceiling** — concurrency 10, rate limit 20 req/s, max-per-host 10 — on top of selecting fewer phases. Before that, `lite` and `balanced` opened a crawl *identically*: a name every operator reads as "gentler on the target" was gentler in module count alone.
+  **Since v0.4.5, `lite` also has a pace ceiling**: concurrency 10, rate limit 20 req/s, max-per-host 10. Before that, `lite` and `balanced` crawled at the same speed, and `lite` only ran fewer modules.
 
-  The ceiling only ever **narrows**. An explicitly typed `--concurrency` / `--rate-limit` / `--max-per-host` overrules it (an operator overruling the preset is the point of having both), and a `scanning_pace` config already gentler than `lite` is not dragged up to it. `balanced` *is* the baseline and `deep` is explicitly the one that opens wide, so neither ships a ceiling.
+  The ceiling only ever lowers the pace. A `--concurrency`, `--rate-limit` or `--max-per-host` that you type overrules it, and a `scanning_pace` config already slower than `lite` stays as it is. `balanced` is the baseline and `deep` is meant to run fast, so neither has a ceiling.
 </Note>
 
-### Balanced, Default
+### Balanced, default
 
 Runs content discovery, browser spidering, known-issue-scan analysis, and audit.
 
@@ -49,9 +49,9 @@ vigolium scan -t https://example.com
 vigolium scan -t https://example.com --strategy balanced
 ```
 
-Best for: general-purpose scanning with good coverage.
+Best for: general-purpose scanning.
 
-### Deep, Maximum Recon
+### Deep, maximum recon
 
 Adds external intelligence harvesting (Wayback Machine, CommonCrawl, etc.) on top of balanced.
 
@@ -61,9 +61,9 @@ vigolium scan -t https://example.com --strategy deep
 
 Best for: thorough assessments where you want to discover forgotten endpoints and historical paths.
 
-## Phase-by-Phase Walkthrough
+## Phase-by-phase walkthrough
 
-### Input Formats
+### Input formats
 
 Vigolium accepts targets in multiple formats via `-I` / `--input-mode`:
 
@@ -82,7 +82,7 @@ Vigolium accepts targets in multiple formats via `-I` / `--input-mode`:
 | Burp scope export | `-I burpscope` | `vigolium scan -T scope.json` (content-sniffed) |
 
 <Warning>
-  `-T/--target-file` reads its file as one target URL per line, so a spec or an export must go through `-i/--input` — pointing `-T` at a YAML spec makes every line of that file a target. The exceptions are the two formats that genuinely *are* target lists: `urls` and `burpscope`.
+  `-T/--target-file` reads its file as one target URL per line, so a spec or an export must go through `-i/--input`. If you point `-T` at a YAML spec, every line of that file becomes a target. The exceptions are the two formats that are target lists: `urls` and `burpscope`.
 </Warning>
 
 ```bash
@@ -104,9 +104,9 @@ vigolium scan -i api.yaml -I openapi \
   --spec-var "user_id=42"
 ```
 
-### External Harvesting
+### External harvesting
 
-Queries external data sources for historical URLs and endpoints. Enabled by `--strategy deep` or `--external-harvest`.
+Queries external data sources for historical URLs and endpoints. `--strategy deep` or `--external-harvest` turns it on.
 
 ```bash
 # Enable explicitly
@@ -116,18 +116,18 @@ vigolium scan -t https://example.com --external-harvest
 vigolium scan -t https://example.com --strategy deep
 ```
 
-Sources: **Wayback Machine, CommonCrawl, AlienVault OTX, Arquivo.pt** are keyless and enabled by default; **urlscan**, **VirusTotal** and **IntelX** need an API key in `vigolium-configs.yaml` under `external_harvester.api_keys`. **GhostArchive** is keyless but off by default, and AlienVault OTX takes an optional key. Choose the active set with `external_harvester.sources`; the phase lists sources that failed instead of treating them as empty.
+**Wayback Machine, CommonCrawl, AlienVault OTX and Arquivo.pt** need no key and are on by default. **urlscan**, **VirusTotal** and **IntelX** need an API key in `vigolium-configs.yaml` under `external_harvester.api_keys`. **GhostArchive** needs no key but is off by default, and AlienVault OTX takes an optional key. Choose the active set with `external_harvester.sources`. The phase lists sources that failed, so you can tell them from empty ones.
 
-Wayback and CommonCrawl also **mine archived response bodies**, not just the index:
+Wayback and CommonCrawl also **mine archived response bodies** as well as the index:
 
-- Wayback replays each capture through `/web/<ts>id_/` (the raw, un-rewritten copy) and walks every main host's `robots.txt` history — the old `Disallow:` lines name paths no crawler was ever allowed to record.
-- CommonCrawl range-fetches the WARC record each index row already locates, which is one small gzip member rather than the whole archive file.
+- Wayback replays each capture through `/web/<ts>id_/` (the raw copy, not rewritten) and reads every main host's `robots.txt` history. The old `Disallow:` lines name paths no crawler was ever allowed to record.
+- CommonCrawl range-fetches the WARC record that each index row locates. That is one small gzip member, not the whole archive file.
 
-Index rows are emitted **verbatim** — an index row is what the archive recorded, including the malformed URLs a scanner once requested. Mined URLs are the ones that get filtered: scope-checked on a label boundary, junk-extension filtered, and stripped of archive hostnames, so mining a page can't fan the scan out across every CDN and analytics host it references. Mining is gated on the index carrying timestamps (a replay is addressed by timestamp) and capped by fixed per-domain budgets, since the phase runs unattended.
+Vigolium emits index rows **verbatim**, including the malformed URLs a scanner once requested. It filters mined URLs: it checks scope on a label boundary, filters junk extensions, and strips archive hostnames. Mining a page therefore can't send the scan to every CDN and analytics host the page references. Mining needs an index that carries timestamps, because a replay is addressed by timestamp. Fixed per-domain budgets cap it, since the phase runs unattended.
 
-### Content Discovery
+### Content discovery
 
-Brute-force directory and file discovery using the deparos engine. Enabled by `--strategy balanced`/`deep` or `--discover`.
+Brute-force directory and file discovery with the deparos engine. `--strategy balanced`/`deep` or `--discover` turns it on.
 
 ```bash
 # Run discovery with a time limit
@@ -139,9 +139,9 @@ vigolium scan -t https://example.com --only discovery
 
 The discovery engine uses recursive brute-forcing (default depth 5), observed filename variants, JS analysis, and case-sensitivity auto-detection.
 
-### Browser Spidering
+### Browser spidering
 
-Chromium-based crawling that handles SPAs, JavaScript rendering, and form interactions. Enabled by `--strategy balanced`/`deep` or `--spider`.
+Crawls with Chromium, so it handles SPAs, JavaScript rendering, and form interactions. `--strategy balanced`/`deep` or `--spider` turns it on.
 
 ```bash
 # Spider with time limit
@@ -158,18 +158,18 @@ vigolium scan -t https://example.com --spider --no-forms
 ```
 
 Spider flags:
-- `-b` / `--browsers`, number of browser instances (default: 1)
-- `-E` / `--browser-engine`, `chromium`, `ungoogled`, or `fingerprint` (default: `chromium`)
+- `-b` / `--browsers`: number of browser instances (default: 1)
+- `-E` / `--browser-engine`: `chromium`, `ungoogled`, or `fingerprint` (default: `chromium`)
 - `--headless`: headless mode (default: true)
 - `--no-cdp`: disable CDP event listener detection
 - `--no-forms`: disable automatic form filling
 - `--spider-max-time`: max duration (default: 30m)
 
-### Known Issue Scan
+### Known issue scan
 
-Runs Nuclei templates and Kingfisher secret scanning against discovered hosts and response bodies. Enabled by `--strategy balanced`/`deep` or by the strategy.
+Runs Nuclei templates and Kingfisher secret scanning against discovered hosts and response bodies. `--strategy balanced` or `deep` turns it on.
 
-By default, known-issue-scan enriches its target list with path prefixes discovered in previous phases (discovery, spidering). This increases coverage, Nuclei templates run against individual path prefixes (e.g., `https://example.com/api/v1/`) rather than just the host root. Disable this for faster but less granular scans:
+By default, known-issue-scan adds path prefixes found in previous phases (discovery, spidering) to its target list. Nuclei templates then run against individual prefixes (e.g., `https://example.com/api/v1/`) as well as the host root. Turn this off for a faster, less granular scan:
 
 ```yaml
 # vigolium-configs.yaml
@@ -190,24 +190,24 @@ vigolium scan -t https://example.com --known-issue-scan-templates-dir ~/nuclei-t
 vigolium scan -t https://example.com --templates-dir ~/nuclei-templates/
 ```
 
-Pinning it skips the one-time `nuclei-templates` clone into `~/nuclei-templates`. Since v0.4.5 that first-run clone announces itself rather than looking like a hung scan.
+Pinning it skips the one-time `nuclei-templates` clone into `~/nuclei-templates`. Since v0.4.5 that first-run clone prints a message, so the scan doesn't look hung.
 
-### Dynamic Assessment
+### Dynamic assessment
 
-The core scanning phase (canonical name `dynamic-assessment`; aliases `audit`, `dast`, `assessment`). Runs active and passive modules against all discovered HTTP records. Enabled in all strategies.
+The core scanning phase (canonical name `dynamic-assessment`, with aliases `audit`, `dast` and `assessment`). It runs active and passive modules against all discovered HTTP records. Every strategy turns it on.
 
-Uses a feedback loop (up to 3 rounds): after each round, checks for newly discovered records and rescans if found.
+It runs in up to 3 rounds. After each round, it checks for newly discovered records and scans them.
 
-OAST (Out-of-band Application Security Testing) injects blind callback payloads when configured:
+When you configure OAST (Out-of-band Application Security Testing), Vigolium injects blind callback payloads:
 
 ```bash
 # With a fixed OAST URL
 vigolium scan -t https://example.com --oast-url https://your-oast.example.com/callback
 ```
 
-### Hidden-Parameter Mining
+### Hidden-parameter mining
 
-New in v0.5.3. The `param-mining` phase discovers parameters an endpoint reads although nothing in your traffic sends them — `debug=`, `callback=`, `admin=` — and feeds them to the assessment as insertion points, so the injection modules test them too.
+New in v0.5.3. The `param-mining` phase finds parameters that an endpoint reads although nothing in your traffic sends them, such as `debug=`, `callback=` and `admin=`. It passes them to the assessment as insertion points, so the injection modules test them too.
 
 ```bash
 vigolium scan -t https://example.com --param-mining           # force it on
@@ -215,29 +215,29 @@ vigolium scan -t https://example.com --intensity deep         # on by default he
 vigolium scan -t https://example.com --intensity deep --param-mining=false
 ```
 
-It is **on by default at `--intensity deep` and off below**; the budget is `dynamic-assessment.param_mining` in config. Two baselines with a random parameter profile the endpoint first, candidates then go out in chunks, a chunk whose answer differs is bisected to single names, and every survivor is re-sent twice with fresh values — kept only if the difference reproduces. The same machinery is available standalone as [`vigolium kit param-mine`](/others/cli-references#kit-standalone-utilities).
+It is **on by default at `--intensity deep` and off below**. The budget is `dynamic-assessment.param_mining` in config. The phase first sends two baselines with a random parameter to profile the endpoint. It then sends candidates in chunks. If a chunk's answer differs, the phase bisects it to single names. It re-sends every remaining name twice with fresh values and keeps it only if the difference reproduces. [`vigolium kit param-mine`](/others/cli-references#kit-standalone-utilities) runs the same check on its own.
 
 ## How a phase failure is handled
 
 <Note>
-  **A failing phase no longer ends the scan (v0.5.3).** Only infrastructure errors do — an unopenable database, a config that will not load. A phase that errors is recorded with its own outcome, the scan carries on with the phases after it, and the result reports `completeness: partial` with the reason. The old behaviour discarded the work of every phase that had already succeeded.
+  **A failing phase no longer ends the scan (v0.5.3).** Only infrastructure errors do, such as a database that won't open or a config that won't load. Vigolium records the outcome of a phase that errors, runs the phases after it, and reports `completeness: partial` with the reason. Before, one failure discarded the work of every phase that had already succeeded.
 
-  Read `phase_outcomes` on the scan document, or the `reasons` / `limits` on each `phase.finished` event, to see which phases fell short and why. A phase stopped by its own `max_duration` is reported as such rather than `completed`.
+  Read `phase_outcomes` on the scan document, or the `reasons` / `limits` on each `phase.finished` event, to see which phases fell short and why. A phase stopped by its own `max_duration` says so and does not report `completed`.
 </Note>
 
-**Module errors are reported, not swallowed.** A module that errors, times out or panics emits a `module.error` event and increments `scans.module_errors` on the scan row. A run with a high count covered less than its finding list suggests.
+**Vigolium reports module errors.** A module that errors, times out or panics emits a `module.error` event and increments `scans.module_errors` on the scan row. A run with a high count covered less than its finding list suggests.
 
-**First-run dependencies install lazily.** Chrome-for-Testing and the nuclei templates are fetched by the *phase that needs them*, not at startup, and announce themselves on the event stream as `scan.setup` (progress goes to stderr, so a cold machine's first `--events` run is still clean NDJSON). A scan that skips spidering never downloads a browser.
+**First-run dependencies install when needed.** The *phase that needs them* fetches Chrome-for-Testing and the nuclei templates, not startup. The event stream reports the fetch as `scan.setup`, and progress goes to stderr, so a new machine's first `--events` run is still clean NDJSON. A scan that skips spidering never downloads a browser.
 
-## Performance Tuning
+## Performance tuning
 
-### CLI Speed Flags
+### CLI speed flags
 
 | Flag | Default | Description |
 |------|---------|-------------|
 | `-c` / `--concurrency` | 25 | Number of concurrent scan workers |
 | `--max-per-host` | 40 | Max concurrent requests per host |
-| `-r` / `--rate-limit` | 100 per server, 500 in all | Max request submissions per second; a value you set is one limit for the whole scan |
+| `-r` / `--rate-limit` | 100 per server, 500 in all | Max request submissions per second. A value you set is one limit for the whole scan |
 | `--max-requests` | 0 (unlimited) | Stop the scan after N requests to the targets (`scanning_pace.max_requests`) |
 | `--max-requests-per-host` | 0 (unlimited) | The same, per host |
 | `--max-host-error` | 30 | Skip host after N consecutive errors |
@@ -263,20 +263,20 @@ vigolium scan -t https://example.com --strategy deep \
 ```
 
 <Note>
-  **The pre-scan banner prints the budget the phase will actually use (v0.4.8).** An explicit `--spider-max-time` / `--discover-max-time` wins on the banner exactly as it wins in the phase. Before v0.4.8 the banner rendered the `scanning_pace` slice instead, so `--spider-max-time 5m` printed `6m0s` next to **Spidering** while the phase crawled for the 5m you asked for. Both now come from one shared budget resolver, so the two can no longer disagree.
+  **The pre-scan banner prints the budget the phase will use (v0.4.8).** An explicit `--spider-max-time` / `--discover-max-time` wins on the banner as it does in the phase. Before v0.4.8 the banner showed the `scanning_pace` slice instead. With `--spider-max-time 5m` it printed `6m0s` next to **Spidering**, while the phase crawled for 5m. Both now use one budget resolver.
 
-  Since v0.5.3, `vigolium scan --dry-run` prints the whole resolved plan — budgets included — without sending anything, so you can read what a run *would* do before committing to it.
+  Since v0.5.3, `vigolium scan --dry-run` prints the whole resolved plan, budgets included, and sends nothing.
 </Note>
 
 <Note>
-  **Request budgets (v0.5.3).** `--max-requests` is exact for gated traffic; the browser crawl is held to it within 500 ms, and **nuclei is not counted** (`request_cap_enforcement` on `scan.started` records which applied). A scan the budget stops is `partial` with `stop_reason: request_budget` — it is a deliberate stop, not a failure, and still exits `0`.
+  **Request budgets (v0.5.3).** `--max-requests` is exact for gated traffic. The browser crawl may run over by up to 500 ms, and **nuclei is not counted** (`request_cap_enforcement` on `scan.started` records which applied). A scan the budget stops is `partial` with `stop_reason: request_budget`. It still exits `0`, because this is not a failure.
 
-  **One egress gate paces every scan request** as of v0.5.3, and **retries and redirects take their own tokens** — so a configured rate limit is now the rate that actually reaches the target, not the rate of first attempts. `--max-per-host` defaults to `40` everywhere; it was inconsistent across entry points before.
+  **One egress gate paces every scan request** as of v0.5.3, and **retries and redirects take their own tokens**. The rate limit you configure is now the rate that reaches the target, not the rate of first attempts. `--max-per-host` defaults to `40` everywhere. Before, it differed between entry points.
 </Note>
 
-### Scanning Pace (Config File)
+### Scanning pace (config file)
 
-The `scanning_pace` section in `vigolium-configs.yaml` provides centralized speed control. Common values serve as a baseline inherited by all phases; per-phase subsections override specific values.
+The `scanning_pace` section in `vigolium-configs.yaml` controls speed in one place. All phases inherit the common values, and per-phase subsections override specific ones.
 
 ```yaml
 scanning_pace:
@@ -304,22 +304,22 @@ scanning_pace:
 
 Precedence (highest to lowest): CLI flags > scanning profile > per-phase overrides > common values > built-in defaults.
 
-### Proactive WAF/CDN Pacing
+### Proactive WAF/CDN pacing
 
-An aggressive active phase can burst a WAF/CDN edge into a **rate-based block** — and once the edge starts filtering, the findings that would have surfaced are hidden behind challenge pages. To stay ahead of that, the per-host rate limiter **pre-throttles** a host the first time earlier-phase traffic fingerprints it behind a recognized edge, before the heavy phase ever fires:
+A fast active phase can trigger a **rate-based block** at a WAF/CDN edge. Once the edge starts filtering, challenge pages hide the findings you would have seen. The per-host rate limiter therefore **slows down in advance**. It does so the first time earlier traffic shows that a host is behind a recognized edge, before the heavy phase starts:
 
-- Detection reads ordinary responses — headers on plain `200`s are enough to fingerprint **CloudFront, Cloudflare, Akamai, Imperva/Incapsula, Sucuri, and Azure Front Door**. No block or challenge is required to arm the pacing.
-- On the first match, per-host concurrency drops to a quarter of its ceiling (`MaxPerHost/4`), then **ramps back up on healthy responses** so a well-behaved edge isn't paced forever.
-- The drop prints once per host as a `[waf-pacing-armed]` notice (for example `40→10`), so you can see exactly when and how far a host was throttled.
+- Ordinary responses are enough for detection. Headers on plain `200`s identify **CloudFront, Cloudflare, Akamai, Imperva/Incapsula, Sucuri, and Azure Front Door**. No block or challenge is needed.
+- On the first match, per-host concurrency drops to a quarter of its ceiling (`MaxPerHost/4`), then **rises again on healthy responses**.
+- The drop prints once per host as a `[waf-pacing-armed]` notice (for example `40→10`), so you can see when and how far Vigolium slowed down.
 
 ```bash
 # Disable the proactive pre-throttle (reactive back-off after a confirmed block still applies)
 vigolium scan -t https://example.com --no-waf-pacing
 ```
 
-This is the **proactive** half of Vigolium's WAF handling: it slows down *before* an edge blocks. It complements the **reactive** WAF-block warning (the one-time-per-host `[waf-block-detected]` notice covered on the [discovery](/native-scan/phases/discovery) phase page), which fires *after* a confirmed block. Passing `--no-waf-pacing` disables only the proactive pacing; the reactive back-off after a confirmed block is unaffected.
+This proactive pacing acts *before* an edge blocks. The `[waf-block-detected]` warning on the [discovery](/native-scan/phases/discovery) page fires once per host *after* a confirmed block. `--no-waf-pacing` turns off only the proactive pacing. Vigolium still backs off after a confirmed block.
 
-## Output Formats
+## Output formats
 
 | Format | Flag | Description |
 |--------|------|-------------|
@@ -328,9 +328,9 @@ This is the **proactive** half of Vigolium's WAF handling: it slows down *before
 | HTML | `--format html -o report.html` | Interactive ag-grid HTML report |
 | Document report | `--format report -o report.docx` | Document-style report (Word) |
 | PDF | `--format pdf -o report.pdf` | PDF report (uses headless Chrome) |
-| SQLite | `--format sqlite -o scan` (needs `-S`) | Standalone DB dump (`VACUUM INTO`); aliases `sqlite3`, `db` |
+| SQLite | `--format sqlite -o scan` (needs `-S`) | Standalone DB dump (`VACUUM INTO`). Aliases: `sqlite3`, `db` |
 
-Multiple formats can be combined with a comma, e.g. `--format jsonl,html`.
+You can combine formats with a comma, e.g. `--format jsonl,html`.
 
 ```bash
 # JSON output
@@ -343,11 +343,11 @@ vigolium scan -t https://example.com --format html -o scan-report.html
 vigolium scan -t https://example.com -j -o findings.jsonl
 ```
 
-## Lightweight Scan Commands
+## Lightweight scan commands
 
-For quick, targeted scans of individual URLs or raw requests.
+Use these commands to scan one URL or one raw request.
 
-### `scan-url`: Single URL
+### `scan-url`: single URL
 
 ```bash
 # Basic GET scan
@@ -369,7 +369,7 @@ vigolium scan-url https://example.com/api/users --json
 vigolium scan-url https://example.com --discover
 ```
 
-### `scan-request`: Raw HTTP Request
+### `scan-request`: raw HTTP request
 
 ```bash
 # From stdin
@@ -382,9 +382,9 @@ vigolium scan-request -i request.txt
 vigolium scan-request -i request.txt --target https://staging.example.com
 ```
 
-When phase flags (`--discover`, `--spider`, `--external-harvest`, `--known-issue-scan`) are used with these commands, they delegate to the full Runner pipeline (database required).
+When you use phase flags (`--discover`, `--spider`, `--external-harvest`, `--known-issue-scan`) with these commands, they run the full Runner pipeline, which requires a database.
 
-## Module Selection
+## Module selection
 
 ```bash
 # List all available modules
@@ -400,12 +400,12 @@ vigolium scan-url https://example.com/search?q=test -m xss-light-url-params
 ```
 
 <Note>
-**Hand-picking modules auto-skips `known-issue-scan`.** Narrowing a scan to specific modules (`--module-id`, or `-m`/`--modules`) signals a targeted, low-noise run, so Vigolium auto-appends `--skip known-issue-scan` — otherwise the broad Nuclei/Kingfisher known-issue pass would flood the results. A one-line console note explains the auto-skip; pass `--only known-issue-scan` to force the pass back on. It's a no-op when `--only` is set or when no module narrowing is active, and is silent under `--silent`.
+**Picking modules by hand skips `known-issue-scan`.** If you narrow a scan to specific modules (`--module-id`, or `-m`/`--modules`), Vigolium appends `--skip known-issue-scan`. Otherwise the broad Nuclei/Kingfisher pass would bury your results. A one-line console note explains the skip, unless you set `--silent`. Pass `--only known-issue-scan` to force the phase back on. The rule does nothing when `--only` is set or when you haven't narrowed the modules.
 </Note>
 
-### Filtering by Tag
+### Filtering by tag
 
-Modules are tagged with classification labels (e.g., `spring`, `rails`, `django`, `xss`, `injection`, `light`). Use `--module-tag` to run only modules matching specific tags:
+Modules carry classification tags (e.g., `spring`, `rails`, `django`, `xss`, `injection`, `light`). Use `--module-tag` to run only modules with specific tags:
 
 ```bash
 # Run all Spring-related modules
@@ -418,11 +418,11 @@ vigolium scan -t https://example.com --module-tag rails --module-tag django
 vigolium scan -t https://example.com -m xss-light-url-params --module-tag spring
 ```
 
-Tags are matched with OR logic, a module runs if it matches *any* of the specified tags. When both `-m` and `--module-tag` are provided, the results are merged (union).
+A module runs if it matches *any* of the tags you give. If you use both `-m` and `--module-tag`, Vigolium runs the union of the two.
 
-## Custom Extensions
+## Custom extensions
 
-Load JavaScript or YAML extension modules alongside or instead of built-in modules. See [Extension Scanning](/native-scan/phases/extension) for full details.
+Load JavaScript or YAML extension modules alongside or instead of built-in modules. See [Extension scanning](/native-scan/phases/extension) for full details.
 
 ```bash
 # Add extensions on top of built-in modules
@@ -440,7 +440,7 @@ vigolium ext ls
 
 ## Heuristics
 
-Pre-flight checks detect WAFs, redirects, and technology before scanning. Controlled via `--heuristics-check`:
+Pre-flight checks detect WAFs, redirects, and technology before scanning. Control them with `--heuristics-check`:
 
 ```bash
 # Skip heuristics for faster start
@@ -450,13 +450,13 @@ vigolium scan -t https://example.com --skip-heuristics
 vigolium scan -t https://example.com --heuristics-check advanced
 ```
 
-Heuristics are automatically disabled when `--only` is used.
+`--only` turns heuristics off.
 
-## OAST (Out-of-Band Testing)
+## OAST (out-of-band testing)
 
-OAST detects blind vulnerabilities where the application triggers an out-of-band callback (DNS/HTTP) instead of reflecting payloads in the response. Vigolium uses an [interactsh](https://github.com/projectdiscovery/interactsh) server for callback tracking.
+OAST detects blind vulnerabilities, where the application triggers an out-of-band callback (DNS/HTTP) and shows no payload in the response. Vigolium uses an [interactsh](https://github.com/projectdiscovery/interactsh) server to track callbacks.
 
-OAST is **enabled by default**. The OAST probe module injects callback URLs into insertion points and monitors for interactions during and after the scan.
+OAST is **on by default**. The OAST probe module injects callback URLs into insertion points and watches for interactions during and after the scan.
 
 ```bash
 # Use a fixed OAST callback URL (bypasses interactsh auto-generation)
@@ -479,9 +479,9 @@ oast:
   blind_xss_src: ""                 # JavaScript src URL for blind XSS payloads
 ```
 
-## Mutation Strategy
+## Mutation strategy
 
-The mutation strategy controls how Vigolium generates payloads for parameter fuzzing. Value-aware mutation analyzes the original parameter value, classifies it by semantic type, and generates type-appropriate mutations.
+The mutation strategy controls how Vigolium generates payloads for parameter fuzzing. Value-aware mutation looks at the original parameter value, classifies its type, and generates mutations for that type.
 
 ```yaml
 mutation_strategy:
@@ -504,11 +504,11 @@ mutation_strategy:
       user_id: ["uid", "userId", "account_id"]
 ```
 
-Recognized value types include: integer, UUID, email, JWT, boolean, path, sequential ID, and 15+ others. Each type has specialized neighbor, boundary, and escalation mutations.
+Recognized value types include integer, UUID, email, JWT, boolean, path, sequential ID, and 15+ others. Each type has its own neighbor, boundary, and escalation mutations.
 
-## Project Scoping
+## Project scoping
 
-Use `--project-uuid` (with a UUID) or `--project-name` (with a name) to scope all scan data to a specific project for multi-tenant isolation. Both are global flags, so they work on every command, not just `scan`:
+Use `--project-uuid` (with a UUID) or `--project-name` (with a name) to scope all scan data to one project. Both are global flags, so they work on every command:
 
 ```bash
 # Scan within a project
@@ -521,7 +521,7 @@ vigolium scan -t https://example.com
 
 See [Projects](/others/projects) for the full multi-tenancy reference.
 
-## Common Scenarios
+## Common scenarios
 
 ```bash
 # API scan from OpenAPI spec

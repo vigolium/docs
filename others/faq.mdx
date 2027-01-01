@@ -4,7 +4,7 @@ description: "Frequently asked questions about Vigolium, operating modes, scanni
 icon: "circle-question"
 ---
 
-Answers to the questions that come up most often. For a system-level picture, start with the [Architecture Overview](/architecture/overview).
+Answers to the questions that come up most often. For a system-level picture, start with the [Architecture overview](/architecture/overview).
 
 ## General
 
@@ -21,14 +21,14 @@ Answers to the questions that come up most often. For a system-level picture, st
     | **Server Mode** | `vigolium server` | A REST API server with Swagger UI, ingest traffic, trigger scans, query findings, run agent sessions over HTTP. |
     | **Ingestor Client** | `vigolium ingest` | A lightweight client that captures and forwards HTTP traffic to a running server. |
 
-    See [Choosing a Mode](/getting-started/choosing-a-mode).
+    See [Choosing a mode](/getting-started/choosing-a-mode).
   </Accordion>
   <Accordion title="What's the difference between native scan and agentic scan?">
-    The **native scan** pipeline is fully deterministic, pure Go, no AI. Requests flow through a fixed sequence of phases (Heuristics → External Harvesting → Spidering → Discovery → DynamicAssessment → KnownIssueScan).
+    The **native scan** pipeline is fully deterministic, pure Go, no AI. Requests flow through a fixed sequence of phases (Heuristics, then External Harvesting, then Spidering, then Discovery, then DynamicAssessment, then KnownIssueScan).
 
-    **Agentic scan** uses AI agents to drive or augment scanning (`vigolium agent <mode>`). Both write into the same database, so native and AI findings coexist and dedup together. See [Native Scan](/architecture/native-scan) and [Agentic Scan](/architecture/agentic-scan).
+    **Agentic scan** uses AI agents to drive or augment scanning (`vigolium agent <mode>`). Both write into the same database, so native and AI findings coexist and dedup together. See [Native scan](/architecture/native-scan) and [Agentic scan](/architecture/agentic-scan).
   </Accordion>
-  <Accordion title="What Go version is required to build from source?">
+  <Accordion title="What go version is required to build from source?">
     Go 1.27+. The module path is `github.com/vigolium/vigolium`.
   </Accordion>
 </AccordionGroup>
@@ -41,34 +41,34 @@ Answers to the questions that come up most often. For a system-level picture, st
 
     | Strategy | Behavior |
     |----------|----------|
-    | Lite | Fast surface-level scan; skips heavy crawling and discovery |
-    | Balanced | Default. Runs all phases with sensible limits |
-    | Deep | Exhaustive scanning with higher limits, broader wordlists, and external harvesting |
+    | Lite | Fastest scan. Skips heavy crawling and discovery |
+    | Balanced | Default. Runs every phase except external harvesting, with moderate limits |
+    | Deep | Higher limits, broader wordlists, and external harvesting |
 
     See [Strategies](/native-scan/strategies).
   </Accordion>
   <Accordion title="Can I run just one phase of a scan?">
-    Yes. `--only <phase>` enables a single phase and disables all others; `--skip <phase>` disables specific phases (the two are mutually exclusive). Phase aliases are normalized, e.g. `deparos`/`discover` → `discovery`, `spitolas` → `spidering`, `ext` → `extension`. `vigolium run <phase>` is an alias for `scan --only <phase>`.
+    Yes. `--only <phase>` enables a single phase and disables all others. `--skip <phase>` disables specific phases (the two are mutually exclusive). Phase aliases are normalized, e.g. `deparos`/`discover`, then `discovery`, `spitolas`, then `spidering`, `ext`, then `extension`. `vigolium run <phase>` is an alias for `scan --only <phase>`.
   </Accordion>
   <Accordion title="What input formats can I feed a scan?">
     URLs, OpenAPI/Swagger, WSDL/SOAP service descriptions (`wsdl`, incl. live `.svc`/`.asmx` endpoints), Postman collections, cURL commands, Burp raw requests, Burp XML exports, Burp project-config scope exports (`burpscope`), HAR captures, Nuclei JSONL output, and Deparos discovery output. Run `vigolium --list-input-mode` for every supported format with examples.
   </Accordion>
   <Accordion title="Where did my missing-security-header findings go?">
-    As of **v0.5.0**, the 14 modules tagged `hygiene` do not run below `--intensity deep`. They report a *missing best-practice control* rather than an exploitable condition — absent security headers, weak TLS protocol and cipher policy, cookie and session-cookie attributes, the CSP / HSTS / SRI / Permissions-Policy / COOP audits — and they fire on nearly every response, so a crawl of any size produced one near-identical Info/Low row per URL and buried the findings worth triaging.
+    As of **v0.5.0**, the 14 modules tagged `hygiene` do not run below `--intensity deep`. They report a *missing best-practice control* rather than an exploitable condition, absent security headers, weak TLS protocol and cipher policy, cookie and session-cookie attributes, the CSP / HSTS / SRI / Permissions-Policy / COOP audits, and they fire on nearly every response, so a crawl of any size produced one near-identical Info/Low row per URL and buried the findings worth triaging.
 
     Turn them back on with `--intensity deep`, `--module-tag hygiene` (just this family, without raising every other module's aggressiveness tier), or `vigolium config set dynamic-assessment.hygiene_modules true`. The scan banner reports how many were suppressed. See the [full list](/native-scan/modules-reference#hardening-advisories-hygiene).
   </Accordion>
   <Accordion title="Why is my scan touching hosts I never named?">
-    `--scope-origin` is not only a filter on new traffic — it decides which **stored** records a scan picks up. Every assessment phase resolves its work set from the database (distinct origins in the project that pass the scope matcher), and `http_records` carries no scan id, so there is no "this scan only" filter. At the default `balanced` mode, a project database holding earlier scans means every sibling host sharing the target's eTLD+1 gets re-scanned — and sorted *ahead* of the host you just named, because the work set is ordered `risk_score DESC, created_at ASC`.
+    `--scope-origin` is not only a filter on new traffic. It decides which **stored** records a scan picks up. Every assessment phase resolves its work set from the database (distinct origins in the project that pass the scope matcher), and `http_records` carries no scan id, so there is no "this scan only" filter. At the default `balanced` mode, a project database holding earlier scans means every sibling host sharing the target's eTLD+1 gets re-scanned, and sorted *ahead* of the host you just named, because the work set is ordered `risk_score DESC, created_at ASC`.
 
     Use `--scope-origin strict` for exactly the host named, or `-S/--stateless` for a throwaway database with nothing pre-existing in it. See [Host scope](/native-scan/scan-scope#host-scope).
   </Accordion>
   <Accordion title="Why am I seeing duplicate-looking findings collapsed together?">
-    By design. Vigolium has three levels of deduplication: request-level (the `DedupManager`), inline finding-level (the `finding_hash` unique constraint with `INSERT ON CONFLICT DO NOTHING`), and post-phase grouping (`DeduplicateFindings()` merges findings sharing the same module/severity/URL, folding extra request/response pairs into the survivor's `AdditionalEvidence`, capped at 10). See [Native Scan → Deduplication](/architecture/native-scan).
+    By design. Vigolium has three levels of deduplication: request-level (the `DedupManager`), inline finding-level (the `finding_hash` unique constraint with `INSERT ON CONFLICT DO NOTHING`), and post-phase grouping (`DeduplicateFindings()` merges findings sharing the same module/severity/URL, folding extra request/response pairs into the survivor's `AdditionalEvidence`, capped at 10). See [Native scan → deduplication](/architecture/native-scan).
   </Accordion>
 </AccordionGroup>
 
-## Agentic / AI Providers
+## Agentic / AI providers
 
 <AccordionGroup>
   <Accordion title="Which AI providers does the agent support?">
@@ -88,12 +88,12 @@ Answers to the questions that come up most often. For a system-level picture, st
     | `google-vertex` | same GCP creds; routes `gemini-*` models |
     | `openai-compatible` | `custom_provider.base_url` (Ollama / OpenRouter / LM Studio / vLLM / …) |
 
-    Configure under `agent.olium` in `vigolium-configs.yaml`. See [Setting Up the Agent](/getting-started/setup-agent).
+    Configure under `agent.olium` in `vigolium-configs.yaml`. See [Setting up the agent](/getting-started/setup-agent).
   </Accordion>
   <Accordion title="Can I use a local model (Ollama, LM Studio, vLLM)?">
     Yes, use the `openai-compatible` provider, which speaks the OpenAI Chat Completions wire format. Set `custom_provider.base_url` and leave `api_key` empty for unauthenticated local servers.
 
-    All three spellings work as of **v0.4.7**: the full endpoint (`http://localhost:11434/v1/chat/completions`), the `/v1` root (`http://localhost:11434/v1`), and a **bare host** (`http://localhost:11434`), which gets `/v1` + the endpoint appended. A bare host used to POST to the root and 404. Because the last case is a guess — a server can mount its API anywhere — the other spelling is retried once on failure and the winner is latched for the rest of the process. The same resolution now applies to `anthropic-compatible` (`/v1/messages`), which used to answer the question differently from its OpenAI sibling.
+    All three spellings work as of **v0.4.7**: the full endpoint (`http://localhost:11434/v1/chat/completions`), the `/v1` root (`http://localhost:11434/v1`), and a **bare host** (`http://localhost:11434`), which gets `/v1` + the endpoint appended. A bare host used to POST to the root and 404. Because the last case is a guess, a server can mount its API anywhere, the other spelling is retried once on failure and the winner is latched for the rest of the process. The same resolution now applies to `anthropic-compatible` (`/v1/messages`), which used to answer the question differently from its OpenAI sibling.
 
     Note: OpenAI-style function tools are supported by the wire format but not by every model. Models that work well locally: `qwen2.5-coder`, `llama3.1` instruct, `mistral-nemo`. If the agent never calls tools, it's likely a model that silently ignores tool definitions, switch to a tool-trained model.
   </Accordion>
@@ -103,14 +103,14 @@ Answers to the questions that come up most often. For a system-level picture, st
     - **Swarm**: a multi-phase pipeline where native Go does the heavy lifting and AI intervenes at checkpoints (planning, triage, custom extension generation).
     - **Audit**: a foreground multi-phase source-code audit. `vigolium agent audit` is the unified dispatcher driving the vigolium-audit harness and/or piolium via `--driver auto|both|audit|piolium`.
 
-    All scan-oriented modes support `--source` for source-aware analysis. See [Agent Mode](/agentic-scan/agent-mode).
+    All scan-oriented modes support `--source` for source-aware analysis. See [Agent mode](/agentic-scan/agent-mode).
   </Accordion>
   <Accordion title="Where do agent sessions get stored?">
     Every swarm and autopilot run writes a session directory under `agent.sessions_dir` (default `~/.vigolium/agent-sessions/<run-uuid>/`), containing the checkpoint, serialized plan, session config, compiled extensions, vigolium-audit output, rendered prompts, and the agent transcript.
   </Accordion>
 </AccordionGroup>
 
-## Data & Multi-Tenancy
+## Data & multi-tenancy
 
 <AccordionGroup>
   <Accordion title="What database does Vigolium use?">
@@ -119,9 +119,9 @@ Answers to the questions that come up most often. For a system-level picture, st
   <Accordion title="How does multi-tenancy / project scoping work?">
     All scan data is partitioned by **project**, there is no separate database per project. Isolation is a `project_uuid` column on every major table, filtered on every read and stamped on every write. The default project is `00000000-0000-0000-defa-c01001000001`, created during `vigolium init`.
 
-    Selection precedence: `--project-uuid` > `--project-name` > `VIGOLIUM_PROJECT_UUID` > `VIGOLIUM_PROJECT_NAME` > default. On the server, the `X-Project-UUID` header plays the same role. See [Data & Storage](/architecture/data-and-storage).
+    Selection precedence: `--project-uuid` > `--project-name` > `VIGOLIUM_PROJECT_UUID` > `VIGOLIUM_PROJECT_NAME` > default. On the server, the `X-Project-UUID` header plays the same role. See [Data & storage](/architecture/data-and-storage).
 
-    The legacy `VIGOLIUM_PROJECT` env var was **removed in v0.4.3** — a shell still exporting it now falls back to the default project. Use `VIGOLIUM_PROJECT_UUID` or `VIGOLIUM_PROJECT_NAME`.
+    The legacy `VIGOLIUM_PROJECT` env var was **removed in v0.4.3**. A shell still exporting it now falls back to the default project. Use `VIGOLIUM_PROJECT_UUID` or `VIGOLIUM_PROJECT_NAME`.
   </Accordion>
   <Accordion title="I upgraded, what happens to my existing scan data?">
     Run `vigolium db migrate` once after an upgrade that changes the database. Vigolium never migrates a database on its own: a command that opens an older one exits with `schema_outdated` and sends nothing. Your data is kept. Pass `--db <path>` for a database other than the default, or set `VIGOLIUM_AUTO_MIGRATE=1` to migrate on open. A database a newer version wrote is refused with `schema_too_new`; upgrade Vigolium instead.
@@ -131,7 +131,7 @@ Answers to the questions that come up most often. For a system-level picture, st
   <Accordion title="My scan reported findings, but the project has none">
     On builds **older than v0.4.0**, project selection applied to reads but not to writes: `scan`/`scan-url`/`scan-request`/`ingest` and the server stamped every finding and HTTP record with the **default** project regardless of `--project-uuid`, `--project-name`, `VIGOLIUM_PROJECT_UUID` or `X-Project-UUID`. The scan printed its findings, then `vigolium finding list --project-name <name>` returned nothing.
 
-    Upgrade to v0.4.0 or newer (`vigolium update`, then `vigolium version`). Existing rows are not migrated — read them back with `--project-uuid 00000000-0000-0000-defa-c01001000001`. See [Projects & Multi-Tenancy](/others/projects).
+    Upgrade to v0.4.0 or newer (`vigolium update`, then `vigolium version`). Existing rows are not migrated, read them back with `--project-uuid 00000000-0000-0000-defa-c01001000001`. See [Projects & multi-tenancy](/others/projects).
   </Accordion>
   <Accordion title="How does cloud storage work?">
     Storage is disabled by default. When enabled (`storage.enabled: true`), a single S3 client talks to GCS, S3, or self-hosted MinIO. The project UUID is the in-bucket prefix (not the bucket name), so one bucket safely holds many projects: `gs://<project-uuid>/<key>` maps to `s3://<bucket>/<project-uuid>/<key>`. `gs://` URLs are first-class scan inputs and export targets. See [Storage API](/api-references/storage).
@@ -174,7 +174,7 @@ Answers to the questions that come up most often. For a system-level picture, st
     Expected. The executor enforces a per-module finding cap (`MaxFindingsPerModule`, default 50), once a module emits that many findings, further results from it are suppressed and a one-time warning is logged. This keeps injection-style modules from flooding output.
   </Accordion>
   <Accordion title="Where can I see all available commands and examples?">
-    `vigolium --help` lists all commands and global flags; `vigolium <command> --help` for a specific command; `vigolium --full-example` for a curated tour. `vigolium doctor` diagnoses configuration and tool readiness. See [CLI References](/others/cli-references).
+    `vigolium --help` lists all commands and global flags; `vigolium <command> --help` for a specific command; `vigolium --full-example` for a curated tour. `vigolium doctor` diagnoses configuration and tool readiness. See [CLI references](/others/cli-references).
   </Accordion>
 </AccordionGroup>
 

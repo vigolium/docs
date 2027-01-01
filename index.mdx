@@ -1,6 +1,6 @@
 ---
 title: "Vigolium"
-description: "High-fidelity vulnerability scanner fusing agentic AI with native speed, modularity, and precision"
+description: "Web vulnerability scanner that combines a deterministic Go engine with AI agents"
 mode: "wide"
 ---
 
@@ -11,21 +11,21 @@ import GimorraScan from "/snippets/gimorra-scan.mdx";
   <img src="/images/vigolium-main-workbench.png" alt="Vigolium Workbench showing scan overview with severity breakdown and individual finding details" />
 </Frame>
 
-[Vigolium](https://github.com/vigolium/vigolium) is a high-fidelity web vulnerability scanner that fuses agentic AI with native speed, modularity, and precision. It combines deterministic multi-phase scanning with AI-driven autonomous analysis to deliver comprehensive security coverage, from injection flaws and access control issues to framework-specific vulnerabilities and blind out-of-band attacks.
+[Vigolium](https://github.com/vigolium/vigolium) is a web vulnerability scanner written in Go. It combines a deterministic multi-phase scanner with AI agents that plan, probe, and triage. It covers injection flaws, access control issues, framework-specific vulnerabilities, and blind out-of-band attacks.
 
-The platform is built around three key components that work together to provide a complete vulnerability scanning solution.
+The platform has three components.
 
-## <Icon icon="puzzle-piece" /> Key Components
+## <Icon icon="puzzle-piece" /> Key components
 
 <Columns cols={3}>
   <Card title="Vigolium CLI" icon="terminal">
-    The core scanning engine. Handles all scanning logic, module execution, and heavy lifting, from content discovery and browser-based spidering to active fuzzing and agentic AI scanning.
+    The scanning engine. It runs content discovery, browser-based spidering, active fuzzing, and agentic AI scanning.
   </Card>
   <Card title="Vigolium Workbench" icon="desktop">
-    A self-hosted dashboard for visualizing scan results, managing projects, and tracking findings across your infrastructure. Deploy it on your own servers for full control over your data.
+    A self-hosted dashboard for viewing scan results, managing projects, and tracking findings. You deploy it on your own servers, so your data stays there.
   </Card>
   <Card title="Gimorra" icon="bolt" href="https://gimorra.vigolium.com">
-    The autonomous offensive-security agent. Pointed at an authorized target with a goal and a scope, it runs recon → scan → propose PoC → **deterministically prove** → report, with Vigolium as its scan engine.
+    The autonomous offensive-security agent. You give it an authorized target, a goal, and a scope. It runs recon, scans, and proposes a PoC. It then **proves the PoC with deterministic code** and writes the report. Vigolium is its scan engine.
   </Card>
 </Columns>
 
@@ -33,7 +33,7 @@ The platform is built around three key components that work together to provide 
 ## <Icon icon="download" /> Installation
 
 <Tabs>
-  <Tab title="Native Installation (Recommended)">
+  <Tab title="Native installation (recommended)">
   ```bash
   curl -fsSL https://vigolium.com/install.sh | bash
   ```
@@ -44,14 +44,14 @@ The platform is built around three key components that work together to provide 
   ```bash
   npm install -g @vigolium/vigolium
   ```
-  Thin launcher that pulls the prebuilt binary for your platform as an optional dependency (Node 16+).
+  A launcher that pulls the prebuilt binary for your platform as an optional dependency (Node 16+).
   </Tab>
 
   <Tab title="Bun" icon="bolt">
   ```bash
   bun add -g @vigolium/vigolium
   ```
-  Installs the Vigolium launcher globally with Bun. Same prebuilt-binary launcher as the npm install path; Bun is just a faster package manager.
+  Installs the Vigolium launcher globally with Bun. It is the same prebuilt-binary launcher that npm installs.
   </Tab>
 
   <Tab title="Homebrew" icon="apple">
@@ -66,54 +66,54 @@ The platform is built around three key components that work together to provide 
   docker pull j3ssie/vigolium:latest
   docker run --rm j3ssie/vigolium:latest scan -h
   ```
-  The container entrypoint is the `vigolium` binary, pass any subcommand directly.
+  The container entrypoint is the `vigolium` binary. Pass any subcommand directly.
   </Tab>
 
-  <Tab title="Build from Source" icon="bolt">
+  <Tab title="Build from source" icon="bolt">
   ```bash
   git clone https://github.com/vigolium/vigolium.git
   cd vigolium
   make build
   ```
-  Requires Go 1.27+, Bun 1.3.11+, `git`, and `make`. Always use `make build` (not `go build`), it injects version metadata.
+  Requires Go 1.27+, Bun 1.3.11+, `git`, and `make`. Always use `make build` (not `go build`), because it injects version metadata.
   </Tab>
 
   <Tab title="Windows" icon="windows">
   ```powershell
   npm install -g @vigolium/vigolium
   ```
-  Vigolium ships a native **windows/amd64** build since v0.4.3. The npm launcher is the easiest path; alternatively download `vigolium_<version>_windows_amd64.zip` from the [releases page](https://github.com/vigolium/vigolium/releases) and put `vigolium.exe` on your `PATH`.
+  Vigolium ships a native **windows/amd64** build since v0.4.3. The npm launcher is the easiest install. You can also download `vigolium_<version>_windows_amd64.zip` from the [releases page](https://github.com/vigolium/vigolium/releases) and put `vigolium.exe` on your `PATH`.
 
   <Note>
-    `curl | bash` and Homebrew are POSIX-only, and `vigolium update` cannot self-update on Windows — it prints the zip to download instead. Windows on ARM installs the x64 build and runs it under emulation.
+    `curl | bash` and Homebrew are POSIX-only, and `vigolium update` cannot update itself on Windows. It prints the zip to download instead. Windows on ARM installs the x64 build and runs it under emulation.
   </Note>
   </Tab>
 </Tabs>
 
-For a guided walkthrough including validation and your first scan, see the [Quickstart](/getting-started/quickstart).
+The [Quickstart](/getting-started/quickstart) walks you through validation and your first scan.
 
 ---
 
-## <Icon icon="radar" /> Scanning Mode
+## <Icon icon="radar" /> Scanning mode
 
-### Agentic Scan
+### Agentic scan
 
-Agentic scanning uses AI agents to drive or augment the scanning process. Invoked via `vigolium agent <mode>`. All AI dispatch is routed through the in-process **olium** engine, which supports eleven providers: `openai-codex-oauth`, `anthropic-api-key`, `anthropic-oauth`, `openai-api-key`, `openai-responses`, `anthropic-cli`, `anthropic-claude-sdk-bridge`, `anthropic-compatible`, `anthropic-vertex`, `google-vertex`, and `openai-compatible` (Ollama / OpenRouter / LM Studio / vLLM).
+Agentic scanning uses AI agents to drive or assist a scan. You start it with `vigolium agent <mode>`. Every AI call goes through the in-process **olium** engine, which supports eleven providers: `openai-codex-oauth`, `anthropic-api-key`, `anthropic-oauth`, `openai-api-key`, `openai-responses`, `anthropic-cli`, `anthropic-claude-sdk-bridge`, `anthropic-compatible`, `anthropic-vertex`, `google-vertex`, and `openai-compatible` (Ollama / OpenRouter / LM Studio / vLLM).
 
 | Mode | Command | Description |
 |------|---------|-------------|
-| **Query** | `vigolium agent query` | Single-shot prompt execution. Good for code review, endpoint discovery, secret detection. No network scanning. |
-| **Autopilot** | `vigolium agent autopilot` | Autonomous AI-driven pentest. The olium engine discovers endpoints, runs scans, and triages findings on its own, driving Bash, file ops, and first-class Vigolium tools until it calls `halt_scan`. Supports diff-focused runs (`--diff`), prior/knowledge-base context, intensity presets, and durable-mode resume. |
-| **Swarm** | `vigolium agent swarm` | AI-guided pipeline for targeted single-request or full-scope (`--discover`) scanning. The master agent selects modules, generates custom JS scanner extensions, runs code audit and SAST, executes scans, and triages results, with native Go handling the heavy lifting while AI intervenes at checkpoints. |
-| **Audit** | `vigolium agent audit` | Unified whitebox security audit driver (lite / balanced / deep). Runs the vigolium-audit harness, the standalone piolium harness, or both side-by-side under one parent scan. |
-| **Piolium** | `vigolium agent audit --driver=piolium` | Pi-native whitebox audit driver (separate install). Up to 17 phases at `deep`, the most thorough audit available. |
-| **Olium** | `vigolium olium` / `vigolium ol` | Interactive TUI chat or one-shot non-interactive prompt, the underlying agent runtime. |
+| **Query** | `vigolium agent query` | Runs one prompt and exits. Use it for code review, endpoint discovery, and secret detection. It does no network scanning. |
+| **Autopilot** | `vigolium agent autopilot` | Autonomous AI pentest. The olium engine discovers endpoints, runs scans, and triages findings on its own. It calls Bash, file operations, and Vigolium tools until it calls `halt_scan`. It supports diff-focused runs (`--diff`), prior and knowledge-base context, intensity presets, and durable-mode resume. |
+| **Swarm** | `vigolium agent swarm` | AI-guided pipeline for one request or a full-scope scan (`--discover`). The master agent selects modules, generates custom JS scanner extensions, runs code audit and SAST, and triages results. Native Go code runs the scan, and the AI acts only at checkpoints. |
+| **Audit** | `vigolium agent audit` | Whitebox security audit (lite / balanced / deep). It runs vigolium-audit, piolium, or both side by side under one parent scan. |
+| **Piolium** | `vigolium agent audit --driver=piolium` | Pi-native whitebox audit driver (separate install). It has up to 17 phases at `deep`, the most of any audit driver. |
+| **Olium** | `vigolium olium` / `vigolium ol` | The agent runtime that the other modes use. Run it as an interactive TUI chat or with one non-interactive prompt. |
 
 All scan-oriented modes support `--source` for source-aware analysis and store session artifacts (plans, extensions, output) under `~/.vigolium/agent-sessions/`.
 
-### Native Scan
+### Native scan
 
-Deterministic, multi-phase vulnerability scanning via `vigolium scan`. Fast, modular, and repeatable, runs content discovery, browser spidering, SPA crawling, and active/passive `dynamic-assessment` phases with **337 scanner modules** (218 active, 119 passive).
+`vigolium scan` runs a deterministic, multi-phase vulnerability scan. The phases are content discovery, browser spidering, SPA crawling, and active and passive `dynamic-assessment` with **337 scanner modules** (218 active, 119 passive).
 
 | Category | Coverage |
 |----------|----------|
@@ -122,14 +122,14 @@ Deterministic, multi-phase vulnerability scanning via `vigolium scan`. Fast, mod
 | **File & Path** | LFI, path traversal, file upload flaws, directory listing, backup/sensitive file discovery, path normalization bypass |
 | **API & Protocol** | GraphQL security suite (introspection, SQLi, IDOR/BOLA, DoS, batching), MCP server security (tool/resource/prompt fuzzing, session & origin checks), SSRF (direct & blind), open redirect, HTTP request smuggling, JWT vulnerabilities, JSONP callback, WebSocket security, race conditions |
 | **Framework-Specific** | Spring Boot, Django, Laravel, Rails, Express, Next.js, Nuxt, Remix, ASP.NET/Blazor, IIS, Flask, FastAPI |
-| **Enterprise & SaaS Platforms** | Adobe Experience Manager (dispatcher bypass, sensitive servlets, RCE-surface exposure, CVE probes), Salesforce Experience Cloud (Aura object/record exposure, guest Apex execution, Lightning debug mode), ServiceNow (widget & KB data exposure), Microsoft Power Pages (Dataverse Web API exposure) |
+| **Enterprise & SaaS Platforms** | Adobe Experience Manager (dispatcher bypass, sensitive servlets, RCE-prone endpoints, CVE probes), Salesforce Experience Cloud (Aura object/record exposure, guest Apex execution, Lightning debug mode), ServiceNow (widget & KB data exposure), Microsoft Power Pages (Dataverse Web API exposure) |
 | **CMS** | WordPress (XML-RPC, user enum, AJAX exposure), Drupal, Joomla, CMS installer exposure |
 | **Cloud & Infra** | Firebase (RTDB, storage, auth, functions), cloud storage listing/takeover, default credentials, web cache poisoning, CORS misconfiguration |
 | **Out-of-Band** | Blind vulnerabilities via OAST callbacks (blind SSRF, blind SSTI, OAST probes) |
 
-### Offensive Toolkit
+### Offensive toolkit
 
-Everything your agents need for red teaming and DAST: standalone commands in one incredibly fast binary, with JSON output built for agents to drive.
+One binary holds standalone commands for red teaming and DAST. Each command can print JSON for an agent to read.
 
 | Command | What it does |
 |---------|--------------|
@@ -138,37 +138,37 @@ Everything your agents need for red teaming and DAST: standalone commands in one
 | `vigolium replay` | Re-send a stored or supplied request and diff it against the baseline |
 | `vigolium fingerprint` / `vigolium dns` | Fingerprint origins, resolve names, and store the results as host facts |
 | `vigolium oast` | Attribute out-of-band callbacks to the probes that planted them |
-| `vigolium kit` | One-shot utilities: hidden parameter mining, JWT cracking, secret scanning, JavaScript unpacking, OAST callback URLs, and more |
+| `vigolium kit` | One-shot utilities such as hidden parameter mining, JWT cracking, secret scanning, JavaScript unpacking, and OAST callback URLs |
 
-See the [Offensive Toolkit](/getting-started/offensive-toolkit) guide for how the pieces fit together, the [CLI References](/others/cli-references) for full usage, and the [Utility Toolbox](/others/kit) for `vigolium kit`.
+See the [Offensive toolkit](/getting-started/offensive-toolkit) guide for how the commands work together, the [CLI references](/others/cli-references) for full usage, and the [Utility toolbox](/others/kit) for `vigolium kit`.
 
 ---
 
 ## <Icon icon="terminal" /> Vigolium CLI
 
-The CLI is the heart of Vigolium, powering all scanning operations with two complementary scanning modes, plus a full offensive toolkit.
+The CLI runs every scan. It has two scanning modes, native and agentic, plus the offensive toolkit.
 
-### CLI Highlights
+### CLI highlights
 
-- **Value-aware mutation**: classify parameter values by semantic type and generate intelligent mutations
-- **Multi-phase pipeline**: external harvesting, content discovery, SPA crawling, and audit controlled by strategy presets
-- **Scanning profiles**: bundle strategy, pace, scope, and module config into a single YAML file
+- **Value-aware mutation**: classifies parameter values by semantic type and generates mutations for that type
+- **Multi-phase pipeline**: strategy presets control external harvesting, content discovery, SPA crawling, and audit
+- **Scanning profiles**: one YAML file holds strategy, pace, scope, and module config
 - **Multiple input formats**: URLs, OpenAPI/Swagger, WSDL/SOAP, Postman, Burp Suite, cURL, Nuclei JSONL
-- **Browser-based spider**: Chromium-driven crawler with SPA support, form filling, and JS analysis
-- **Host facts**: `fingerprint` stores per-origin tech, favicon mmh3/MD5, TLS and a not-found baseline; `hosts` and `dns` read them back without sending a request
-- **HTTP/3 multiplexing**: `fuzz` and content discovery negotiate HTTP/3 → HTTP/2 → HTTP/1.1 and pin the choice per origin
+- **Browser-based spider**: Chromium crawler with SPA support, form filling, and JS analysis
+- **Host facts**: `fingerprint` stores per-origin tech, favicon mmh3/MD5, TLS, and a not-found baseline. `hosts` and `dns` read them back without sending a request
+- **HTTP/3 multiplexing**: `fuzz` and content discovery try HTTP/3, then HTTP/2, then HTTP/1.1, and pin the choice per origin
 - **Multi-session authentication**: inline sessions, session files, or full auth configs with login flows and token extraction
-- **JavaScript extensions**: custom modules and hooks via embedded JS engine
-- **Source-aware agentic scan**: pair `--source` with `swarm`, `autopilot`, or `audit` for code-context-aware AI scanning and audit
-- **Concurrent architecture**: configurable worker pool with per-host rate limiting and hybrid queue
-- **HTML reports**: self-contained HTML reports with sortable/filterable tables
+- **JavaScript extensions**: custom modules and hooks that run in an embedded JS engine
+- **Source-aware agentic scan**: pass `--source` to `swarm`, `autopilot`, or `audit` and the AI reads your code during the scan
+- **Concurrency**: configurable worker pool with per-host rate limiting and a hybrid queue
+- **HTML reports**: self-contained files with sortable and filterable tables
 - **API server mode**: REST API with Swagger UI, multi-format ingestion, transparent HTTP proxy
 
 ---
 
 ## <Icon icon="desktop" /> Vigolium Workbench
 
-A self-hosted web dashboard that provides a visual interface for managing and analyzing your scan data. Deploy Workbench on your own infrastructure to maintain complete control over your vulnerability data while giving your team an intuitive way to:
+A self-hosted web dashboard for managing and analyzing your scan data. You deploy Workbench on your own infrastructure, so vulnerability data stays there. Your team can:
 
 - Browse and filter scan findings with severity breakdown per project
 - Track vulnerability trends across repositories and scan history
@@ -211,46 +211,46 @@ A self-hosted web dashboard that provides a visual interface for managing and an
 
 ---
 
-## <Icon icon="bolt" /> Gimorra — An Autonomous Offensive-Security Agent
+## <Icon icon="bolt" /> Gimorra, an autonomous offensive-security agent
 
 <GimorraLogo />
 
-**Gimorra** is the autonomous offensive-security platform within Vigolium — *hunts while you sleep*. Point it at an **authorized** target with a goal and a scope, and it runs the whole engagement: **recon → scan → propose a PoC → deterministically prove it → report**, with a human in the loop only where blast radius actually requires one.
+**Gimorra** is the autonomous offensive-security platform within Vigolium. Give it an **authorized** target, a goal, and a scope, and it runs the whole engagement. It runs recon, scans, proposes a PoC, **proves the PoC with deterministic code**, and writes the report. It asks a human only before actions that could do damage.
 
-Vigolium is the scan engine underneath it. Gimorra is the operator above it.
+Vigolium is the scan engine. Gimorra decides what to run with it.
 
-<Frame caption="A gimorra scan start to finish: a brief resolves into a plan, recon maps the target, the agents attack with your own hunting prompts beside them, and only the exploits that land come back as findings">
+<Frame caption="One run from start to finish. A brief becomes a plan, recon maps the target, the agents attack with your own hunting prompts running beside them, and only the exploits that land come back as findings.">
   <GimorraScan />
 </Frame>
 
-Autonomy is bought with **deterministic guardrails** rather than a human gating every action: ordinary code re-proves every finding (the agent proposes, code disposes), auto-cleanup and a kill switch bound what a run can leave behind, and a deny-wins scope guard is evaluated on every tool call. None of the three depends on the model, so a prompt-injected agent does not get past them.
+**Deterministic guardrails** replace a human who approves every action. The agent proposes a finding, and ordinary code re-proves it. Auto-cleanup and a kill switch limit what a run can leave behind. A scope guard, where a deny rule always wins, checks every tool call. None of the three depends on the model, so a prompt-injected agent does not get past them.
 
 <Callout icon="rocket" color="#FFC107" iconType="regular">
-  Head to [gimorra.vigolium.com](https://gimorra.vigolium.com) for the full introduction, or [Request a Demo](https://www.vigolium.com/request-demo) to see it against your own target. You can also email [jessie@vigolium.com](mailto:jessie@vigolium.com).
+  See [gimorra.vigolium.com](https://gimorra.vigolium.com) for the full introduction, or [request a demo](https://www.vigolium.com/request-demo) to see it run against your own target. You can also email [jessie@vigolium.com](mailto:jessie@vigolium.com).
 </Callout>
 
 ---
 
-## <Icon icon="compass" /> Where to Go Next
+## <Icon icon="compass" /> Where to go next
 
 | I want to... | Start here |
 |--------------|------------|
-| Get up and running quickly | [Quickstart](/getting-started/quickstart) |
-| Understand how native scanning works | [How It Works](/native-scan/how-it-works) |
-| Pick the right scanning strategy | [Strategies](/native-scan/strategies) |
-| Dive into individual scan phases | [Phases](/native-scan/phases/), discovery, spidering, audit, extension, SPA |
-| Try agentic scanning | [Agent Mode](/agentic-scan/agent-mode) |
-| Let AI drive scans autonomously | [Autopilot](/agentic-scan/autopilot) |
-| Run multi-phase AI + native pipelines | [Swarm](/agentic-scan/swarm) |
-| Run a whole engagement autonomously | [Gimorra](https://gimorra.vigolium.com) |
-| Audit source code in depth | [Agentic Security Audit](/getting-started/agentic-security-audit) |
+| Install the CLI and run a first scan | [Quickstart](/getting-started/quickstart) |
+| Understand how native scanning works | [How it works](/native-scan/how-it-works) |
+| Pick a scanning strategy | [Strategies](/native-scan/strategies) |
+| Read about each scan phase | [Phases](/native-scan/phases/): discovery, spidering, audit, extension, SPA |
+| Try agentic scanning | [Agent mode](/agentic-scan/agent-mode) |
+| Let AI run scans on its own | [Autopilot](/agentic-scan/autopilot) |
+| Run multi-phase pipelines that mix AI and native code | [Swarm](/agentic-scan/swarm) |
+| Run a whole engagement on its own | [Gimorra](https://gimorra.vigolium.com) |
+| Audit source code in depth | [Agentic security audit](/getting-started/agentic-security-audit) |
 | Chat with the agent runtime | [Olium](/agentic-scan/olium) |
-| Run Vigolium as an API server | [Server Mode](/server-mode/) |
-| Tweak scan settings | [Configuration](/getting-started/configuration) |
-| Export and format results | [Output & Reporting](/getting-started/output-and-reporting) |
-| Write custom JS extensions | [Writing Extensions](/customization/writing-extensions) |
-| Browse the REST API | [API References](/api-references/) |
+| Run Vigolium as an API server | [Server mode](/server-mode/) |
+| Change scan settings | [Configuration](/getting-started/configuration) |
+| Export and format results | [Output & reporting](/getting-started/output-and-reporting) |
+| Write custom JS extensions | [Writing extensions](/customization/writing-extensions) |
+| Browse the REST API | [API references](/api-references/) |
 
 ---
 
-For any inquiries, feel free to contact us at [contact@vigolium.com](mailto:contact@vigolium.com).
+For any questions, email [contact@vigolium.com](mailto:contact@vigolium.com).

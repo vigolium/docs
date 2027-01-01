@@ -6,7 +6,7 @@ icon: "key"
 
 Vigolium uses a file-based user system with Bearer token authentication. Each user has a unique access code that serves as their API token.
 
-## Users and Roles
+## Users and roles
 
 Users are defined in a JSON file (default: `~/.vigolium/users.json`). On first run, the file is auto-created from the embedded template with randomly generated access codes (prefixed `vgl_`).
 
@@ -65,7 +65,7 @@ This endpoint is publicly accessible (no authentication required).
 | 400 | Missing or malformed request body | `{"error": "username and access_code are required", "code": 400}` |
 | 401 | Invalid username or access code | `{"error": "invalid username or access code", "code": 401}` |
 
-## Current User Info
+## Current user info
 
 Retrieve the authenticated user's identity and role.
 
@@ -90,7 +90,7 @@ Requires a valid Bearer token.
 |--------|-----------|------|
 | 401 | Missing or invalid token | `{"error": "invalid Bearer token", "code": 401}` |
 
-## Using the Token
+## Using the token
 
 Include the token as a Bearer token in the `Authorization` header for all subsequent API requests:
 
@@ -98,7 +98,7 @@ Include the token as a Bearer token in the `Authorization` header for all subseq
 curl -H "Authorization: Bearer vgl_abc123..." http://localhost:9002/api/info
 ```
 
-## Project Scoping
+## Project scoping
 
 Projects are a **data** boundary, not an authentication boundary. The API key authenticates the caller; the `X-Project-UUID` header selects which project's data the request touches (the default project when absent). Any authenticated caller can address any project, so run separate servers or separate databases when engagements must not share an operator.
 
@@ -110,6 +110,6 @@ curl -H "Authorization: Bearer vgl_abc123..." \
 
 Setting `VIGOLIUM_PROJECT_READONLY=true` disables the mutating `vigolium project` CLI subcommands (`create`, `delete`) for the calling host.
 
-## Disabling Authentication
+## Disabling authentication
 
 Set `no_auth: true` in `vigolium-configs.yaml` or pass the `--no-auth` flag to the server command to disable authentication entirely. This is not recommended for production use.

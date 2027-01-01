@@ -1,6 +1,6 @@
 ---
-title: "Setting Up the Agent"
-description: "Vigolium's AI features (autopilot, swarm, source-code audit, query) all run through one in-process runtime called olium. This page walks you through wiring each piece up, pick the section that matches your setup."
+title: "Setting up the agent"
+description: "Vigolium's AI features (autopilot, swarm, source-code audit, query) all run through one in-process runtime called olium. This page shows how to set up each part. Read the section that matches your setup."
 icon: "plug"
 ---
 
@@ -13,22 +13,22 @@ icon: "plug"
   </Frame>
 </Columns>
 
-olium talks to a provider (Claude / OpenAI / a local model), and two specialised drivers, **vigolium-audit** and **piolium**, run on top of it for source-code audits.
+olium talks to a provider (Claude / OpenAI / a local model). Two drivers, **vigolium-audit** and **piolium**, run on top of it for source-code audits.
 
 ## Recommended: reuse the coding-agent subscription you already have
 
-If you already pay for a coding agent, **Codex/ChatGPT, Claude Code, Grok, Gemini, Copilot**, you don't need a new API key. Put a local router in front of those logins and point vigolium at it as a plain OpenAI-compatible endpoint. One config, and every `vigolium agent …` command runs on the subscription you're already paying for.
+If you already pay for a coding agent (Codex/ChatGPT, Claude Code, Grok, Gemini, or Copilot), you don't need a new API key. Put a local router in front of those logins and point vigolium at it as an OpenAI-compatible endpoint. Every `vigolium agent …` command then runs on the subscription you already pay for.
 
-Two routers do this well, pick either:
+Two routers do this. Pick either:
 
 - **[OmniRoute](https://github.com/diegosouzapw/OmniRoute)**
 - **[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)**
 
-Both log into your existing agent accounts and expose them behind a single local OpenAI-compatible `/v1` endpoint, so switching models is a one-line change on vigolium's side.
+Both log in to your existing agent accounts and expose them behind one local OpenAI-compatible `/v1` endpoint. To switch models you change one line in vigolium's config.
 
 <Steps>
   <Step title="Start the router">
-    Install and log in per the router's README, then leave it running. It will print the local port it listens on.
+    Install and log in per the router's README, then leave it running. It prints the local port it listens on.
   </Step>
   <Step title="Point vigolium at it">
     ```bash
@@ -47,25 +47,25 @@ Both log into your existing agent accounts and expose them behind a single local
     vigolium ol -p 'what model are you running'
     ```
 
-    A model name back means you're done, `autopilot`, `swarm`, `query` and the audit drivers all use it from here.
+    If a model name comes back, you're done. `autopilot`, `swarm`, `query` and the audit drivers now use the router.
   </Step>
 </Steps>
 
-The port and the `model_id` are whatever your router exposes, `http://localhost:20128/v1` and `gc/grok-4.5` above are OmniRoute's; hit the router's `/v1/models` to list the ids it routes for you. Quoting `'${OMNI_API_KEY}'` keeps the key out of `vigolium-configs.yaml`, it's expanded from the environment at load time (see [custom headers](#custom-headers-auth-routing-observability)).
+Your router sets the port and the `model_id`. `http://localhost:20128/v1` and `gc/grok-4.5` above are OmniRoute's. Call the router's `/v1/models` to list the ids it routes for you. Quoting `'${OMNI_API_KEY}'` keeps the key out of `vigolium-configs.yaml`. Vigolium expands it from the environment at load time (see [custom headers](#custom-headers-auth-routing-observability)).
 
 <Callout icon="triangle-exclamation" color="#FFC107" iconType="regular">
-  Whatever you route to must actually emit **tool calls**, olium is an agent loop, not a chat box. Frontier models behind these routers (Grok, Claude, GPT, Gemini) are all fine; small local models often aren't. See the [tool-calling caveat](#4-custom-llm-backend-openaianthropic-compatible-api) below.
+  The model you route to must emit **tool calls**, because olium is an agent loop. Frontier models behind these routers (Grok, Claude, GPT, Gemini) do. Small local models often don't. See the [tool-calling caveat](#4-custom-llm-backend-openaianthropic-compatible-api) below.
 </Callout>
 
 ---
 
-If you'd rather wire a provider up directly, without a router, the rest of this page covers each one:
+The rest of this page shows how to connect each provider directly, without a router:
 
 | What | Section | When you need it |
 |---|---|---|
-| olium provider | [Olium agent](#1-olium-agent-the-engine-everything-runs-on) | Always, every agent command needs one provider. |
+| olium provider | [Olium agent](#1-olium-agent-the-engine-everything-runs-on) | Always. Every agent command needs one provider. |
 | Codex (OpenAI OAuth) | [Codex](#2-codex-cheapest-with-a-chatgpt-subscription) | You have a ChatGPT Plus/Pro/Team subscription. |
-| Claude | [Claude](#3-claude-anthropic) | You have a Claude Code subscription (Agent SDK bridge — the default — or the `claude` CLI), an OAuth token, or an Anthropic API key. |
+| Claude | [Claude](#3-claude-anthropic) | You have a Claude Code subscription, an OAuth token, or an Anthropic API key. A subscription uses the Agent SDK bridge (the default) or the `claude` CLI. |
 | Custom LLM backend / local model | [Custom LLM backend](#4-custom-llm-backend-openaianthropic-compatible-api) | You want a local model (Ollama, LM Studio) or a custom OpenAI- / Anthropic-compatible gateway (OpenRouter, vLLM, LiteLLM, …). |
 | Vigolium Audit | [Vigolium audit](#5-vigolium-audit-source-code-driver) | You want a whitebox source-code audit with no extra install. |
 | Piolium audit | [Piolium audit](#6-piolium-audit-pi-native-driver) | You want piolium's 17-phase Pi-native audit (separate install). |
@@ -76,7 +76,7 @@ All settings live in `~/.vigolium/vigolium-configs.yaml`. You can edit it direct
 
 ## 1. Olium agent, the engine everything runs on
 
-olium is the in-process agent runtime (`pkg/olium/`) that backs every `vigolium agent …` subcommand. Setting it up means picking one provider and giving it credentials.
+olium is the in-process agent runtime (`pkg/olium/`) behind every `vigolium agent …` subcommand. To set it up, pick one provider and give it credentials.
 
 The supported providers:
 
@@ -84,12 +84,12 @@ The supported providers:
 |---|---|---|---|
 | `openai-compatible` *(default)* | optional `api_key` | `gemma4:latest` (via `custom_provider.model_id`) | Custom OpenAI-format backend: Ollama, OpenRouter, LM Studio, vLLM, … |
 | `anthropic-compatible` | optional `api_key` | via `custom_provider.model_id` | Custom Anthropic Messages-format backend (self-hosted gateway / LiteLLM proxy). |
-| `openai-codex-oauth` | `~/.codex/auth.json` (from `codex login`) | `gpt-5.5` | Cheapest with a ChatGPT sub. |
+| `openai-codex-oauth` | `~/.codex/auth.json` (from `codex login`) | `gpt-5.5` | Cheapest with a ChatGPT subscription. |
 | `anthropic-api-key` | `$ANTHROPIC_API_KEY` | `claude-opus-5` | Direct Anthropic API billing. |
 | `anthropic-oauth` | `claude setup-token` bearer | `claude-opus-5` | Uses your Claude Pro/Max plan. |
 | `openai-api-key` | `$OPENAI_API_KEY` | `gpt-5.5` | Direct OpenAI API billing (Chat Completions). |
 | `openai-responses` | `$OPENAI_API_KEY` | `gpt-5.5` | Direct OpenAI API billing via the public Responses API (`/v1/responses`). |
-| `anthropic-claude-sdk-bridge` | Claude Code subscription (no key) | Claude Code default | Claude via the [Agent SDK](https://github.com/vigolium/vigolium-audit); the recommended default Claude path. |
+| `anthropic-claude-sdk-bridge` | Claude Code subscription (no key) | Claude Code default | Claude through the [Agent SDK](https://github.com/vigolium/vigolium-audit). The recommended way to use Claude. |
 | `anthropic-cli` | `claude` binary on `$PATH` | `claude-opus-5` | Shells out to the Claude Code CLI (alias: `anthropic-claude-cli`). |
 | `anthropic-vertex` | GCP service-account JSON | `claude-opus-5` | Claude on Vertex AI. |
 | `google-vertex` | GCP service-account JSON | `gemini-2.5-pro` | Gemini on Vertex AI. |
@@ -100,13 +100,13 @@ Verify any setup with:
 vigolium ol -p 'what model are you running'
 ```
 
-If that returns a model name, the provider is wired correctly. From there, `vigolium agent autopilot`, `vigolium agent swarm`, etc. all work.
+If that returns a model name, the provider works, and so do `vigolium agent autopilot`, `vigolium agent swarm`, and the other agent commands.
 
 ---
 
 ## 2. Codex, cheapest with a ChatGPT subscription
 
-If you already use OpenAI's **Codex CLI**, vigolium reuses the same OAuth credential file. No API key needed, refresh handled automatically.
+If you already use OpenAI's **Codex CLI**, vigolium reuses its OAuth credential file. You need no API key, and vigolium refreshes the token for you.
 
 ```bash
 # 1. Install Codex CLI (one-time) and log in.
@@ -122,21 +122,21 @@ vigolium config set agent.olium.model gpt-5.5
 vigolium ol -p 'what model are you running'
 ```
 
-`~/.codex/auth.json` is read on every run; the JWT is auto-refreshed when it expires, so you don't have to re-login.
+Vigolium reads `~/.codex/auth.json` on every run. It refreshes the JWT when it expires, so you don't have to log in again.
 
 ---
 
 ## 3. Claude (Anthropic)
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  **Prefer the official Claude Code client.** The recommended way to drive Claude from olium is through Anthropic's own client — the **Agent SDK bridge** (`anthropic-claude-sdk-bridge`, 3a below, the default) or the `claude` CLI shell-out (`anthropic-cli`, 3b). Both ride your existing Claude Code subscription through the sanctioned path. The raw **OAuth token** (3c) and **API key** (3d) options talk to the Messages API directly — a Pro/Max token used that way lands you in rate-limit / overage territory almost immediately, and the API key bills per token at the highest rates of any provider listed here — so reach for them only if you need direct-API billing (see the warnings on each).
+  **Prefer the official Claude Code client.** Use the **Agent SDK bridge** (`anthropic-claude-sdk-bridge`, 3a below, the default) or the `claude` CLI (`anthropic-cli`, 3b). Both use your existing Claude Code subscription through Anthropic's own client. The raw **OAuth token** (3c) and **API key** (3d) options call the Messages API directly. A Pro/Max token used that way hits rate limits or overage charges almost immediately. The API key bills per token at the highest rates of any provider listed here. Use 3c or 3d only if you need direct-API billing, and read the warning on each.
 </Callout>
 
-Four options, in order of preference. The first two ride the official Claude Code client; the last two hit the Messages API directly.
+There are four options, in order of preference. The first two use the official Claude Code client. The last two call the Messages API directly.
 
 ### 3a. Claude Code Agent SDK (`anthropic-claude-sdk-bridge`)
 
-This is the **recommended default** way to use Claude with vigolium. It drives Claude Code through the **Claude Agent SDK** by shelling out to the `vigolium-audit bridge` sidecar (from [vigolium/vigolium-audit](https://github.com/vigolium/vigolium-audit)) — no API key, it uses your logged-in Claude Code subscription. The run is a controlled, reproducible SDK invocation that always loads the `vigolium-scanner` skill so the agent knows the `vigolium` CLI.
+This is the **recommended default** way to use Claude with vigolium. It runs Claude Code through the **Claude Agent SDK** by starting the `vigolium-audit bridge` sidecar (from [vigolium/vigolium-audit](https://github.com/vigolium/vigolium-audit)). It needs no API key because it uses your logged-in Claude Code subscription. Every run loads the `vigolium-scanner` skill, so the agent knows the `vigolium` CLI.
 
 ```bash
 # 1. Be logged into Claude Code once.
@@ -150,15 +150,15 @@ vigolium config set agent.olium.model opus     # optional: opus | sonnet | a ful
 vigolium ol -p 'what model are you running'
 ```
 
-The `vigolium-audit` helper hosts the bridge. Vigolium uses the one `vigolium agent audit` downloaded, or a `vigolium-audit` on your `PATH`; the bridge never downloads it, so fetch it once with `vigolium doctor --fix --only vigolium-audit`. Override it with `vigolium config set agent.olium.bridge_binary /path/to/vigolium-audit` or the per-run `--bridge-bin` flag. When `agent.olium.llm_api_key` / `oauth_token` is set it's forwarded to the bridge; otherwise the ambient subscription is used.
+The `vigolium-audit` helper hosts the bridge. Vigolium uses the one `vigolium agent audit` downloaded, or a `vigolium-audit` on your `PATH`. The bridge never downloads it, so fetch it once with `vigolium doctor --fix --only vigolium-audit`. Override it with `vigolium config set agent.olium.bridge_binary /path/to/vigolium-audit` or the per-run `--bridge-bin` flag. If you set `agent.olium.llm_api_key` / `oauth_token`, vigolium forwards it to the bridge. Otherwise it uses your logged-in subscription.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  Unlike the `claude` CLI shell-out (3b), the SDK bridge does **not** load your personal `~/.claude` config or a project's `CLAUDE.md` — it's a self-contained, reproducible run that behaves the same on any machine (CI, containers). Pick the CLI shell-out below when you want your full personal Claude Code environment applied to the current directory.
+  Unlike the `claude` CLI option (3b), the SDK bridge does **not** load your personal `~/.claude` config or a project's `CLAUDE.md`. It therefore behaves the same on any machine, including CI and containers. Use the CLI option below when you want your personal Claude Code environment applied to the current directory.
 </Callout>
 
 ### 3b. Anthropic CLI (`claude` shell-out)
 
-If you'd rather have vigolium delegate to the `claude` binary on `$PATH` (so it uses whatever auth `claude` itself is configured with, plus your personal `CLAUDE.md`, MCP servers, and installed skills):
+Vigolium can also hand work to the `claude` binary on `$PATH`. It then uses whatever auth `claude` is configured with, plus your personal `CLAUDE.md`, MCP servers, and installed skills:
 
 ```bash
 which claude   # must resolve
@@ -167,15 +167,15 @@ vigolium config set agent.olium.provider anthropic-cli    # alias: anthropic-cla
 vigolium config set agent.olium.model claude-opus-5
 ```
 
-This mode spawns a fresh `claude -p` subprocess per turn (slower than the SDK bridge above), but it's the way to apply your full personal Claude Code environment to the current directory.
+This mode starts a new `claude -p` subprocess per turn, so it is slower than the SDK bridge. Use it to apply your personal Claude Code environment to the current directory.
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  **Note on permissions.** vigolium invokes `claude -p` with `--permission-mode bypassPermissions` so Bash / Read / WebFetch tool calls execute without interactive approval (the wrapper is non-interactive, there's no TTY for you to confirm prompts on). This is equivalent to running `claude --dangerously-skip-permissions` and applies for the duration of the subprocess only.
+  **Permissions are bypassed.** vigolium runs `claude -p` with `--permission-mode bypassPermissions`, so Bash / Read / WebFetch tool calls run without approval. The wrapper has no TTY where you could confirm a prompt. This is equivalent to `claude --dangerously-skip-permissions` and applies only while the subprocess runs.
 </Callout>
 
 ### 3c. Claude OAuth (Claude Pro/Max subscribers)
 
-`claude setup-token` mints an OAuth bearer token tied to your Claude subscription. No per-token billing.
+`claude setup-token` creates an OAuth bearer token tied to your Claude subscription. It has no per-token billing.
 
 ```bash
 # 1. Install Claude Code, then mint a token.
@@ -190,15 +190,15 @@ vigolium config set agent.olium.model claude-opus-5
 vigolium ol -p 'what model are you running'
 ```
 
-`anthropic-oauth` reads `agent.olium.oauth_token` first, then falls back to `$ANTHROPIC_API_KEY`. The env var is the path of least resistance.
+`anthropic-oauth` reads `agent.olium.oauth_token` first, then falls back to `$ANTHROPIC_API_KEY`. Setting the environment variable is the easiest option.
 
 <Callout icon="triangle-exclamation" color="#FFC107" iconType="regular">
-  **Heads-up, enable extra usage on your Claude account.** Pro/Max subscriptions ship with the OAuth token capped to the in-app Claude Code allowance. Driving the same token from vigolium (or any third-party client) hits the Messages API directly and is rejected with `429 rate_limit_error` until you turn on **extra usage / pay-as-you-go overage** in the Anthropic Console (Settings → Billing → Usage limits). Without that toggle the verify call above will fail even with a valid token.
+  **Enable extra usage on your Claude account first.** On Pro/Max subscriptions the OAuth token is capped to the in-app Claude Code allowance. Using that token from vigolium, or any third-party client, calls the Messages API directly. Anthropic rejects it with `429 rate_limit_error` until you turn on **extra usage / pay-as-you-go overage** in the Anthropic Console, under Settings > Billing > Usage limits. Without that setting the verify call above fails even with a valid token.
 </Callout>
 
 ### 3d. Anthropic API key
 
-For users billing through the standard Anthropic API.
+For users who pay through the standard Anthropic API.
 
 ```bash
 export ANTHROPIC_API_KEY=sk-ant-api03-<your-key>
@@ -211,16 +211,16 @@ vigolium ol -p 'what model are you running'
 
 ---
 
-## 4. Custom LLM Backend (OpenAI/Anthropic Compatible API)
+## 4. Custom LLM backend (OpenAI/Anthropic compatible API)
 
-vigolium can drive **any custom LLM backend** — a cloud gateway or a **local LLM API** — through two provider drivers that share the same `agent.olium.custom_provider` config block, differing only in the wire format they speak:
+vigolium can use **any custom LLM backend**, such as a cloud gateway or a **local LLM API**. Two provider drivers share the same `agent.olium.custom_provider` config block and differ only in wire format:
 
-- **`openai-compatible`** — endpoints that speak the **OpenAI Chat Completions** format: Ollama, LM Studio, vLLM, OpenRouter, Together, Groq, LocalAI, or any custom proxy.
-- **`anthropic-compatible`** — endpoints that speak the **Anthropic Messages** (`/v1/messages`) format: a self-hosted gateway or LiteLLM-style proxy fronting Claude (or other) models.
+- **`openai-compatible`**: endpoints that speak the **OpenAI Chat Completions** format: Ollama, LM Studio, vLLM, OpenRouter, Together, Groq, LocalAI, or any custom proxy.
+- **`anthropic-compatible`**: endpoints that speak the **Anthropic Messages** (`/v1/messages`) format, such as a self-hosted gateway or a LiteLLM-style proxy in front of Claude or other models.
 
-Both read `custom_provider.base_url` (required), `custom_provider.model_id`, an optional `custom_provider.api_key` (empty = no auth header, for local servers), and `custom_provider.extra_headers`. Pick whichever matches your backend's wire format — everything below applies to both.
+Both read `custom_provider.base_url` (required), `custom_provider.model_id`, an optional `custom_provider.api_key` (empty means no auth header, for local servers), and `custom_provider.extra_headers`. Pick the one that matches your backend's wire format. Everything below applies to both.
 
-This is also the driver behind the [recommended router setup](#recommended-reuse-the-coding-agent-subscription-you-already-have) at the top of the page: OmniRoute / CLIProxyAPI are just another OpenAI-compatible `base_url`, one that happens to be fronting your existing Codex / Claude / Grok logins.
+The [recommended router setup](#recommended-reuse-the-coding-agent-subscription-you-already-have) at the top of the page also uses this driver. OmniRoute and CLIProxyAPI are OpenAI-compatible `base_url` values that sit in front of your existing Codex / Claude / Grok logins.
 
 ### Ollama (local, no key)
 
@@ -235,7 +235,7 @@ vigolium config set agent.olium.custom_provider.model_id gemma4:latest
 vigolium ol -p 'what model are you running'
 ```
 
-Empty `api_key` means no `Authorization` header is sent, required for Ollama.
+An empty `api_key` means vigolium sends no `Authorization` header. Ollama requires this.
 
 ### OpenRouter
 
@@ -262,7 +262,7 @@ vigolium config set agent.olium.custom_provider.model_id <model-id-from-lm-studi
 
 ### Anthropic-compatible gateway
 
-If your backend speaks the Anthropic **Messages API** (`/v1/messages`) rather than OpenAI Chat Completions — a self-hosted gateway or a LiteLLM-style proxy fronting Claude — switch the provider to `anthropic-compatible`. The `custom_provider` block is identical:
+Some backends speak the Anthropic **Messages API** (`/v1/messages`) and not OpenAI Chat Completions, for example a self-hosted gateway or a LiteLLM-style proxy in front of Claude. For those, switch the provider to `anthropic-compatible`. The `custom_provider` block is identical:
 
 ```bash
 vigolium config set agent.olium.provider anthropic-compatible
@@ -273,11 +273,11 @@ vigolium config set agent.olium.custom_provider.api_key '${MY_GATEWAY_KEY}'   # 
 vigolium ol -p 'what model are you running'
 ```
 
-`base_url` accepts a full `/v1/messages` URL, a `/v1` root (`/messages` is appended), or a bare host (`/v1/messages` is appended). Use `extra_headers` to switch to a `Bearer` scheme or pin a specific `anthropic-version` — entries are applied after the standard headers.
+`base_url` accepts a full `/v1/messages` URL, a `/v1` root (`/messages` is appended), or a bare host (`/v1/messages` is appended). Use `extra_headers` to switch to a `Bearer` scheme or pin an `anthropic-version`. Vigolium applies these entries after the standard headers.
 
 ### Custom headers (auth, routing, observability)
 
-Some OpenAI- and Anthropic-compatible backends need extra headers, non-`Bearer` auth schemes, tenant/routing signals, request tagging for cost analytics, etc. `extra_headers` takes a list of curl-style `"Key: Value"` entries that are applied **after** the standard headers, so they can override `Authorization` (or `x-api-key`) when needed.
+Some OpenAI- and Anthropic-compatible backends need extra headers for a non-`Bearer` auth scheme, tenant routing, or request tags for cost reports. `extra_headers` takes a list of curl-style `"Key: Value"` entries. Vigolium applies them **after** the standard headers, so they can override `Authorization` (or `x-api-key`).
 
 ```bash
 # Clear, then add. Each .add appends one header to the list.
@@ -299,12 +299,12 @@ agent:
 
 Notes:
 
-- `${VAR}` references are expanded from the environment when the config is loaded, so credentials don't need to be checked into the file.
+- Vigolium expands `${VAR}` references from the environment when it loads the config, so you don't need to put credentials in the file.
 - On duplicate keys the **last** entry wins (matches `http.Header.Set` semantics).
-- Malformed entries (no `:`) are logged at warn level and skipped, the agent keeps running.
+- Malformed entries (no `:`) are logged at warn level and skipped. The agent keeps running.
 - To replace the whole list, run `.clear ""` first, then `.add` each entry.
 
-You can also pass these as one-shot overrides without touching the config:
+You can also pass these for one run without changing the config:
 
 ```bash
 vigolium ol \
@@ -325,18 +325,18 @@ vigolium ol --provider anthropic-vertex \
 `--gcp-project` falls back to `$GOOGLE_CLOUD_PROJECT`, then `agent.olium.google_cloud_project`, then the service-account file's own `project_id`. `--gcp-location` falls back to `$GOOGLE_CLOUD_LOCATION`, then `agent.olium.google_cloud_location`, then `us-central1`. `--oauth-cred` points at the service-account JSON (or set `$GOOGLE_APPLICATION_CREDENTIALS`).
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `extra_headers` has no CLI flag, set it once in YAML (or via `config set ... .add`) and it sticks across runs.
+  `extra_headers` has no CLI flag. Set it once in YAML, or with `config set ... .add`, and it applies to every run.
 </Callout>
 
 <Callout icon="triangle-exclamation" color="#FFC107" iconType="regular">
-  **Tool-calling caveat.** OpenAI-style function tools are part of the wire format but only some models actually emit them. `gemma4`, `qwen2.5-coder`, `llama3.1-instruct`, and `mistral-nemo` work well. Smaller models often ignore tool definitions and reply in prose, if the agent never calls tools, switch model.
+  **Some models don't emit tool calls.** OpenAI-style function tools are part of the wire format, but only some models use them. `gemma4`, `qwen2.5-coder`, `llama3.1-instruct`, and `mistral-nemo` work well. Smaller models often ignore tool definitions and reply in prose. If the agent never calls tools, switch model.
 </Callout>
 
 ---
 
 ## 5. Vigolium audit, source-code driver
 
-`vigolium agent audit` runs a whitebox source-code audit. The harness (agents, commands, skills) lives in the `vigolium-audit` helper. The first run **downloads it from npm**, checks its sha256 and caches it, so there is nothing to install. For an offline machine, fetch it ahead of time with `vigolium doctor --fix --only vigolium-audit`, or point `VIGOLIUM_AUDIT_BINARY` at a copy. It drives the `claude` or `codex` CLI under the hood (resolved from `agent.olium.provider`), so you need a working Claude *or* Codex setup from [section 2](#2-codex-cheapest-with-a-chatgpt-subscription) or [section 3](#3-claude-anthropic).
+`vigolium agent audit` runs a white-box source-code audit. Its agents, commands, and skills ship in the `vigolium-audit` helper. The first run **downloads it from npm**, checks its sha256, and caches it, so there is nothing to install. For an offline machine, fetch it ahead of time with `vigolium doctor --fix --only vigolium-audit`, or point `VIGOLIUM_AUDIT_BINARY` at a copy. It runs the `claude` or `codex` CLI (resolved from `agent.olium.provider`), so you need a working Claude *or* Codex setup from [section 2](#2-codex-cheapest-with-a-chatgpt-subscription) or [section 3](#3-claude-anthropic).
 
 ```bash
 # 1. Make sure `claude` (or `codex`) is installed and authenticated.
@@ -352,15 +352,15 @@ vigolium config set agent.audit.mode lite          # lite | balanced | deep
 vigolium agent autopilot -t https://example.com --source ~/src/your-app
 ```
 
-Audit modes: `lite` (3 phases, CI-friendly), `balanced` (9 phases, default for `--audit=balanced`), `deep` (12 phases, full audit). All produce findings under the same parser/schema as native scanner output and are ingested into the vigolium DB.
+Audit modes: `lite` (3 phases, fits in CI), `balanced` (9 phases, default for `--audit=balanced`), `deep` (12 phases, full audit). Their findings use the same schema as native scanner output, and vigolium stores them in its DB.
 
-Findings land under `~/.vigolium/agent-sessions/<scan-uuid>/vigolium-results/`. See [Agentic Security Audit](/getting-started/agentic-security-audit) for the full reference.
+Vigolium writes findings under `~/.vigolium/agent-sessions/<scan-uuid>/vigolium-results/`. See [Agentic security audit](/getting-started/agentic-security-audit) for the full reference.
 
 ---
 
 ## 6. Piolium audit, Pi-native driver
 
-`vigolium agent audit --driver=piolium` runs a separate, more thorough audit (17 phases at `deep`) via the **Pi coding-agent runtime**. Vigolium does not download piolium for you: you install it once and vigolium drives the `pi` binary.
+`vigolium agent audit --driver=piolium` runs a separate, longer audit (17 phases at `deep`) on the **Pi coding-agent runtime**. Vigolium does not download piolium for you. You install it once and vigolium runs the `pi` binary.
 
 ```bash
 # 1. Install Pi runtime.
@@ -385,27 +385,27 @@ vigolium agent audit --driver=piolium --source ~/src/your-app \
   --pi-provider vertex-anthropic --pi-model claude-opus-5
 ```
 
-Vigolium runs a one-turn preflight against pi before the audit to catch auth/quota errors early. If preflight fails you'll see the upstream error (e.g. `No API key found for google-vertex. Use /login to log into a provider`) and the audit won't start.
+Vigolium sends one test turn to pi before the audit to catch auth and quota errors early. If that fails you see the upstream error (e.g. `No API key found for google-vertex. Use /login to log into a provider`) and the audit does not start.
 
-By default vigolium uses pi's per-user install at `~/.pi/agent`. To use a system-wide install instead, export `PIOLIUM_HOME=/opt/piolium` (or any other path). See [Agentic Security Audit](/getting-started/agentic-security-audit) for modes, intensity presets, and the full flag reference.
+By default vigolium uses pi's per-user install at `~/.pi/agent`. To use a system-wide install, export `PIOLIUM_HOME=/opt/piolium` (or any other path). See [Agentic security audit](/getting-started/agentic-security-audit) for modes, intensity presets, and the full flag reference.
 
 ### vigolium-audit vs piolium
 
 | | Vigolium Audit | Piolium |
 |---|---|---|
-| Install | Embedded, zero setup | Requires `pi` + `pi install …` |
+| Install | Downloaded on first run, no setup | Requires `pi` + `pi install …` |
 | Driver | `claude` or `codex` CLI | `pi --mode json -p /piolium-<mode>` |
 | Modes | lite (3), balanced (9), deep (12), revisit, confirm, merge, diff, longshot, reinvest, refresh, mock | lite (4), balanced (9), deep (17), revisit, confirm, merge, diff, longshot, smoke |
 | Provider | Whatever `claude` / `codex` is configured with | Whatever `pi` is configured with (separate from olium) |
-| Best for | "I want a source audit, no extra setup" | "I want the most thorough audit available" |
+| Best for | A source audit with no extra setup | The audit with the most phases |
 
-You can also run both side-by-side with `vigolium agent audit --driver both --source …`, that dispatches vigolium-audit then piolium under a single parent scan with project-wide deduplication.
+You can also run both side by side with `vigolium agent audit --driver both --source …`. It runs vigolium-audit, then piolium, under one parent scan and deduplicates findings across the project.
 
 ---
 
 ## 7. Verifying the full stack
 
-After whichever sections you set up, run these in order. Each one fails fast with a useful error if a piece is missing:
+After you finish the sections you need, run these in order. Each one fails fast with an error that names the missing piece:
 
 ```bash
 # Olium: one prompt, one provider call. No DB, no scan.
@@ -424,14 +424,14 @@ vigolium agent audit --source . --mode lite
 vigolium agent audit --driver=piolium --source . --mode lite
 ```
 
-If any of these errors out, the message points at the missing piece, usually an unset env var, a wrong `agent.olium.provider`, or a missing binary.
+If one of these fails, the message names the missing piece. It is usually an unset environment variable, a wrong `agent.olium.provider`, or a missing binary.
 
 ---
 
 ## Where to go next
 
-- [Olium Agent](/agentic-scan/olium), what olium is and what its tools do.
-- [Autopilot](/agentic-scan/autopilot), autonomous scanning.
-- [Swarm](/agentic-scan/swarm), guided multi-phase scanning.
-- [Agentic Security Audit](/getting-started/agentic-security-audit), vigolium-audit + piolium reference.
-- [Configuration Reference](/getting-started/configuration), every config knob with inline docs.
+- [Olium agent](/agentic-scan/olium): what olium is and what its tools do.
+- [Autopilot](/agentic-scan/autopilot): autonomous scanning.
+- [Swarm](/agentic-scan/swarm): guided multi-phase scanning.
+- [Agentic security audit](/getting-started/agentic-security-audit): vigolium-audit + piolium reference.
+- [Configuration reference](/getting-started/configuration): every config key with inline docs.

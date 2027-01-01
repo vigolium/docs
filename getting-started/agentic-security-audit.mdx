@@ -1,17 +1,17 @@
 ---
-title: "Agentic Security Audit"
-description: "Multi-phase AI-driven whitebox source-code audit, vigolium-audit (Claude/Codex) and piolium (Pi-native), with a unified driver that runs both."
+title: "Agentic security audit"
+description: "Multi-phase AI source-code audit. One command runs vigolium-audit (Claude/Codex), piolium (Pi-native), or both."
 icon: "shield-keyhole"
 ---
 
-Vigolium's agentic security audit is a multi-phase whitebox source-code audit driven by frontier LLMs. It reads your code, builds an architecture model, runs SAST tools, debates findings in adversarial chambers, and cold-verifies them before emitting structured results into the Vigolium database, alongside any native scanner findings.
+Vigolium's agentic security audit is a multi-phase white-box source-code audit run by frontier LLMs. The agents read your code, build an architecture model, and run SAST tools. They then argue for and against each finding and re-verify it without the earlier context. Confirmed findings go to the Vigolium database next to any native scanner findings.
 
-Two harnesses cover the audit surface:
+There are two audit drivers:
 
-- **`vigolium agent audit --driver=audit`**: drives the `claude` or `codex` CLI under the hood. Up to 12 phases at `deep`. Its helper is downloaded from npm on the first run.
+- **`vigolium agent audit --driver=audit`**: runs the `claude` or `codex` CLI. Up to 12 phases at `deep`. Its helper is downloaded from npm on the first run.
 - **`vigolium agent audit --driver=piolium`**: Pi-native driver. Up to 17 phases at `deep`. Requires the `pi` runtime and the `piolium` extension. Supports any provider Pi supports, including local models.
 
-Both produce findings in the same on-disk schema and DB shape; the unified `vigolium agent audit` dispatcher can run either harness alone, both side-by-side, or auto-pick based on what is available.
+Both write findings in the same on-disk schema and DB format. `vigolium agent audit` can run either driver alone, run both side by side, or pick one based on what is installed.
 
 <Frame caption="Vigolium Audit CLI">
   <img src="/images/audit/vigolium-cli-agent-audit.png" alt="vigolium agent audit running in the terminal" />
@@ -21,8 +21,8 @@ Both produce findings in the same on-disk schema and DB shape; the unified `vigo
 
 ## Prerequisites
 
-- A working olium provider (Claude / OpenAI / Codex / local). See [Setting Up the Agent](/getting-started/setup-agent).
-- For the audit driver, either the `claude` or `codex` CLI on `$PATH` — the harness drives whichever one matches your configured olium provider (anthropic-* → claude, openai-* → codex), or pass `--agent claude|codex` to override.
+- A working olium provider (Claude / OpenAI / Codex / local). See [Setting up the agent](/getting-started/setup-agent).
+- For the audit driver, either the `claude` or `codex` CLI on `$PATH`. The driver uses the one that matches your olium provider (`claude` for anthropic-*, `codex` for openai-*). Pass `--agent claude|codex` to override.
 - For `piolium`, `pi` on `$PATH` plus `pi install git:git@github.com:vigolium/piolium.git`.
 
 Verify your setup with the smoke test:
@@ -31,15 +31,15 @@ Verify your setup with the smoke test:
 vigolium agent audit --driver=audit --source . --mode lite
 ```
 
-If that streams phase output and writes findings to the DB, you're wired up.
+If that streams phase output and writes findings to the DB, the setup works.
 
 ---
 
-## Quick Start, `vigolium agent audit`
+## Quick start, `vigolium agent audit`
 
-The unified driver, fastest path to a first audit. By default (`--driver=auto`) it runs the vigolium-audit harness and only falls back to piolium if audit is unavailable.
+This is the fastest way to a first audit. By default (`--driver=auto`) it runs vigolium-audit and falls back to piolium only if vigolium-audit is unavailable.
 
-<Tip>`vigolium audit` is a top-level alias for `vigolium agent audit` — every flag and example below works with the shorter form too.</Tip>
+<Tip>`vigolium audit` is a top-level alias for `vigolium agent audit`. Every flag and example below works with the shorter form too.</Tip>
 
 ```bash
 # Lite (3 phases, CI-friendly)
@@ -64,11 +64,11 @@ vigolium agent audit --source ~/src/your-app --mode balanced --agent codex
   </Frame>
 </Columns>
 
-`--source` is required, the audit reads code, not network traffic. It accepts a local path, a git URL (cloned shallow by default), or an archive (`.zip`/`.tar.gz`/`.tar.bz2`/`.tar.xz`).
+`--source` is required, because the audit reads code, not network traffic. It accepts a local path, a git URL (cloned shallow by default), or an archive (`.zip`/`.tar.gz`/`.tar.bz2`/`.tar.xz`).
 
 ### Bring your own credentials
 
-By default the audit leg inherits `agent.olium.*`. To supply credentials for a single run — a CI job, a client engagement, a key you don't want in your config — use one of three mutually exclusive flags. Each takes a literal value, `$ENV_NAME`, or `@path`:
+By default the audit driver inherits `agent.olium.*`. To supply credentials for a single run, such as a CI job or a key you don't want in your config, use one of three mutually exclusive flags. Each takes a literal value, `$ENV_NAME`, or `@path`:
 
 ```bash
 # API key for the resolved agent (claude → ANTHROPIC_API_KEY, codex → OPENAI_API_KEY)
@@ -81,13 +81,13 @@ vigolium agent audit --source ~/src/your-app --oauth-token @~/.claude/setup-toke
 vigolium agent audit --source ~/src/your-app --agent codex --oauth-cred-file '$CODEX_AUTH'
 ```
 
-For a piolium run, `--oauth-cred-file` is staged under the pi agent directory with backup-and-restore, so your own `pi` auth is put back afterwards.
+For a piolium run, Vigolium places `--oauth-cred-file` under the pi agent directory and backs up your own `pi` auth. It restores your auth afterwards.
 
 ### Run controls
 
 | Flag | Default | What it does |
 |---|---|---|
-| `--show-thinking` | off | Render the agent's internal thinking blocks in the live stream (verbose — many lines per phase) |
+| `--show-thinking` | off | Render the agent's internal thinking blocks in the live stream (verbose, many lines per phase) |
 | `--preflight-timeout` | `30s` | Per-driver preflight timeout, applied to both `pi` and `claude` |
 | `--plm-phase-retries` | piolium default | Piolium per-phase retry count |
 | `--plm-command-retries` | piolium default | Piolium per-command retry count |
@@ -105,34 +105,34 @@ For a piolium run, `--oauth-cred-file` is staged under the pi agent directory wi
 |------|:------:|-------------|
 | `lite` | 3 | CI/PR gates, routine triage. Quick recon, secrets scan, fast SAST. |
 | `balanced` (default) | 9 | Daily regression scans. Adds intelligence, knowledge-base, deep probe, FP review, PoC. |
-| `deep` | 12 | Pre-release / compliance audits. Adds commit archaeology, patch bypass, adversarial debate, cold verification, variant hunting. |
-| `knowledge-base` | 3 | Build **only** the reusable application model + attack surface (auth model, roles, unauthenticated surface, SBOM) — no SAST, findings, or PoCs. Run before a scan, or chain it as `--modes knowledge-base,deep`. Audit-only. |
-| `revisit` | 10 | Second offensive pass on the same code. Reuses prior KB; surfaces findings round one missed. |
+| `deep` | 12 | Pre-release / compliance audits. Adds commit history analysis, patch bypass, adversarial debate, independent re-verification, variant hunting. |
+| `knowledge-base` | 3 | Build **only** the reusable application model: auth model, roles, unauthenticated endpoints, SBOM. Runs no SAST and reports no findings or PoCs. Run it before a scan, or chain it as `--modes knowledge-base,deep`. Audit-only. |
+| `revisit` | 10 | Second offensive pass on the same code. Reuses the prior KB and looks for findings round one missed. |
 | `confirm` / `merge` | 7 | Boot-and-verify existing findings (`confirm`) or normalize results from multiple inputs (`merge`). |
 | `diff` | 1 | Incremental audit limited to changes since the last audited commit. |
-| `longshot` | 3 | Hail-mary file-by-file hunt (also available as a piolium mode). |
+| `longshot` | 3 | File-by-file hunt with a low expected hit rate (also available as a piolium mode). |
 | `reinvest` | 3 | Cross-agent re-verification of CRITICAL/HIGH findings using a *different* agent platform. Audit-only. |
-| `refresh` | varies | Routing convenience: revisit if a prior KB exists, otherwise a fresh deep pass. Audit-only. |
-| `mock` | — | Wire-up test, emits sample output without spending tokens. Audit-only. |
-| `smoke` | — | Piolium-only smoke test. |
+| `refresh` | varies | Runs revisit if a prior KB exists, otherwise a fresh deep pass. Audit-only. |
+| `mock` | None | Setup test. Emits sample output without spending tokens. Audit-only. |
+| `smoke` | None | Piolium-only smoke test. |
 
 Run `vigolium agent audit --list-modes` to print the full mode graph and time estimates for the audit helper.
 
 <Note>
-  **`knowledge-base` is a prep mode, not a scan.** It writes a reusable application model (`knowledge-base-report.md`, `unauthenticated-surface.md`, `sbom.json`) under `vigolium-results/attack-surface/` and reports **no findings**. Use it to front-load context once — then run `lite`/`balanced`/`deep` against the same source (or chain it in one run with `--modes knowledge-base,deep`) so the scan reuses that model instead of rebuilding it.
+  **`knowledge-base` is a prep mode, not a scan.** It writes a reusable application model (`knowledge-base-report.md`, `unauthenticated-surface.md`, `sbom.json`) under `vigolium-results/attack-surface/` and reports **no findings**. Run it once, then run `lite`/`balanced`/`deep` against the same source. You can also chain both in one run with `--modes knowledge-base,deep`. The scan then reuses that model and does not rebuild it.
 </Note>
 
 ---
 
 ## Multi-round audits and the `confirm` mode
 
-LLM-driven audits are not deterministic. Two runs of the same `balanced` audit on the same commit will not produce the exact same finding set, an agent's reasoning, tool-call ordering, and which insights it chases all vary between runs. On top of that, the agent has no built-in concept of *your* product, what looks like a privilege escalation in isolation is often a documented feature, an internal admin tool, or a deliberate trust boundary.
+LLM audits are not deterministic. Two runs of the same `balanced` audit on the same commit will not produce the same set of findings, because the agent's reasoning and tool-call order vary between runs. The agent also knows nothing about *your* product. What looks like a privilege escalation in isolation is often a documented feature, an internal admin tool, or a deliberate trust boundary.
 
-The practical workaround is to **run the audit in multiple rounds** rather than treating a single run as the final word:
+To work around this, **run the audit in multiple rounds**:
 
-1. **Round 1, broad pass** — run `balanced` or `deep` against the source. Expect a mix of real bugs, plausible-but-wrong reasoning, and design-intent false positives.
-2. **Round 2, revisit** — run `--mode revisit` on the same source. It reuses round one's knowledge base and explicitly hunts for what the first pass missed, often surfaces variants and missed sinks without re-reporting the same findings.
-3. **Round 3, confirm with intent** — run `--mode confirm` against the prior `vigolium-results/` directory with `--interactive`, and give the agent the **product context** it couldn't infer: which endpoints are intentionally public, which "auth bypass" is a documented dev-only flag, which "SSRF" is the metadata-service probe your own infra needs, etc. The agent re-reads each finding against that context, drops the design-intent false positives, and locks in what's left.
+1. **Round 1, broad pass**: run `balanced` or `deep` against the source. Expect a mix of real bugs, wrong but plausible reasoning, and behavior that is intended.
+2. **Round 2, revisit**: run `--mode revisit` on the same source. It reuses round one's knowledge base and looks for what the first pass missed. It often finds variants and missed sinks without re-reporting the same findings.
+3. **Round 3, confirm with intent**: run `--mode confirm` against the prior `vigolium-results/` directory with `--interactive`. Give the agent the **product context** it couldn't infer: which endpoints are intentionally public, which "auth bypass" is a documented dev-only flag, which "SSRF" is the metadata-service probe your own infrastructure needs. The agent re-reads each finding against that context and drops the ones that are intended behavior.
 
 <Frame caption="vigolium-audit confirm mode rerunning over a prior vigolium-results/ directory">
   <img src="/images/audit/vigolium-audit-confirm-mode.png" alt="vigolium-audit confirm mode dispatching with codex" />
@@ -149,7 +149,7 @@ vigolium agent audit --source ~/src/your-app --mode revisit
 vigolium agent audit --source ~/src/your-app --mode confirm --interactive
 ```
 
-No flag passes that context in. Keep it in a note and have the agent read it once the session opens. A useful skeleton:
+No flag passes that context in. Keep it in a note and have the agent read it once the session opens. Here is an outline:
 
 ```markdown
 # Intent / known-design notes
@@ -160,7 +160,7 @@ No flag passes that context in. Keep it in a note and have the agent read it onc
 - Anything under `internal/migrations/` is non-routable in prod; ignore findings there.
 ```
 
-Ask the agent to treat the note as ground truth when it judges the earlier findings; what survives is much more likely to be a real bug worth triaging.
+Ask the agent to treat the note as fact when it judges the earlier findings. The findings that remain are much more likely to be real bugs.
 
 ---
 
@@ -170,8 +170,8 @@ Ask the agent to treat the note as ground truth when it judges the earlier findi
 
 - You're on an OpenAI key (GPT-5.x, Codex) and want quality comparable to a Claude-Opus run.
 - You're using Gemini or another Vertex/Bedrock-hosted non-Anthropic model.
-- You want to swap providers (`--pi-provider` / `--pi-model`) without changing the pipeline.
-- You need `longshot` mode, file-by-file hail-mary hunting (piolium only).
+- You want to switch providers (`--pi-provider` / `--pi-model`) without changing the pipeline.
+- You need piolium's `longshot` mode, which hunts file by file.
 
 ```bash
 # Install pi + the piolium extension (one-time)
@@ -189,13 +189,13 @@ vigolium agent audit --driver=piolium --source ~/src/your-app \
   --pi-provider vertex-anthropic --pi-model claude-opus-5
 ```
 
-See [Agent Mode](/agentic-scan/agent-mode) for the full flag reference and the `--plm-*` passthroughs.
+See [Agent mode](/agentic-scan/agent-mode) for the full flag reference and the `--plm-*` passthroughs.
 
 ---
 
 ## Running both, `--driver=both`
 
-`vigolium agent audit` is the unified dispatcher. By default (`--driver=auto`) it runs the audit harness and only falls back to piolium if audit is unavailable. Pass `--driver=both` to run audit and piolium back-to-back against the same source tree under one parent `AgenticScan`, with per-driver child rows and a post-pass project-wide findings dedup.
+By default (`--driver=auto`), `vigolium agent audit` runs vigolium-audit and falls back to piolium only if vigolium-audit is unavailable. Pass `--driver=both` to run them back to back against the same source tree under one parent `AgenticScan`. Each driver gets a child row, and a final pass deduplicates findings across the project.
 
 ```bash
 # Auto (default): audit, fall back to piolium only if audit is unavailable
@@ -216,13 +216,13 @@ vigolium agent audit --driver both --source git@github.com:org/repo.git --intens
   <img src="/images/audit/vigolium-audit-with-piolium.png" alt="vigolium agent audit with both drivers" />
 </Frame>
 
-When `--driver=auto` or `--driver=both`, mode must be in the shared set (`lite` / `balanced` / `deep` / `revisit` / `confirm` / `merge`). Driver-specific modes (`longshot` / `smoke` for piolium; `mock` / `reinvest` / `refresh` for audit) require `--driver=piolium` or `--driver=audit`.
+When `--driver=auto` or `--driver=both`, the mode must be one both drivers support (`lite` / `balanced` / `deep` / `revisit` / `confirm` / `merge`). Driver-specific modes (`longshot` / `smoke` for piolium, `mock` / `reinvest` / `refresh` for audit) require `--driver=piolium` or `--driver=audit`.
 
 ---
 
 ## Where findings go
 
-Findings land in the same `findings` table as the rest of Vigolium, tagged by source:
+Vigolium stores findings in the same `findings` table as the rest of its results, tagged by source:
 
 ```bash
 # All audit findings (both drivers)
@@ -235,7 +235,7 @@ vigolium finding list --source audit
 vigolium finding list --source piolium
 ```
 
-Session artifacts (state, raw findings, reports) land under:
+Session artifacts (state, raw findings, reports) go under:
 
 ```
 ~/.vigolium/agent-sessions/<scan-uuid>/
@@ -249,18 +249,18 @@ Session artifacts (state, raw findings, reports) land under:
 
 ## Raw output in the source tree, `--keep-raw` / `--clean-raw`
 
-During a run vigolium-audit writes its working output (raw scanner output, draft findings, intermediate workspaces) to `<source>/vigolium-results/`, and vigolium syncs a copy into the session directory above.
+During a run, vigolium-audit writes its working output (raw scanner output, draft findings, intermediate workspaces) to `<source>/vigolium-results/`. Vigolium syncs a copy into the session directory above.
 
-- **`--keep-raw` is on by default** — the `<source>/vigolium-results/` copy is retained after the run so you can review it or re-import it. (Audit leg only; no effect on piolium.)
+- **`--keep-raw` is on by default.** Vigolium keeps the `<source>/vigolium-results/` copy after the run, so you can review it or re-import it. It applies to vigolium-audit only and has no effect on piolium.
 - **`--clean-raw`** removes `<source>/vigolium-results/` from the source tree after the run. The session-directory copy is always kept either way. `--keep-raw` and `--clean-raw` together is an error.
 
-<Note>The REST `keep_raw` default is unchanged (off) — this default flip is CLI-only.</Note>
+<Note>The REST `keep_raw` default is unchanged (off). Only the CLI default changed.</Note>
 
 ---
 
 ## One-shot report, `-S` / `--stateless`
 
-`-S`/`--stateless` runs the entire audit against a throwaway temporary database (your main DB is left untouched, mirroring `vigolium scan -S`) and, when it finishes, auto-renders a self-contained HTML report from the run's findings — no separate `vigolium import` step.
+`-S`/`--stateless` runs the whole audit against a temporary database and leaves your main DB untouched, as `vigolium scan -S` does. When it finishes, it renders a self-contained HTML report from the run's findings. You don't need a separate `vigolium import` step.
 
 ```bash
 # Audit and produce a standalone HTML report; nothing persisted to the main DB
@@ -270,26 +270,26 @@ vigolium audit --source ~/src/your-app -S
 vigolium audit --source ~/src/your-app -S -o reports/my-app-{ts}.html
 ```
 
-The report is written to `vigolium-result/vigolium-audit-report.html` by default; `-o`/`--output` overrides it and supports `gs://<project>/<key>` upload and the `{ts}` timestamp placeholder. `-S` cannot be combined with `--interactive`.
+The report goes to `vigolium-result/vigolium-audit-report.html` by default. `-o`/`--output` overrides it and supports `gs://<project>/<key>` upload and the `{ts}` timestamp placeholder. `-S` cannot be combined with `--interactive`.
 
-<Note>Without `-S`, findings persist to your database as usual; build a report afterward with `vigolium import <results-dir> --format html -o report.html` or `vigolium export`.</Note>
+<Note>Without `-S`, findings persist to your database as usual. Build a report afterward with `vigolium import <results-dir> --format html -o report.html` or `vigolium export`.</Note>
 
 ### Bundle report + raw results, `--output-dir`
 
-`--output-dir <dir>` (stateless-only) collects a `-S` run's artifacts into **one folder**: the HTML report (as `<dir>/vigolium-audit-report.html`) **and** a copy of the raw `vigolium-results/` tree(s). One driver lands flat at `<dir>/vigolium-results/`; multiple drivers are namespaced under `<dir>/<driver>/vigolium-results/`. The source-tree copy is left in place (per `--keep-raw`).
+`--output-dir <dir>` (stateless-only) collects a `-S` run's artifacts into **one folder**. The folder holds the HTML report (as `<dir>/vigolium-audit-report.html`) **and** a copy of the raw `vigolium-results/` tree. With one driver the copy is at `<dir>/vigolium-results/`. With several, each is at `<dir>/<driver>/vigolium-results/`. The source-tree copy stays in place (per `--keep-raw`).
 
 ```bash
 # One self-contained folder: HTML report + a copy of the raw scanner output
 vigolium audit --source ~/src/your-app -S --output-dir audit-out-{ts}
 ```
 
-A relative `-o`/`--output` nests under `<dir>`; an absolute path or `gs://` URL escapes it. Both `{ts}` and `{project-uuid}` expand in `<dir>`. Running `-S` without `--output-dir` warns that raw output stays under `<source>/vigolium-results/`; passing `--output-dir` without `-S` is ignored with a warning.
+A relative `-o`/`--output` is placed under `<dir>`. An absolute path or a `gs://` URL is used as written. Both `{ts}` and `{project-uuid}` expand in `<dir>`. Running `-S` without `--output-dir` warns that raw output stays under `<source>/vigolium-results/`. Vigolium ignores `--output-dir` without `-S` and prints a warning.
 
 ---
 
 ## In-pipeline audit (alongside autopilot / swarm)
 
-When you pair `--source` with `vigolium agent autopilot` or `vigolium agent swarm`, vigolium-audit (or piolium, when locally available) runs first, its findings feed into the operator's frozen context bundle before the autonomous scan starts.
+When you pair `--source` with `vigolium agent autopilot` or `vigolium agent swarm`, vigolium-audit (or piolium, if installed) runs first. Its findings go into the agent's frozen context bundle before the autonomous scan starts.
 
 ```bash
 # Source-aware autopilot — vigolium-audit runs first (balanced mode)
@@ -299,12 +299,12 @@ vigolium agent autopilot -t https://example.com --source ~/src/your-app --audit=
 vigolium agent swarm -t https://example.com --source ./src --audit
 ```
 
-See [Agentic Scanning](/getting-started/agentic-scan) for the full autopilot/swarm flow.
+See [Agentic scanning](/getting-started/agentic-scan) for the full autopilot/swarm flow.
 
 ---
 
 ## Next steps
 
-- [Agent Mode](/agentic-scan/agent-mode), full reference for every `vigolium agent` subcommand.
-- [Setting Up the Agent](/getting-started/setup-agent), provider/credential setup.
-- [Agentic Scanning](/getting-started/agentic-scan), autopilot and swarm modes.
+- [Agent mode](/agentic-scan/agent-mode): full reference for every `vigolium agent` subcommand.
+- [Setting up the agent](/getting-started/setup-agent): provider/credential setup.
+- [Agentic scanning](/getting-started/agentic-scan): autopilot and swarm modes.

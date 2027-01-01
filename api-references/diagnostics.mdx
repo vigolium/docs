@@ -1,10 +1,10 @@
 ---
-title: "Vigolium API Reference, Diagnostics"
+title: "Diagnostics API reference"
 description: "System readiness check covering database connectivity, agent provider, third-party tools, and directory configuration."
 icon: "stethoscope"
 ---
 
-## GET /api/diagnostics, System Readiness Check
+## GET /api/diagnostics, System readiness check
 
 Returns a diagnostic report checking database connectivity, agent provider readiness, third-party tools, and directory configuration. Useful for verifying the scanner is ready to operate before starting scans.
 
@@ -53,7 +53,7 @@ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:9002/api/diagnostics 
 }
 ```
 
-### Top-Level Status
+### Top-level status
 
 | Value | Meaning |
 |---|---|
@@ -61,11 +61,11 @@ curl -s -H "Authorization: Bearer $TOKEN" http://localhost:9002/api/diagnostics 
 | `degraded` | Some non-critical checks failed (e.g., optional tool missing, browser disabled) |
 | `not_ready` | Critical checks failed (database or agent unavailable) |
 
-### Check Statuses
+### Check statuses
 
 Each individual check returns one of: `ok`, `warning`, `error`.
 
-### Checks Performed
+### Checks performed
 
 | Check | Critical | Description |
 |---|---|---|
@@ -73,16 +73,16 @@ Each individual check returns one of: `ok`, `warning`, `error`.
 | `agent` | Yes | Resolves the configured olium provider and confirms credentials are available |
 | `queue` | No | Reports queue depth and error counts |
 | `browser` | No | Checks `agent-browser` binary if enabled in config |
-| `tools.chromium` | No | Resolves the chromium/chrome binary (fallbacks: `chromium-browser`, `google-chrome`, `google-chrome-stable`). On the one-shot CLI paths it also smoke-launches the browser — see the note below |
+| `tools.chromium` | No | Resolves the chromium/chrome binary (fallbacks: `chromium-browser`, `google-chrome`, `google-chrome-stable`). On the one-shot CLI paths it also smoke-launches the browser. See the note below |
 | `tools.piolium` | No | Reports whether the optional piolium harness is installed under `~/.piolium` |
 | `templates_dir` | No | Verifies prompt templates directory exists and contains `.md` files |
 | `sessions_dir` | No | Verifies agent sessions directory exists and is writable |
 
 <Note>
-**Browser smoke-test on the CLI paths.** On the one-shot CLI paths — `vigolium doctor` and the first-run dependency check — the `tools.chromium` check goes beyond reading the `--version` banner: it *actually launches* the resolved Chromium headless, performing the same DevTools remote-debugging handshake the spider relies on, in an isolated self-cleaning user-data dir, bounded to ~30s. A binary that prints a version but SIGTRAPs / crashes on real launch (seen with some distro Chromium builds) or is missing a runtime shared library is downgraded from `ok` to `warning`, carrying a remedy: run `vigolium doctor --fix --only chrome` to download a working Chrome for Testing, or point `spidering.browser_path` at a working browser. The server `GET /api/diagnostics` endpoint leaves this heavy probe **off** to stay a cheap, poll-safe readout.
+**Browser smoke-test on the CLI paths.** On the one-shot CLI paths, `vigolium doctor` and the first-run dependency check, the `tools.chromium` check goes beyond reading the `--version` banner: it *actually launches* the resolved Chromium headless, performing the same DevTools remote-debugging handshake the spider relies on, in an isolated self-cleaning user-data dir, bounded to ~30s. A binary that prints a version but SIGTRAPs / crashes on real launch (seen with some distro Chromium builds) or is missing a runtime shared library is downgraded from `ok` to `warning`, carrying a remedy: run `vigolium doctor --fix --only chrome` to download a working Chrome for Testing, or point `spidering.browser_path` at a working browser. The server `GET /api/diagnostics` endpoint leaves this heavy probe **off** to stay a cheap, poll-safe readout.
 </Note>
 
-### CLI Equivalent
+### CLI equivalent
 
 The same checks are available via the CLI without a running server:
 
