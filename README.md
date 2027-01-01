@@ -27,6 +27,7 @@ Autonomy is bought with deterministic guardrails, not with a human gating every 
 
 - Getting started with Vigolium and choosing a scan mode
 - Native scanning, scanner modules, authentication, and scan scope
+- The offensive toolkit for red teaming and DAST: `recon`, `fuzz`, `replay`, `kit`, and more
 - Agentic scanning with autopilot, swarm, Vigolium Audit, Piolium, and Olium
 - Gimorra, the autonomous offensive-security agent built on top of the engine
 - Server mode, ingestion, API references, reporting, and customization

@@ -124,11 +124,26 @@ Deterministic, multi-phase vulnerability scanning via `vigolium scan`. Fast, mod
 | **Cloud & Infra** | Firebase (RTDB, storage, auth, functions), cloud storage listing/takeover, default credentials, web cache poisoning, CORS misconfiguration |
 | **Out-of-Band** | Blind vulnerabilities via OAST callbacks (blind SSRF, blind SSTI, OAST probes) |
 
+### Offensive Toolkit
+
+Everything your agents need for red teaming and DAST: standalone commands in one incredibly fast binary, with JSON output built for agents to drive.
+
+| Command | What it does |
+|---------|--------------|
+| `vigolium recon` | Look a target up in public sources without touching it: subdomains, exposed hosts, address ranges, known URLs, and public code |
+| `vigolium fuzz` | Inject payloads into a request and report response anomalies |
+| `vigolium replay` | Mutate a stored or supplied request and diff it against the baseline |
+| `vigolium fingerprint` / `vigolium dns` | Fingerprint origins, resolve names, and store the results as host facts |
+| `vigolium oast` | Attribute out-of-band callbacks to the probes that planted them |
+| `vigolium kit` | One-shot utilities: hidden parameter mining, JWT cracking, secret scanning, JavaScript unpacking, OAST callback URLs, and more |
+
+See the [CLI References](/others/cli-references) for usage and the [Utility Toolbox](/others/kit) for `vigolium kit`.
+
 ---
 
 ## <Icon icon="terminal" /> Vigolium CLI
 
-The CLI is the heart of Vigolium, powering all scanning operations with two complementary modes:
+The CLI is the heart of Vigolium, powering all scanning operations with two complementary scanning modes, plus a full offensive toolkit.
 
 ### CLI Highlights
 
