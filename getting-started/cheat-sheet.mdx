@@ -959,7 +959,7 @@ Since **v0.4.5** every `-j/--json` command emits the *same* outer object, so one
 | `items` | The only row array. It is `[]` when empty, never `null` and never an object. Since v0.4.6 the historical keys (`records`, `findings`, `scans`, `rows`, `stats`) are **gone from the default output**. They sent a second full copy of every row. On a 20-record compact read that was 19,983 bytes against 7,884 of actual rows. `--json-legacy-keys` (or `VIGOLIUM_JSON_LEGACY_KEYS=1`) brings the alias back for a caller still migrating |
 | `project_scoped` | Whether a project filter was applied **at all**, so you don't have to infer "no filter" from an absent `project_uuid` |
 | `project_source` | Where the project selection came from: `flag`, `env`, `active_file` (`~/.vigolium/active-project`) or `default`. Every shell and agent on the machine shares `active_file`, so a document resolved from it also carries a `warnings` entry. Pin `--project-uuid` or `VIGOLIUM_PROJECT_UUID` to avoid both |
-| `db_path` | The database this command opened. **Assert it.** The open order ends at one shared default file, so the wrong file mixes engagements. Absent for a non-SQLite driver |
+| `db_path` | The database this command opened. **Assert it.** The open order ends at one shared default file, so a command that falls through to it mixes engagements. Absent for a non-SQLite driver |
 | `query` / `query_argv` | A follow-up command for the next step, and the same command pre-split as argv. Run it as is. Both are absent under `--glob-db` |
 | `generated_at` / `_ms` | RFC3339 with **exactly 3** fractional digits, plus the same time in epoch milliseconds. Both compare correctly against a JS `toISOString()`. The old microsecond form sorted `…785113Z` *before* `…785Z` |
 
@@ -1145,7 +1145,7 @@ vigolium scan-url -S -t https://example.com --silent --print-traffic
 ```
 
 <Callout icon="circle-info" color="#3B82F6" iconType="regular">
-  `--print-finding` works on `scan`, `scan-url`, `scan-request`, and `run`. It prints **nothing** when the scan finds nothing. The Markdown is identical to `vigolium finding --markdown` ([section 21](#21-triage-findings-with-a-coding-agent-claude-codex)). To save it, redirect stdout (`... --print-finding > findings.md`). The flag routes the scan through the full runner so that each finding's request and response is available to print. The same commands take **`--print-traffic-tree`** (host/path hierarchy, like `traffic --tree`) and **`--print-traffic`** (raw request/response pairs, like `traffic --raw`) to print the run's traffic after it finishes. Set both to print the tree first, then the raw pairs. Use them with `-S` too.
+  `--print-finding` works on `scan`, `scan-url`, `scan-request`, and `run`. It prints **nothing** when the scan finds nothing. The Markdown is identical to `vigolium finding --markdown` ([section 21](#21-triage-findings-with-a-coding-agent-claude-codex)). To save it, redirect stdout (`... --print-finding > findings.md`). The flag routes the scan through the full runner so that each finding's request and response is available to print. The same commands take **`--print-traffic-tree`** (host/path hierarchy, like `traffic --tree`) and **`--print-traffic`** (raw request/response pairs, like `traffic --raw`) to print the run's traffic after it finishes. Set both to print the tree first, then the raw pairs.
 </Callout>
 
 ---
@@ -1386,7 +1386,7 @@ vigolium kit tmp-clean -j                # the same, as JSON
   `Vigolium/<version>` User-Agent, so a blue team can find your authorized
   scan in their logs.
   Change the User-Agent only when the engagement
-  to be sneaky:
+  calls for it:
 
   ```bash
   # Persist it in your config

@@ -5,7 +5,7 @@ icon: "radar"
 ---
 
 <Note>
-Architecture series: [Overview](/architecture/overview) · **Native Scan** · [Agentic scan](/architecture/agentic-scan) · [Data & storage](/architecture/data-and-storage) · [Server & API](/architecture/server-and-api)
+Architecture series: [Overview](/architecture/overview) · **Native scan** · [Agentic scan](/architecture/agentic-scan) · [Data & storage](/architecture/data-and-storage) · [Server & API](/architecture/server-and-api)
 </Note>
 
 This page follows an HTTP request through a Vigolium scan, starting at `vigolium scan -t https://example.com` and ending with a vulnerability finding in the terminal. It is written for contributors who want to understand the whole scanning pipeline.
@@ -893,7 +893,7 @@ Since v0.5.3 this is a **recovering circuit breaker keyed on `host:port`**. Befo
 
 - `MarkFailed()` increments the error counter (with regex-based error matching).
 - `Check()` returns true when the counter reaches `MaxHostError` (default 30), opening the breaker for that `host:port`.
-- A host that starts answering again **closes the breaker and receives traffic again**. The old behavior quarantined a host for the rest of the scan, so a brief outage cost you every later phase against it.
+- When a host starts answering again, **the breaker closes and the scan resumes sending it traffic**. The old behavior quarantined a host for the rest of the scan, so a brief outage cost you every later phase against it.
 - The executor's `feedItems()` pre-checks this to skip items for quarantined hosts.
 - State transitions are visible on the event stream as `host.dead`, `host.quarantined` and `host.recovered`.
 

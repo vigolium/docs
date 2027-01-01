@@ -5,7 +5,7 @@ icon: "database"
 ---
 
 <Note>
-Architecture series: [Overview](/architecture/overview) · [Native scan](/architecture/native-scan) · [Agentic scan](/architecture/agentic-scan) · **Data & Storage** · [Server & API](/architecture/server-and-api)
+Architecture series: [Overview](/architecture/overview) · [Native scan](/architecture/native-scan) · [Agentic scan](/architecture/agentic-scan) · **Data & storage** · [Server & API](/architecture/server-and-api)
 </Note>
 
 Native scans, agentic scans, and ingestion all write to the same database layer. This page explains how data is **scoped** (multi-tenancy), **modeled** (the database schema), **written** (the repository pattern and async writer), and **moved between machines** (cloud storage). For CLI and API recipes, see the [Projects API](/api-references/projects) and [Storage API](/api-references/storage) guides.
@@ -70,7 +70,7 @@ Four of those derived and response columns need more explanation:
 
 **`host_observations`** is a per-host history table. A re-probe **appends** a row and keeps what the last sweep saw, so you can read how a host changed over time.
 
-**Schema v4 (v0.5.5)** extends it to store *host facts*, keyed on `host:port`. It holds DNS answers (`vigolium dns`, the probe phase), the TLS handshake and leaf certificate (`run probe --tls-probe`, the fingerprint phase), the fingerprint report and the **not-found baseline** (`vigolium fingerprint`). The change only adds columns. Read them with `vigolium hosts`. DNS-only rows carry port `0`. Because the baseline is stored, a later `traffic --exclude-not-found` can drop an origin's soft-404 pages without sending anything.
+**Schema v4 (v0.5.5)** extends it to store *host facts*, keyed on `host:port`. It holds DNS answers (`vigolium dns`, the probe phase), the TLS handshake and leaf certificate (`run probe --tls-probe`, the fingerprint phase), the fingerprint report and the **not-found baseline** (`vigolium fingerprint`). The change only adds columns. Read the host facts with `vigolium hosts`. DNS-only rows carry port `0`. Because the baseline is stored, a later `traffic --exclude-not-found` can drop an origin's soft-404 pages without sending anything.
 
 <Note>
   **No command migrates a database on its own.** A command that opens a database written by an older version exits with `schema_outdated`. Run `vigolium db migrate [--db <path>]` once, or set `VIGOLIUM_AUTO_MIGRATE=1` (`database.auto_migrate_on_read: true`) to migrate on open. Vigolium refuses a database that a newer version wrote, with `schema_too_new`.

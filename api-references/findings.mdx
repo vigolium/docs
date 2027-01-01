@@ -174,7 +174,7 @@ Added in v0.5.3. This is `vigolium finding verify` over REST (operator and admin
 | `dry_run` | bool | Return the reconstruction (module, baseline, insertion point). Sends and writes nothing |
 | `no_write` | bool | Run, but do not store the verdict |
 | `mark` | bool | Also set the status. `not_reproduced` sets `false_positive`, and `confirmed` sets `confirmed` (not with `dry_run` / `no_write`) |
-| `refetch` | bool | Passive findings: fetch a fresh response and do not analyze the stored one |
+| `refetch` | bool | Passive findings: fetch a fresh response instead of re-analyzing the stored one |
 | `rate_limit` | number | Max requests/second (`0` = unlimited, fractions allowed) |
 | `timeout` | string | Go duration that limits the run (default `2m`, at most `10m`). One request is capped at 15 s |
 

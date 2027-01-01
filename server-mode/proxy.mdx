@@ -71,7 +71,7 @@ vigolium server ca uninstall --yes                 # remove that trust
 Added in v0.5.3, replacing the old `--export-ca` flag. By default, `install` / `uninstall` only **print** the OS-specific trust commands, so you can read them first. `--yes` runs them.
 
 <Warning>
-  **A proxy on a non-loopback address requires access control (v0.5.3).** On any other address, the proxy refuses to start without `--proxy-token` or `--proxy-allow`. An open MITM proxy on a routable address relays traffic and decrypts TLS for anyone who finds it.
+  **A proxy on a non-loopback address requires access control (v0.5.3).** On such an address, the proxy refuses to start without `--proxy-token` or `--proxy-allow`. An open MITM proxy on a routable address relays traffic and decrypts TLS for anyone who finds it.
 </Warning>
 
 <Callout icon="triangle-alert" color="#F59E0B" iconType="regular">

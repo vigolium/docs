@@ -204,7 +204,7 @@ vigolium agent autopilot -t https://staging.example.com \
 | `--skill-tag` | None | Force-load every skill carrying one of these tags (e.g. `xss,idor`) |
 | `--no-skill-filter` | false | Load the full skill set and skip the pre-flight skill selection |
 | `--db-isolate` | false | Scan into a private temporary database, then merge results into `--db` at the end, so parallel runs can share one DB (SQLite only). Ignored with a warning under `-S`, which keeps no database to merge |
-| `-S, --stateless` | false | Run the whole autopilot in a temporary database, then write `--format` outputs from it, as `vigolium scan -S` does. See [Throwaway runs and reports](#throwaway-runs-and-reports). |
+| `-S, --stateless` | false | Run the whole autopilot in a temporary database, then write `--format` outputs from it, as `vigolium scan -S` does. See [Temporary runs and reports](#temporary-runs-and-reports). |
 | `--format` | `console` | Comma-list of outputs to write from a `-S` run: `console`, `jsonl`, `html`, `report`, `pdf`, `sarif`, `sqlite`, `fs`. A file-producing format is an error without `-S`. |
 | `-o, --output` | `vigolium-result/vigolium-autopilot` | Shared base path for the `-S` export. Each `--format` appends its own extension. Only applies with `-S`. |
 | `--piolium` | None | Run piolium audit instead of vigolium-audit when `--source` is set (`lite`/`balanced`/`deep`/`longshot`/…). Empty auto-picks piolium when `pi` is installed |
@@ -227,7 +227,7 @@ vigolium agent autopilot -t https://staging.example.com \
 
 The CLI no longer exposes `--focus`, `--instruction`, `--instruction-file`, `--browser`, `--credentials`, or the other auth-intent flags. Put that information in `--prompt` (or the positional prompt). Browser tooling is always available, and the intent parser extracts login details and browser requirements. The REST API keeps its structured `focus`, `instruction`, `browser`, and credential fields for programmatic callers.
 
-### Throwaway runs and reports
+### Temporary runs and reports
 
 `-S/--stateless` runs the whole autopilot in a temporary database and leaves your project DB untouched. It then writes `--format` outputs from it, as `vigolium scan -S` does. Use it for a one-off assessment that you want as files:
 
@@ -312,7 +312,7 @@ With a project database, which every real autopilot run has, the agent also gets
 | `run_native_scan` / `run_module` / `run_extension` / `list_modules` | Start native scans, single modules, or JS extensions, and list the modules. |
 | `query_records` / `inspect_record` | Explore stored `http_records` and their insertion points. |
 | `replay_request` | Send a mutated record. Stores the exchange as an `olium-replay` `http_record` and returns `replay_record_uuid`, which the agent passes to `report_finding` via `record_uuids`. |
-| `send_raw_http` | Sends exact bytes over a socket for smuggling / desync / CRLF. Scope limits it to the target. |
+| `send_raw_http` | Sends exact bytes over a socket for smuggling / desync / CRLF. It can only reach in-scope targets. |
 | `attack_kit` | Read-only catalog of starter payloads per attack class. Its Redis gopher PoC is a harmless `PING` probe (v0.2.5 changed it from a destructive `FLUSHALL`), so the agent can't wipe target data. |
 | `oast_poll` / `oast_mint` | Create OAST callbacks for blind payloads and poll for hits. |
 | `list_sessions` / `get_session` / `list_findings` / `update_finding` | Query and annotate prior runs and findings. |
@@ -451,7 +451,7 @@ The run UUID matches the `AgenticScan.uuid` row, so `vigolium agent sessions` an
 When you set `--source`, three things change:
 
 1. **Source resolution**: accepts local paths, git URLs (cloned to a temp dir), `--diff PR-url|ref...ref|HEAD~N`, and `--last-commits N`. The agent gets a local path and (optionally) a list of changed files.
-2. **Prompt mode**: the prompt switches between blackbox ("probe the live target"), whitebox ("navigate the source tree"), and greybox ("read the code to find what's risky, then probe").
+2. **Prompt mode**: the prompt switches between black-box ("probe the live target"), white-box ("navigate the source tree"), and grey-box ("read the code to find what's risky, then probe").
 3. **Skills**: the system prompt lists the embedded skills and `~/.vigolium/skills/`. The model loads scan-specific skills like `audit-auth` and `triage-finding` via `load_skill`.
 
 With `--source`, vigolium-audit also runs first in the foreground. It saves its findings into `vigolium-audit/` for the operator to read.

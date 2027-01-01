@@ -12,7 +12,7 @@ The extension does **not** run the scanner inside Burp's JVM. It forwards traffi
   Using **Caido** instead? The [Vigolium Caido plugin](/getting-started/caido-plugin) has the same features: scan actions, proxy forwarding, sitemap snapshots, and the live bridge. It uses the same bridge protocol, and `--caido-bridge-url` is an alias for `--burp-bridge-url`.
 </Callout>
 
-<Frame caption="Findings Records tab in Burp Suite, findings, request/response evidence, and Copy Finding as Markdown">
+<Frame caption="Findings Records tab in Burp Suite: findings, request/response evidence, and Copy Finding as Markdown">
   <img src="/images/burp-extension/vigolium-burp-ext-1.png" alt="Vigolium Burp extension Findings Records tab showing findings, request and response evidence, and live scan status" />
 </Frame>
 
@@ -106,13 +106,13 @@ The **Vigolium** panel has six tabs:
 | **Settings** | Extension version, server connection, scan options, request statistics, and configurable hotkeys |
 | **Logs** | Timestamped activity log (INFO / WARN / ERROR) |
 
-<Frame caption="HTTP Records tab, filterable, sortable request/response records synchronized with Vigolium">
+<Frame caption="HTTP Records tab: filterable, sortable request/response records synchronized with Vigolium">
   <img src="/images/burp-extension/vigolium-burp-ext-4.png" alt="Vigolium Burp extension HTTP Records tab showing filterable request and response records with inline editors" />
 </Frame>
 
 Selecting a finding opens its primary request and response in Burp's message editors. Additional evidence appears as adjacent tabs, so you can compare exchanges. The orange **Copy Finding as Markdown** action copies the full finding: metadata, description, matched URLs, requests, responses, and extra evidence. You can paste it into a report or a coding agent.
 
-<Frame caption="Settings tab, server connection, scan options, keyboard shortcuts, and request statistics">
+<Frame caption="Settings tab: server connection, scan options, keyboard shortcuts, and request statistics">
   <img src="/images/burp-extension/vigolium-burp-ext-2.png" alt="Vigolium Burp extension Settings tab for server connection, scan options, shortcuts, and request statistics" />
 </Frame>
 
@@ -142,7 +142,7 @@ The **live bridge** connects Vigolium's CLI and server to Burp in *both* directi
 
 The [Caido plugin](/getting-started/caido-plugin) uses the same protocol, so `--burp-bridge-url` and its `--caido-bridge-url` alias are one flag. Vigolium **detects** which vendor is listening. Each reply carries an `implementation` identity that Vigolium maps onto the record's `source` label (`burp` or `caido`). The merged `/api/http-records` response names it in `X-Vigolium-Bridge-Source`. Vigolium treats a listener too old to report one as `burp`.
 
-<Frame caption="Bridge tab, Target Site map snapshots, the loopback live-bridge listener, Proxy forwarding, and filter rules">
+<Frame caption="Bridge tab: Target Site map snapshots, the loopback live-bridge listener, Proxy forwarding, and filter rules">
   <img src="/images/burp-extension/vigolium-burp-ext-3.png" alt="Vigolium Burp extension Bridge tab showing the live bridge listener URL, proxy interception, and proxy filter rules" />
 </Frame>
 
@@ -276,7 +276,7 @@ vigolium replay -i req.txt --burp-bridge-url http://127.0.0.1:9009 \
                  --send-via-burp --http-mode http1
 ```
 
-Accepted values: `auto`, `http1`, `http2`, `http2_ignore_alpn`. On `replay` and `fuzz`, `--send-timeout` limits a single send to at most 2 minutes. Without it the bridge's own 30s default applies.
+Accepted values: `auto`, `http1`, `http2`, `http2_ignore_alpn`. On `replay` and `fuzz`, `--send-timeout` sets the time limit for a single send (maximum 2 minutes). Without it the bridge's own 30s default applies.
 
 ### Stage a request in Repeater
 

@@ -19,7 +19,7 @@ Vigolium's browser-based spidering engine (Spitolas) uses Chromium via the Chrom
 - **Confirm DOM-based XSS in the browser.** On the client routes that reflected input, the crawl runs a browser-confirmed DOM-XSS probe. A payload must execute in the browser before Vigolium reports the finding **"DOM-based XSS (Browser-Confirmed)"** (`spider-dom-xss`). The probe has a fixed budget, so it takes little of the crawl's time.
 - **Extract client-side routes.** The spider finds router configurations and navigation links even when they don't cause a full page load.
 
-## Running a SPA scan
+## Running an SPA scan
 
 The default `balanced` strategy includes browser spidering automatically:
 

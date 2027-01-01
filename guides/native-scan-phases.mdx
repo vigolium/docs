@@ -32,7 +32,7 @@ Use `vigolium run <phase>` or `vigolium scan --only <phase>` to run one phase on
 
 ### Probe
 
-A host sweep sends one request per target, fingerprints passively and scores each page. It does no content discovery and no fuzzing. Use it for host lists in the thousands, where `run discovery` would spend its whole budget on the first few.
+A host sweep sends one request per target, fingerprints it passively, and scores it. It does no content discovery and no fuzzing. Use it for host lists in the thousands, where `run discovery` would spend its whole budget on the first few.
 
 ```bash
 vigolium run probe -T hosts.txt

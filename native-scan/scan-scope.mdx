@@ -619,7 +619,7 @@ So on a database that already holds traffic from earlier scans:
 vigolium scan -t https://app.example.com --only dynamic-assessment
 ```
 
-It also scans them **first**. The work is ordered `risk_score DESC, created_at ASC`, so older records come before the one the seed phase just wrote for your target. With a short `--scanning-max-duration`, the host you named may never be scanned.
+Vigolium also scans those stored records **first**. The work is ordered `risk_score DESC, created_at ASC`, so older records come before the one the seed phase just wrote for your target. With a short `--scanning-max-duration`, the host you named may never be scanned.
 
 ### Pick deliberately
 

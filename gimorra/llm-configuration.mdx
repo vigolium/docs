@@ -90,7 +90,7 @@ export GIMORRA_STANDBY_LLM_MODEL="deepseek-v4.1-flash"
 export GIMORRA_STANDBY_LLM_MODEL_FALLBACK="deepseek-v4-pro"
 ```
 
-When a session keeps failing, Gimorra tries these models in order before it fails the run:
+When a session keeps failing, Gimorra tries these models in order before it fails the run. This is the fallback ladder:
 
 ```text
 main (glm-5.3-flash)  →  main fallback (gpt-5.5)  →  standby (deepseek-v4.1-flash)  →  standby fallback (deepseek-v4-pro)

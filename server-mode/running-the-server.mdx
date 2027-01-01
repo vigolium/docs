@@ -107,7 +107,7 @@ vigolium server --scan-on-receive --passive-only
 ```
 
 <Warning>
-  **Write `--scan-on-receive`, not `-S`.** As of v0.4.5, `-S` means `--stateless` on every other Vigolium command. On `server` and `ingest` it remains only as a **deprecated alias** for `--scan-on-receive`, and warns when used.
+  **Write `--scan-on-receive`, not `-S`.** As of v0.4.5, `-S` means `--stateless` on every other Vigolium command. On `server` and `ingest` it is a **usage error** as of v0.5.3.
 </Warning>
 
 - `--passive-only` limits scan-on-receive to **passive modules**. This is the safest way to analyze forwarded traffic.
@@ -214,7 +214,7 @@ This is a short list. See the [API references](/others/api-references) index for
 | POST | `/api/agent/run/query` | Single-shot agent prompt execution |
 | POST | `/api/agent/run/autopilot` | Autonomous AI-driven scanning session |
 | POST | `/api/agent/run/swarm` | AI-guided multi-phase vulnerability scan |
-| POST | `/api/agent/run/audit` | Audit/piolium driver dispatcher (`driver: auto\|both\|audit\|piolium`) |
+| POST | `/api/agent/run/audit` | Source-code audit (`driver: auto\|both\|audit\|piolium`) |
 | GET | `/api/agent/status/list` | List agent runs |
 | GET | `/api/agent/status/:id` | Get agent run status (includes full result when completed) |
 | GET | `/api/agent/sessions` | Paginated session history |

@@ -45,13 +45,13 @@ vigolium server -A
   **`-A` / `--no-auth` runs the server with no authentication.** Anyone who can reach the port can call every `/api/*` route, including endpoints that start scans and read stored findings and traffic. Only use `-A` on `localhost` for local development. **Never expose an `-A` server to the internet or an untrusted network.** For shared, remote, or production use, set `VIGOLIUM_API_KEY` (or `server.auth_api_key` in config) and bind to a trusted interface.
 </Callout>
 
-The default bind address is `0.0.0.0`. If you must reach the server from another machine, keep authentication on and restrict the bind with `--host` plus a firewall or reverse proxy. Retrieve the active key at any time:
+The default bind address is `127.0.0.1` (since v0.5.3). To reach the server from another machine, pass `--host`, keep authentication on, and put a firewall or reverse proxy in front. Retrieve the active key at any time:
 
 ```bash
 vigolium config ls server.auth_api_key --force
 ```
 
-## What you can do in the web UI
+## What you can do in the Web UI
 
 The Web UI shows the data Vigolium stores in its local database. Use it to read results, tune scans, and work across projects outside the terminal.
 

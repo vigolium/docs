@@ -41,8 +41,8 @@ Agentic scanning uses AI agents to drive or assist a scan. You start it with `vi
 | **Query** | `vigolium agent query` | Runs one prompt and exits. Use it for code review, endpoint discovery, and secret detection. It does no network scanning. |
 | **Autopilot** | `vigolium agent autopilot` | Autonomous AI pentest. The olium engine discovers endpoints, runs scans, and triages findings on its own. It calls Bash, file operations, and Vigolium tools until it calls `halt_scan`. It supports diff-focused runs (`--diff`), prior and knowledge-base context, intensity presets, and durable-mode resume. |
 | **Swarm** | `vigolium agent swarm` | AI-guided pipeline for one request or a full-scope scan (`--discover`). The master agent selects modules, generates custom JS scanner extensions, runs code audit and SAST, and triages results. Native Go code runs the scan, and the AI acts only at checkpoints. |
-| **Audit** | `vigolium agent audit` | Whitebox security audit. It runs vigolium-audit, piolium, or both side by side under one parent scan. Modes: lite / balanced / deep. |
-| **Piolium** | `vigolium agent audit --driver=piolium` | Pi-native whitebox audit driver with up to 17 phases at `deep`. You install the `pi` runtime and the `piolium` extension separately. |
+| **Audit** | `vigolium agent audit` | White-box security audit. It runs vigolium-audit, piolium, or both side by side under one parent scan. Modes: lite / balanced / deep. |
+| **Piolium** | `vigolium agent audit --driver=piolium` | Pi-native white-box audit driver with up to 17 phases at `deep`. You install the `pi` runtime and the `piolium` extension separately. |
 | **Olium** | `vigolium olium` / `vigolium ol` | The agent runtime that the other modes use. Run it as an interactive TUI chat or with one non-interactive prompt. |
 
 All scan-oriented modes support `--source` for source-aware analysis and store session artifacts (plans, extensions, output) under `~/.vigolium/agent-sessions/`. See [Setting up the agent](/getting-started/setup-agent) for provider setup.

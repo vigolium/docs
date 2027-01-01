@@ -61,7 +61,7 @@ Every line carries `scan_uuid` (a sweep is several invocations), `v` (the event-
 Use this and stop scraping `vigolium log` for `[waf-block-detected]` markers. Full event table: [CLI references](/others/cli-references#machine-event-stream). `vigolium schema event <type>` prints the generated schema for any line.
 
 <Warning>
-  **Only `--events` may write to stdout (v0.5.2).** Vigolium rejects `-j`, `--format jsonl` without `-o`, `--print-finding`, `--print-traffic` or `--print-traffic-tree` next to it **before any work starts**, with exit `2` and the name of the conflict. The combination used to produce a corrupt interleaved stream and exit `0`.
+  **Only `--events` may write to stdout (v0.5.2).** If you combine it with `-j`, `--format jsonl` without `-o`, `--print-finding`, `--print-traffic` or `--print-traffic-tree`, Vigolium exits `2` **before any work starts** and names the conflict. The combination used to produce a corrupt interleaved stream and exit `0`.
 
   You can pipe to a consumer that closes early. `… --events ndjson | head -5` runs the scan to completion and exits with the scan's own status.
 </Warning>

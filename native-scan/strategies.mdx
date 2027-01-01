@@ -227,7 +227,7 @@ It is **on by default at `--intensity deep` and off below**. The budget is `dyna
 
 **Vigolium reports module errors.** A module that errors, times out or panics emits a `module.error` event and increments `scans.module_errors` on the scan row. A run with a high count covered less than its finding list suggests.
 
-**First-run dependencies install when needed.** The *phase that needs them* fetches Chrome-for-Testing and the nuclei templates, not startup. The event stream reports the fetch as `scan.setup`, and progress goes to stderr, so a new machine's first `--events` run is still clean NDJSON. A scan that skips spidering never downloads a browser.
+**First-run dependencies install when needed.** The *phase that needs them* fetches Chrome-for-Testing and the nuclei templates. Startup fetches neither. The event stream reports the fetch as `scan.setup`, and progress goes to stderr, so a new machine's first `--events` run is still clean NDJSON. A scan that skips spidering never downloads a browser.
 
 ## Performance tuning
 

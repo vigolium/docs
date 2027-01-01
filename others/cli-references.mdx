@@ -136,7 +136,7 @@ These are the ones to handle:
 | `failed` | `1` | Everything else |
 
 <Warning>
-  **If Vigolium can't write an artifact you asked for, the run fails (v0.5.0).** An export failure, an unwritable `-o`, or a query that failed mid-stream used to exit `0`, report `scan.finished status=completed` and leave no file. `scan`, `run`, `scan-url`, `scan-request` and an agentic `-S` run now exit `1` with `error.code: "export_failed"`.
+  **If Vigolium can't write an artifact you asked for, the run fails (v0.5.0).** An export failure, such as an unwritable `-o` or a query that failed mid-stream, used to exit `0`, report `scan.finished status=completed` and leave no file. `scan`, `run`, `scan-url`, `scan-request` and an agentic `-S` run now exit `1` with `error.code: "export_failed"`.
 
   **`export_failed` outranks `gate_tripped`.** The gate assumes that the output already exists. If it doesn't, exit `4` would send a CI job to read a missing file. Vigolium tries each `--format` independently, so with `--format jsonl,sqlite` one of them may be on disk. The **Exports** summary on stderr lists the files it wrote. The findings are in the database either way.
 </Warning>
@@ -648,7 +648,7 @@ Vigolium **rejects an unknown `-I/--input-mode` value immediately** with a clear
 
 #### Schemeless targets
 
-Some targets have no scheme: `example.com`, `example.com:8443`, or a `-T` file of bare hostnames from a subdomain tool. Vigolium changes each to **`http://`** before anything else runs:
+Some targets have no scheme: `example.com`, `example.com:8443`, or a `-T` file of bare hostnames from a subdomain tool. Vigolium adds **`http://`** to each before anything else runs:
 
 ```bash
 vigolium scan -t example.com          # scanned as http://example.com
@@ -1331,7 +1331,6 @@ The selectors are the same as in `vigolium traffic`:
 - **Match:** a positional term, repeatable `--search` (all terms must match, over URL/path **and** the raw request/response), `--host`, `--method` (repeatable), `--status` (repeatable), `--path`, `--source`, `--body`.
 - **Exclude:** repeatable `--exclude-search` and `--exclude-body` drop matching records.
 - **Range & order:** `--from` / `--to` (see [Date filtering](#date-filtering) for the accepted forms), `--sort uuid|created_at|sent_at|method|status|time` (default `created_at`), `--asc` (default: newest-first), `--offset <n>` for pagination.
-- `--all` lifts the default `-n/--limit` cap (100). Narrow the set with the selectors instead. Vigolium re-sends each record verbatim. For payload and insertion-point fuzzing, use [`vigolium fuzz`](#fuzz).
 - Throttle with `-c/--concurrency` (default 10). Cap the set with `-n/--limit` (default 100, lifted by `--all`).
 - Combine with `--proxy`, `--save-to-burp`, or `--send-via-burp` as with single-record replay.
 - `-S/--stateless --db <file>` reads baselines from a standalone `.sqlite`/`.jsonl` export with project scoping off. It never writes to your project DB.
@@ -1424,9 +1423,9 @@ vigolium fuzz 'https://acme.test/admin/FUZZ' -w dir-short --match-status-code 20
 | `pitchfork` | Takes the next entry from every list together, for credential *pairs*, and stops at the end of the shortest list |
 | `clusterbomb` | Every combination of every list |
 
-Multi-position modes work **only with markers**. An `httpmsg` insertion point is built against the request it was analyzed on, so applying a second would discard the first one's edit. Vigolium caps the clusterbomb expansion, so too many combinations give a clear error and not an out-of-memory kill.
+Multi-position modes work **only with markers**. An `httpmsg` insertion point is built against the request it was analyzed on, so applying a second would discard the first one's edit. Vigolium caps the clusterbomb expansion, so too many combinations give a clear error instead of an out-of-memory kill.
 
-**Matchers & excludes.** Matchers **keep** a response. One match is enough, and with no matcher Vigolium keeps all: `--match-status-code` (accepts `all`), `--match-size`, `--match-words`, `--match-lines`, `--match-regex`, `--match-time` (ms), `--match-time-z`, and `--match-header`. Each has an `--exclude-*` counterpart that **drops** a response. `--match-mode all` requires every category instead of any (likewise `--exclude-mode`).
+**Matchers & excludes.** Matchers **keep** a response. The matchers are `--match-status-code` (accepts `all`), `--match-size`, `--match-words`, `--match-lines`, `--match-regex`, `--match-time` (ms), `--match-time-z`, and `--match-header`. One match is enough, and with no matcher Vigolium keeps every response. Each matcher has an `--exclude-*` counterpart that **drops** a response. `--match-mode all` requires every category instead of any (likewise `--exclude-mode`).
 
 Numeric flags take a **comparison predicate** as well as an exact value: `N`, `N-M`, `>N`, `>=N`, `<N`, `<=N`, `!N`, comma-separated. An exact size rarely helps, since a page carrying a timestamp or CSRF token is never byte-identical twice:
 
@@ -1892,7 +1891,7 @@ Autopilot and swarm no longer have CLI flags named `--focus`, `--instruction`, `
 
 ### `agent audit`: unified source audit (vigolium-audit + piolium)
 
-Runs vigolium-audit, piolium, or both against a single source tree under one AgenticScan. Each driver gets its own session subdirectory, and a final pass dedupes the findings. The tool is named `vigolium-audit`. The CLI driver value is `audit`. The helper is not part of the Vigolium binary. The first run downloads it from npm, checks its sha256 and caches it. Fetch it ahead of time with `vigolium doctor --fix --only vigolium-audit`.
+Runs vigolium-audit, piolium, or both against a single source tree under one AgenticScan. Each driver gets its own session subdirectory, and a final pass dedupes the findings. The tool is named `vigolium-audit`, but its CLI driver value is `audit`. It is not part of the Vigolium binary, so the first run downloads it from npm, checks its sha256 and caches it. Fetch it ahead of time with `vigolium doctor --fix --only vigolium-audit`.
 
 ```bash
 # Default driver is "auto": run audit; fall back to piolium only if the
@@ -2024,7 +2023,7 @@ vigolium config validate -j                           # items[] of {key, severit
 vigolium config validate --project <uuid> --strict    # a project's merged settings; fail on warnings too
 ```
 
-Added in v0.5.3. It checks the effective configuration, which is the global file, plus a project's overlay with `--project`. It uses the same rules that `config set` and `scope set` enforce and `doctor`'s Scope check reports:
+Added in v0.5.3. It checks the effective configuration: the global file, plus a project's overlay when you pass `--project`. It uses the same rules that `config set` and `scope set` enforce and `doctor`'s Scope check reports:
 
 - Malformed scope patterns, and host patterns carrying a scheme, path or port.
 - **An exact-host include that drops every subdomain.** With this misconfiguration a scan looks clean because it never reached anything.

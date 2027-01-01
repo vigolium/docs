@@ -5,7 +5,7 @@ icon: "brain"
 ---
 
 <Note>
-Architecture series: [Overview](/architecture/overview) · [Native scan](/architecture/native-scan) · **Agentic Scan** · [Data & storage](/architecture/data-and-storage) · [Server & API](/architecture/server-and-api)
+Architecture series: [Overview](/architecture/overview) · [Native scan](/architecture/native-scan) · **Agentic scan** · [Data & storage](/architecture/data-and-storage) · [Server & API](/architecture/server-and-api)
 </Note>
 
 Vigolium's agent mode runs AI security scans on top of the native scanner. This page explains the architecture and the flow of a typical agent run.
@@ -83,8 +83,8 @@ The engine sits between the orchestrators and the olium runtime. It does the fol
 3. **Add context**: read DB context (previous findings, discovered endpoints, high-risk endpoints, module list, scan stats) through a thread-safe LRU cache (`agentprompt.ContextCache`) that lives for one swarm/autopilot run.
 4. **Dispatch**: call `runOliumOnEngineWithThinking()` against an olium engine instance.
 5. **Retry**: exponential backoff on transient errors (`retry.go`, default 2 retries, 2-30s backoff) with jitter.
-6. **Parse**: schema-aware JSON extraction tolerating fences, prose, and type coercion (string ↔ int, object ↔ string body).
 6. **Parse**: schema-aware JSON extraction that tolerates fences, prose, and type coercion (string or int, object or string body).
+7. **Ingest**: write parsed findings and HTTP records to the DB repository.
 
 Key entry points:
 

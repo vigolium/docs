@@ -356,9 +356,9 @@ curl -N -X POST http://localhost:9002/api/agent/run/swarm \
 
 ---
 
-## POST /api/agent/run/audit: Source-audit driver dispatcher
+## POST /api/agent/run/audit: Source-code audit
 
-Starts a multi-phase source-code audit of one source tree under one AgenticScan. Vigolium-audit, the standalone piolium, or both run it. Each driver gets a child row under the parent run. Vigolium runs a project-wide findings dedup once the drivers exit.
+Starts a multi-phase source-code audit of one source tree under one AgenticScan. The audit runs vigolium-audit, piolium, or both. Each driver gets a child row under the parent run. Vigolium runs a project-wide findings dedup once the drivers exit.
 
 **Request body: core fields**
 
@@ -579,7 +579,7 @@ curl -s -X POST \
 }
 ```
 
-If another process runs the scan on the same database (such as a CLI `vigolium agent` run), the endpoint cancels it through its database row. It records a cancel request that the run polls for, and returns `202 Accepted` with `"status": "cancel_requested"`. A UUID with no running run in the request's project returns `404` (`run not found or already finished`).
+If the run belongs to another process on the same database (such as a CLI `vigolium agent` run), the endpoint cancels it through its database row. It records a cancel request that the run polls for, and returns `202 Accepted` with `"status": "cancel_requested"`. A UUID with no running run in the request's project returns `404` (`run not found or already finished`).
 
 ---
 

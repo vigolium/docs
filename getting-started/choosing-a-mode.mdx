@@ -70,7 +70,7 @@ The plugin is a thin wrapper around `scan-url` / `scan-request`. See [Native sca
 
 ## 3. Audit agent (Vigolium Audit + Piolium)
 
-A white-box source-code audit run by frontier LLMs. Vigolium ships two drivers, and `vigolium agent audit` runs both:
+A white-box source-code audit run by frontier LLMs. Vigolium ships two drivers, and `vigolium agent audit` can run either one or both:
 
 - **Vigolium Audit**: drives the `claude` or `codex` CLI. Up to 12 phases at `deep`. Its helper is downloaded from npm on the first run.
 - **[Piolium](https://www.npmjs.com/package/@vigolium/piolium)**: a Pi coding-agent extension. Up to 17 phases at `deep`. Requires the `pi` runtime and `pi install piolium`. Supports any provider Pi supports, including **local models**.

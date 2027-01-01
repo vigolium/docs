@@ -145,7 +145,7 @@ When the engine runs under `vigolium agent autopilot`, the registry also gets:
 - `propose_candidate` (`enforced`): saves a claim and its evidence for a skeptic verifier with a fresh context. Only confirmed candidates are promoted to findings.
 - `load_skill`: fetch a skill body by name (registered whenever the skill registry is non-empty).
 - `update_plan` / `remember`: saved plan and notes that survive section rotation and resume. Always registered, and seeded from the pipeline's frozen plan when present.
-- **Vigtool** (registered when `Repo` is non-nil): tools that work on scans and records.
+- **Vigtool** (registered when `Repo` is non-nil): tools that work on scans and records:
   - Scan / modules: `run_native_scan`, `run_module`, `run_extension`, `list_modules`.
   - Records: `query_records`, `inspect_record`, `replay_request`, `send_raw_http`.
   - OAST: `oast_poll`, `oast_mint`.

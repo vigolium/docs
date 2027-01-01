@@ -10,7 +10,7 @@ The plugin does **not** run the scanner inside Caido. It forwards traffic to the
 
 It is the Caido counterpart to the [Burp Suite extension](/getting-started/burp-suite) and uses the **same bridge protocol**, so every vigolium command that takes `--burp-bridge-url` works with Caido. Vigolium also accepts **`--caido-bridge-url`** as an alias for the same flag on every command.
 
-<Frame caption="Findings tab in Caido, filterable findings, request/response evidence, and Copy as Markdown">
+<Frame caption="Findings tab in Caido: filterable findings, request/response evidence, and Copy as Markdown">
   <img src="/images/caido-plugin/vigolium-caido-plugin-2.png" alt="Vigolium Caido plugin Findings tab showing findings, severity filters, and request and response evidence" />
 </Frame>
 
@@ -70,7 +70,7 @@ pnpm build          # → ./caido-vigolium.zip (and dist/plugin_package.zip)
   </Step>
 </Steps>
 
-<Frame caption="Settings tab, server connection, scan options, request statistics, and the shortcut reference">
+<Frame caption="Settings tab: server connection, scan options, request statistics, and the shortcut reference">
   <img src="/images/caido-plugin/vigolium-caido-plugin-4.png" alt="Vigolium Caido plugin Settings tab for server connection, scan options, request statistics, and keyboard shortcuts" />
 </Frame>
 
@@ -111,7 +111,7 @@ The **Vigolium** panel has six tabs:
 | **Settings** | Server connection, scan options, request statistics, and the shortcut reference |
 | **Logs** | Timestamped activity log (INFO / WARN / ERROR) |
 
-<Frame caption="HTTP Records tab, filterable records with Send to Replay, Scan, and Delete on the selected row">
+<Frame caption="HTTP Records tab: filterable records with Send to Replay, Scan, and Delete on the selected row">
   <img src="/images/caido-plugin/vigolium-caido-plugin-3.png" alt="Vigolium Caido plugin HTTP Records tab showing filterable request and response records synchronized with Vigolium" />
 </Frame>
 
@@ -143,7 +143,7 @@ Snapshots are **incremental** within the current session and **idempotent** on t
 
 The **live bridge** connects Vigolium's CLI and server to Caido in *both* directions. It is a listener that only accepts loopback connections. You can query live Caido traffic from Vigolium, or copy Vigolium traffic into Caido's Sitemap.
 
-<Frame caption="Bridge tab, Sitemap snapshots, the loopback live-bridge listener, proxy forwarding, and filter rules">
+<Frame caption="Bridge tab: Sitemap snapshots, the loopback live-bridge listener, proxy forwarding, and filter rules">
   <img src="/images/caido-plugin/vigolium-caido-plugin-1.png" alt="Vigolium Caido plugin Bridge tab showing the live bridge listener URL, sitemap snapshot controls, and proxy forwarding filter rules" />
 </Frame>
 

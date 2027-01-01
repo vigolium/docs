@@ -6,7 +6,7 @@ icon: "cloud-arrow-up"
 
 ## Overview
 
-The storage API uploads and downloads source code and archives scan results in cloud object storage. The `X-Project-UUID` header scopes all objects to a project, and Vigolium stores them under `<bucket>/<project-uuid>/`.
+Use the storage API to upload and download source code, and to archive scan results, in cloud object storage. The `X-Project-UUID` header scopes all objects to a project, and Vigolium stores them under `<bucket>/<project-uuid>/`.
 
 Storage is **disabled by default**. Set `storage.enabled: true` in `vigolium-configs.yaml` to turn it on. All endpoints return `503 Service Unavailable` when storage is not configured.
 

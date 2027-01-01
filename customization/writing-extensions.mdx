@@ -149,7 +149,7 @@ JS extensions run inside an embedded Sobek (ES2015+) VM. The global `vigolium` o
 
 ### Active module (JS)
 
-Active modules send modified requests to probe for vulnerabilities. Declare how often you want to run in `scanTypes`:
+Active modules send modified requests to probe for vulnerabilities. Use `scanTypes` to declare whether the module runs per insertion point, per request, or per host:
 
 - `per_insertion_point`: called once per parameter (query, body, header, cookie)
 - `per_request`: called once per request/response pair

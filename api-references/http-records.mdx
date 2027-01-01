@@ -116,7 +116,7 @@ Four fields describe where a record sits in a followed redirect chain:
 <Note>
   **A redirected record now pairs the request with the response that answered it.** Before v0.4.9 Vigolium filed the original request against the *final* response. The destination's body, technology and findings appeared under the target's own URL, and Vigolium scanned an out-of-scope destination under an in-scope name.
 
-  Stored chains **merge canonical hops** (scheme upgrade, trailing slash, `www.`, default port) into their destination row. They stop at **4 rows** and keep both ends. `chain_truncated` marks the ones that hit the cap. Rows that were never timed (redirect hops, records rebuilt from stored bytes) now *omit* `response_time_ms` and do not report `0`.
+  Stored chains **merge canonical hops** (scheme upgrade, trailing slash, `www.`, default port) into their destination row. They stop at **4 rows** and keep both ends. `chain_truncated` marks the ones that hit the cap. Rows that were never timed (redirect hops, records rebuilt from stored bytes) now *omit* `response_time_ms` instead of reporting `0`.
 
   Chains also **stop at a login/SSO wall** under every `--redirect-mode` and record the 3xx, not the wall behind it. See [Host scope](/native-scan/scan-scope#host-scope).
 </Note>

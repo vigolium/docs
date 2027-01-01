@@ -70,11 +70,11 @@ Active modules send modified requests to detect vulnerabilities through fuzzing,
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|
-| `xss-light-url-params` | XSS Light, URL Parameters | Reflected XSS in URL parameters, including POST requests converted to GET | High | Firm | `xss`, `injection` |
-| `xss-light-body-params` | XSS Light, Body Parameters | Reflected XSS in form, JSON, XML and multipart body parameters whose value already reflects. A GET is browser-confirmed, any other method is reported as a lead | High | Firm | `injection`, `xss`, `light` |
-| `xss-light-path` | XSS Light, Path Injection | Reflected XSS via path manipulation (recursive, cut, append) | High | Firm | `xss`, `injection` |
-| `xss-light-param-discovery` | XSS Light, Parameter Discovery | Reflected XSS via echo parameter discovery | High | Firm | `xss`, `injection` |
-| `xss-light-encoded` | XSS Light, Pre-encoded Injection | Detects XSS where the app decodes a parameter (base64 / double-URL) before reflecting | High | Firm | `injection`, `xss`, `light`, `encoded` |
+| `xss-light-url-params` | XSS Light - URL Parameters | Reflected XSS in URL parameters, including POST requests converted to GET | High | Firm | `xss`, `injection` |
+| `xss-light-body-params` | XSS Light - Body Parameters | Reflected XSS in form, JSON, XML and multipart body parameters whose value already reflects. A GET is browser-confirmed, any other method is reported as a lead | High | Firm | `injection`, `xss`, `light` |
+| `xss-light-path` | XSS Light - Path Injection | Reflected XSS via path manipulation (recursive, cut, append) | High | Firm | `xss`, `injection` |
+| `xss-light-param-discovery` | XSS Light - Parameter Discovery | Reflected XSS via echo parameter discovery | High | Firm | `xss`, `injection` |
+| `xss-light-encoded` | XSS Light - Pre-encoded Injection | Detects XSS where the app decodes a parameter (base64 / double-URL) before reflecting | High | Firm | `injection`, `xss`, `light`, `encoded` |
 | `xss-dom-confirm` | XSS DOM Confirm (Browser) | Confirms reflected and DOM-based XSS by observing alert() in a real browser | High | Certain | `xss`, `dom-xss`, `browser`, `slow` |
 | `xss-stored` | Stored XSS (browser-confirmed) | Injects a canary, then confirms it executes on a later retrieval of the page | High | Firm | `injection`, `xss`, `stored` |
 | `blind-xss-oast` | Blind XSS (out-of-band) | Plants a script URL in stored input and reports when a web browser fetches it, possibly days later (`vigolium oast poll`) | High | Firm | `xss`, `stored`, `blind`, `oast`, `injection`, `moderate` |
@@ -398,7 +398,7 @@ Active modules send modified requests to detect vulnerabilities through fuzzing,
 
 #### Adobe Experience Manager (AEM)
 
-Every module runs only on a confirmed AEM instance (`passive-aem-fingerprint`), only detects, and confirms across multiple rounds.
+Every module runs only on a confirmed AEM instance (`passive-aem-fingerprint`) and confirms across multiple rounds. The modules detect issues and never exploit them.
 
 | Module ID | Name | Description | Severity | Confidence | Tags |
 |---|---|---|---|---|---|

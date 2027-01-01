@@ -33,7 +33,7 @@ Architecture series: [Overview](/architecture/overview) · [Native scan](/archit
             │ (--ingest-proxy-port :9003)      │ (remote client)
 ```
 
-The server is `pkg/server/` (Fiber). It has no scan logic of its own. It calls the same `internal/runner` native pipeline and the same `pkg/agent` orchestrators as the CLI, so a scan behaves the same whichever one starts it. Three traffic sources write to the repository through the same `RecordWriter`: the `/api/ingest-http` endpoint, the optional transparent HTTP proxy, and the `vigolium ingest` client.
+The server is `pkg/server/` (Fiber). It has no scan logic of its own. It calls the same `internal/runner` native pipeline and the same `pkg/agent` orchestrators as the CLI, so a scan behaves the same whether the server or the CLI starts it. Three traffic sources write to the repository through the same `RecordWriter`: the `/api/ingest-http` endpoint, the optional transparent HTTP proxy, and the `vigolium ingest` client.
 
 ### Middleware chain
 
